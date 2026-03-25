@@ -11,16 +11,16 @@ repository = "https://github.com/imazen/zencodecs"
 
 [dependencies]
 # Core (always available)
-enough = "0.4"
-whereat = "0.1.3"
+enough = "0.4.2"
+whereat = "0.1.4"
 thiserror = { version = "2.0", default-features = false }
 rgb = { version = "0.8", default-features = false, features = ["as-bytes"] }
 imgref = "1.12"
 bytemuck = { version = "1.25", default-features = false, features = ["extern_crate_alloc"] }
 zencodec = { path = "../zencodec" }
-zenpixels = { version = "0.1", path = "../zenpixels/zenpixels", default-features = false, features = ["imgref"] }
-zenpixels-convert = { version = "0.1", path = "../zenpixels/zenpixels-convert", features = ["imgref"] }
-linear-srgb = { version = "0.6.3", default-features = false }
+zenpixels = { path = "../zenpixels/zenpixels", default-features = false, features = ["imgref"] }
+zenpixels-convert = { path = "../zenpixels/zenpixels-convert", features = ["imgref"] }
+linear-srgb = { path = "/home/lilith/work/zen/linear-srgb/.", default-features = false }
 
 # Codecs (all optional, feature-gated)
 zenjpeg = { path = "../zenjpeg/zenjpeg", optional = true, features = ["decoder", "zencodec"] }
@@ -35,7 +35,7 @@ zenbitmaps = { path = "../zenbitmaps", optional = true, features = ["zencodec"] 
 zenraw = { path = "../zenraw", optional = true, default-features = false, features = ["rawloader", "std", "zencodec", "exif"] }
 
 # Node definitions (optional)
-zenode = { path = "../zenode/zenode", default-features = false, features = ["derive"], optional = true }
+zennode = { path = "../zennode/zennode", default-features = false, features = ["derive"], optional = true }
 
 # Color management (optional)
 # moxcms = { version = "0.8", optional = true, default-features = false }  # Disabled for now
@@ -77,8 +77,8 @@ raw-decode-gainmap = ["raw-decode", "zenraw/apple", "jpeg-ultrahdr"]
 # RIAPI codec key parsing
 riapi = []
 
-# zenode node definitions
-zenode = ["dep:zenode"]
+# zennode node definitions
+zennode = ["dep:zennode"]
 
 # Color management
 moxcms = []  # Disabled for now
@@ -124,4 +124,4 @@ required-features = ["calibrate"]
 [patch.crates-io]
 zenpixels = { path = "../zenpixels/zenpixels" }
 zenpixels-convert = { path = "../zenpixels/zenpixels-convert" }
-whereat = { path = "../whereat" }
+
