@@ -27,7 +27,7 @@ WebP lossless (VP8L) encode node.
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `effort` | float (0.0 – 100.0) | 0.0 | Compression Effort *(optional)* |
+| `effort` | int (0 – 10) | 5 | Generic effort (0 = fastest, 10 = best compression).  Maps to WebP method 0-6 internally. *(optional)* |
 | `method` | int (0 – 6) | 0 | VP8L compression method (0 = fastest, 6 = best). Separate from effort — method controls the algorithm tier, effort controls quality within that tier. *(optional)* |
 | `near_lossless` | int (0 – 100) | 0 | Near-Lossless *(optional)* |
 
@@ -54,5 +54,5 @@ WebP lossless (VP8L) encode node.
 | `webp.near_lossless` | `webp.nl` | `near_lossless` |
 | `webp.target_size` | — | `target_size` |
 
-**Example:** `?webp.alpha_quality=400&webp.effort=value&webp.exact=value`
+**Example:** `?webp.alpha_quality=400&webp.effort=5&webp.exact=value`
 

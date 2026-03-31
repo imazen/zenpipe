@@ -32,7 +32,7 @@ WebP lossy (VP8) encode node.
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `effort` | float (0.0 – 100.0) | 0.0 | Effort *(optional)* |
+| `effort` | int (0 – 10) | 5 | Generic effort (0 = fastest, 10 = best compression).  Maps to WebP method 0-6 internally. *(optional)* |
 | `preset` | string | — | Preset *(optional)* |
 | `quality` | float (0.0 – 100.0) | 0.0 | Quality *(optional)* |
 | `sharp_yuv` | bool | False | Sharp YUV *(optional)* |
@@ -69,5 +69,5 @@ WebP lossy (VP8) encode node.
 | `webp.target_psnr` | — | `target_psnr` |
 | `webp.target_size` | — | `target_size` |
 
-**Example:** `?webp.alpha_quality=400&webp.effort=value&webp.sharpness=400`
+**Example:** `?webp.alpha_quality=400&webp.effort=5&webp.sharpness=400`
 
