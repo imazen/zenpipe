@@ -6,7 +6,7 @@
 //! Generates a 256x256 gradient, runs it through the full pipeline, prints timings.
 
 use std::time::Instant;
-use zencodec::encode::{DynEncoderConfig, DynEncoder};
+use zencodec::encode::DynEncoderConfig;
 use zencodec::decode::DynDecoderConfig;
 
 fn generate_gradient(w: u32, h: u32) -> Vec<u8> {
@@ -24,18 +24,9 @@ fn generate_gradient(w: u32, h: u32) -> Vec<u8> {
     buf
 }
 
-fn timed<T>(name: &str, f: impl FnOnce() -> T) -> T {
-    let t = Instant::now();
-    let result = f();
-    let ms = t.elapsed().as_secs_f64() * 1000.0;
-    // print timing inline — caller adds details
-    print!("{name}: {ms:.2}ms");
-    result
-}
-
 fn encode_via_zencodec(name: &str, cfg: &dyn DynEncoderConfig, pixels: &[u8], w: u32, h: u32) {
     let t = Instant::now();
-    let mut job = cfg.dyn_job();
+    let job = cfg.dyn_job();
     let desc = zenpixels::PixelDescriptor::RGBA8_SRGB;
     match job.into_encoder() {
         Ok(mut enc) => {
@@ -228,7 +219,7 @@ fn main() {
     encode_via_zencodec("PNG", &zenpng::PngEncoderConfig::default(), &pixels, w, h);
 
     // WebP
-    encode_via_zencodec("WebP", &zenwebp::WebpEncoderConfig::lossy().with_quality(80.0), &pixels, w, h);
+    encode_via_zencodec("WebP", &zenwebp::zencodec::WebpEncoderConfig::lossy().with_quality(80.0), &pixels, w, h);
 
     // JXL — local zenjxl behind published zencodec 0.1.3
     // encode_via_zencodec("JXL", &zenjxl::JxlEncoderConfig::new(), &pixels, w, h);
