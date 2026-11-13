@@ -32,3 +32,15 @@ pub use enough::Stop;
 pub(crate) fn to_resource_limits(limits: &Limits) -> zencodec::ResourceLimits {
     *limits
 }
+
+/// Default limits for decode and encode requests without `with_limits`.
+/// Callers can pass `Limits::none()` to opt out of these bounds.
+pub(crate) fn server_limits() -> Limits {
+    Limits::none()
+        .with_max_pixels(120_000_000)
+        .with_max_width(16_384)
+        .with_max_height(16_384)
+        .with_max_frames(10_000)
+        .with_max_total_pixels(1_000_000_000)
+        .with_max_memory(4 * 1024 * 1024 * 1024)
+}
