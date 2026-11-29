@@ -177,16 +177,8 @@ impl<'request, J: PreparedJob> Execution<'request, J> {
                     &info.source_color,
                     Some(&decoded_format.color),
                 )?;
-                let is_hdr = |fmt: &PixelFormat| {
-                    matches!(
-                        fmt.color,
-                        zenpixels::ColorSpace::Rgb { transfer, .. }
-                            | zenpixels::ColorSpace::Gray { transfer, .. }
-                            if transfer.is_hdr()
-                    )
-                };
-                if is_hdr(&decoded_format)
-                    || is_hdr(&source_format)
+                if decoded_format.color.is_hdr()
+                    || source_format.color.is_hdr()
                     || info
                         .source_color
                         .cicp

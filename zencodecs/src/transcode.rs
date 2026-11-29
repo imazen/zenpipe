@@ -504,17 +504,7 @@ pub fn transcode(
                     None,
                 )
                 .map_err(|e| at!(CodecError::ColorManagement(alloc::format!("{e}"))))?;
-                let is_hdr = matches!(
-                    src_fmt.color,
-                    zenpixels::ColorSpace::Rgb { transfer, .. }
-                        | zenpixels::ColorSpace::Gray { transfer, .. }
-                        if transfer.is_hdr()
-                ) || matches!(
-                    buffer.format().color,
-                    zenpixels::ColorSpace::Rgb { transfer, .. }
-                        | zenpixels::ColorSpace::Gray { transfer, .. }
-                        if transfer.is_hdr()
-                );
+                let is_hdr = src_fmt.color.is_hdr() || buffer.format().color.is_hdr();
                 let hdr_input = is_hdr
                     || src_cicp.is_some_and(|c| matches!(c.transfer_characteristics, 16 | 18));
                 #[cfg(feature = "jpeg-ultrahdr")]

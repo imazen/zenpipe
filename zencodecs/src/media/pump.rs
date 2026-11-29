@@ -2990,10 +2990,8 @@ pub fn encode_frames_to_video(
 
     // Standard 8-bit 4:2:0 BT.709 limited-range planar capture target (supported by AV1, VP8, and VP9).
     let y_fmt = PlaneFormat::new(zenpixels::PlaneRole::Y, SampleType::U8);
-    let mut cb_fmt = PlaneFormat::new(zenpixels::PlaneRole::Cb, SampleType::U8);
-    cb_fmt.subsampling = (2, 2);
-    let mut cr_fmt = PlaneFormat::new(zenpixels::PlaneRole::Cr, SampleType::U8);
-    cr_fmt.subsampling = (2, 2);
+    let cb_fmt = PlaneFormat::new(zenpixels::PlaneRole::Cb, SampleType::U8).with_subsampling_420();
+    let cr_fmt = PlaneFormat::new(zenpixels::PlaneRole::Cr, SampleType::U8).with_subsampling_420();
     let signal = Cicp::new(1, 1, 1, false);
     let mut capture = VideoCapturePlan::new(
         [y_fmt, cb_fmt, cr_fmt],

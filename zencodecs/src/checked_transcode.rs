@@ -413,12 +413,7 @@ fn output_metadata(
     policy: MetadataTransfer,
     format: ImageFormat,
 ) -> Result<Metadata, Cause> {
-    let dst_is_hdr = matches!(
-        output_format.color,
-        zenpixels::ColorSpace::Rgb { transfer, .. }
-            | zenpixels::ColorSpace::Gray { transfer, .. }
-            if transfer.is_hdr()
-    );
+    let dst_is_hdr = output_format.color.is_hdr();
     if info.source_color.content_light_level.is_some()
         || info.source_color.mastering_display.is_some()
         || dst_is_hdr

@@ -83,7 +83,9 @@ pub(crate) const fn format_has_alpha(format: &PixelFormat) -> bool {
 #[inline]
 pub(crate) const fn format_transfer(format: &PixelFormat) -> Transfer {
     match format.color {
-        ColorSpace::Rgb { transfer, .. } | ColorSpace::Gray { transfer, .. } => transfer,
+        ColorSpace::Rgb { transfer, .. }
+        | ColorSpace::RgbCustom { transfer, .. }
+        | ColorSpace::Gray { transfer, .. } => transfer,
         ColorSpace::Xyz { .. } | ColorSpace::Cmyk { .. } | ColorSpace::Untagged { .. } => {
             Transfer::Linear
         }

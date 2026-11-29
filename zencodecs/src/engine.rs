@@ -4951,13 +4951,20 @@ fn validate_sdr_verify_interpretation(fmt: &PixelFormat, role: &str) -> EngineRe
     }
     match &fmt.color {
         ColorSpace::Rgb {
-            primaries,
             transfer,
             range,
             alpha,
             white,
+            ..
+        }
+        | ColorSpace::RgbCustom {
+            transfer,
+            range,
+            alpha,
+            white,
+            ..
         } => {
-            if *primaries == zenpixels::Primaries::Unknown {
+            if fmt.color.primaries() == Some(zenpixels::Primaries::Unknown) {
                 return Err(at!(EngineError::simple(
                     Stage::Admit,
                     Failure::UnknownInterpretation,

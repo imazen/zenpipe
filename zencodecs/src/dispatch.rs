@@ -188,6 +188,10 @@ pub(crate) fn normalize_unknown_format(fmt: &PixelFormat) -> Option<PixelFormat>
                 white: *white,
             }
         }
+        zenpixels::ColorSpace::RgbCustom {
+            transfer: zenpixels::Transfer::Unknown,
+            ..
+        } => fmt.color.clone().with_transfer(default_tf),
         zenpixels::ColorSpace::Gray {
             transfer: zenpixels::Transfer::Unknown,
             range,
