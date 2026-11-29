@@ -383,7 +383,7 @@ fn decode_rgb(bytes: &[u8]) -> Result<Vec<rgb::Rgb<u8>>, String> {
         .decode_full_frame()
         .map_err(|e| e.to_string())?;
     let view = normalize_unknown_color(image.pixels());
-    let rgb = zenpixels_convert::convert_to_buf(
+    let rgb = zenpixels_convert::ImagePlan::convert(
         &view,
         PixelFormat::RGB8_SRGB,
         &zenpixels_convert::ConvertPolicy::permissive(),
@@ -685,7 +685,7 @@ fn exhaustive_registered_still_routes_and_fidelity_targets() {
                         return Err("wrong dimensions".into());
                     }
                     let view = normalize_unknown_color(decoded.pixels());
-                    let actual: Vec<rgb::Rgb<u8>> = zenpixels_convert::convert_to_buf(
+                    let actual: Vec<rgb::Rgb<u8>> = zenpixels_convert::ImagePlan::convert(
                         &view,
                         PixelFormat::RGB8_SRGB,
                         &zenpixels_convert::ConvertPolicy::permissive(),

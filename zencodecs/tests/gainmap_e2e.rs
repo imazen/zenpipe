@@ -50,7 +50,7 @@ fn decode_with_gainmap(data: &[u8]) -> (zencodecs::DecodeOutput, Option<DecodedG
 fn sdr_bytes(output: zencodecs::DecodeOutput) -> (Vec<u8>, u32, u32) {
     let w = output.width();
     let h = output.height();
-    let rgb8 = zenpixels_convert::convert_to_buf(
+    let rgb8 = zenpixels_convert::ImagePlan::convert(
         &output.pixels(),
         zenpixels::PixelFormat::RGB8_SRGB,
         &zenpixels_convert::ConvertPolicy::permissive(),
@@ -220,7 +220,7 @@ fn e2e_gain_map_passthrough_jpeg_to_jpeg() {
         metadata: &gm.metadata,
     };
 
-    let rgb_buf = zenpixels_convert::convert_to_buf(
+    let rgb_buf = zenpixels_convert::ImagePlan::convert(
         &output.pixels(),
         zenpixels::PixelFormat::RGB8_SRGB,
         &zenpixels_convert::ConvertPolicy::permissive(),

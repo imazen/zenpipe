@@ -31,7 +31,7 @@ fn main() {
         meta.xmp.as_deref().map_or(0, |p| p.len()),
     );
 
-    let rgb_buf = zenpixels_convert::convert_to_buf(
+    let rgb_buf = zenpixels_convert::ImagePlan::convert(
         &decoded.pixels(),
         zenpixels::PixelFormat::RGB8_SRGB,
         &zenpixels_convert::ConvertPolicy::permissive(),

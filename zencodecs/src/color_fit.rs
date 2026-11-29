@@ -152,7 +152,7 @@ pub(crate) fn plan(metadata: Option<&Metadata>, caps: &EncodeCapabilities) -> Co
                 return convert(from, out);
             }
         }
-        if zenpixels::icc::profile_color_space(icc).is_some() {
+        if zenpixels::IccColorSpace::from_icc(icc).is_some() {
             return convert(Source::Icc(icc.clone()), out);
         }
         // The bytes describe no colour space.

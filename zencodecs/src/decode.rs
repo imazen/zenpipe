@@ -666,7 +666,7 @@ fn extract_jxl_gainmap(output: &DecodeOutput) -> Option<crate::gainmap::DecodedG
 
     // Decode the bare JXL codestream to get gain map pixels.
     let gm_output = zenjxl::decode(&source.data, None, &[]).ok()?;
-    let gm_rgb8 = zenpixels_convert::convert_to_buf(
+    let gm_rgb8 = zenpixels_convert::ImagePlan::convert(
         &gm_output.pixels.as_view(),
         &zenpixels::PixelFormat::RGB8_SRGB,
         &zenpixels_convert::ConvertPolicy::permissive(),

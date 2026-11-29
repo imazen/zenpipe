@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use zencodec::decode::{DecodeRowSink, RowStrip};
 use zencodecs::{AllowedFormats, EncodeRequest, ImageFormat, TranscodeSink};
 use zenpixels::{ColorOrigin, PeakSource, PixelFormat, PixelView};
-use zenpixels_convert::{ConvertPolicy, OutputSignaling, adapt_for_encode};
+use zenpixels_convert::{ConvertPolicy, OutputPlan, OutputSignaling};
 
 const W: u32 = 67;
 const H: u32 = 93;
@@ -349,7 +349,7 @@ fn empty_canvas_declaration_matches_the_native_one_shot_path() {
         };
         let supported = make().supported;
         let sample = PixelView::new(&[0, 0, 0], 1, 1, 3, &zenpixels::formats::RGB8_SRGB).unwrap();
-        let (_, adapted) = adapt_for_encode(
+        let (_, adapted) = OutputPlan::adapt_for_encode(
             sample,
             &ColorOrigin::assumed(),
             supported,
@@ -426,7 +426,7 @@ fn every_dispatched_encoder_enforces_row_protocol() {
         let stride = (W as usize + 3) * descriptor.layout.bytes_per_pixel();
         let supported = make().supported;
         let view = PixelView::new(&data, W, H, stride, &descriptor).unwrap();
-        let (_, adapted) = adapt_for_encode(
+        let (_, adapted) = OutputPlan::adapt_for_encode(
             view,
             &ColorOrigin::assumed(),
             supported,

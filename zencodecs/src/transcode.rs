@@ -298,7 +298,7 @@ fn composite_matte(buffer: zenpixels::PixelBuf, matte: [u8; 3]) -> Result<zenpix
     let rgba = if *buffer.format() == PixelFormat::RGBA8_SRGB {
         buffer
     } else {
-        zenpixels_convert::convert_to_buf(
+        zenpixels_convert::ImagePlan::convert(
             &buffer.as_view(),
             &PixelFormat::RGBA8_SRGB,
             &zenpixels_convert::ConvertPolicy::permissive(),
@@ -537,7 +537,7 @@ pub fn transcode(
                         let rgba = if *toned.format() == PixelFormat::RGBA8_SRGB {
                             toned
                         } else {
-                            zenpixels_convert::convert_to_buf(
+                            zenpixels_convert::ImagePlan::convert(
                                 &toned.as_view(),
                                 &PixelFormat::RGBA8_SRGB,
                                 &zenpixels_convert::ConvertPolicy::permissive(),
@@ -1217,7 +1217,7 @@ impl<'a> TranscodeSink<'a> {
 
         // Adapt pixel format per-strip — zero-copy when format already matches
         let view = crate::dispatch::normalize_unknown_for_encode(view, self.supported);
-        let (_, adapted) = zenpixels_convert::adapt_for_encode(
+        let (_, adapted) = zenpixels_convert::OutputPlan::adapt_for_encode(
             view,
             &zenpixels::ColorOrigin::assumed(),
             self.supported,
@@ -1251,7 +1251,7 @@ impl DecodeRowSink for TranscodeSink<'_> {
         let one_view = PixelView::new(&one, 1, 1, one.len(), &pixel_format)
             .map_err(|e| -> SinkError { alloc::format!("pixel view: {e}").into() })?;
         let one_view = crate::dispatch::normalize_unknown_for_encode(one_view, self.supported);
-        let (_, adapted) = zenpixels_convert::adapt_for_encode(
+        let (_, adapted) = zenpixels_convert::OutputPlan::adapt_for_encode(
             one_view,
             &zenpixels::ColorOrigin::assumed(),
             self.supported,

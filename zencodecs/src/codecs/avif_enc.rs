@@ -175,7 +175,7 @@ pub(crate) fn encode_with_precomputed_gainmap(
     ))
     .map_err_at(|e| CodecError::InvalidInput(alloc::format!("pixel view: {e}")))?;
 
-    let (_, adapted) = at_crate!(zenpixels_convert::adapt_for_encode(
+    let (_, adapted) = at_crate!(zenpixels_convert::OutputPlan::adapt_for_encode(
         view,
         &zenpixels::ColorOrigin::assumed(),
         zenavif::AvifEncoderConfig::supported_pixel_formats(),

@@ -48,7 +48,7 @@ fn main() {
     );
 
     // Convert to RGB8 for encoding
-    let rgb_buf = zenpixels_convert::convert_to_buf(
+    let rgb_buf = zenpixels_convert::ImagePlan::convert(
         &decoded.pixels(),
         zenpixels::PixelFormat::RGB8_SRGB,
         &zenpixels_convert::ConvertPolicy::permissive(),

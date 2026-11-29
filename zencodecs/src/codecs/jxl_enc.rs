@@ -151,7 +151,7 @@ pub(crate) fn encode_with_precomputed_gainmap(
         })?;
     let supported = zenjxl::JxlEncoderConfig::supported_pixel_formats();
 
-    let (_, adapted) = zenpixels_convert::adapt_for_encode(
+    let (_, adapted) = zenpixels_convert::OutputPlan::adapt_for_encode(
         view,
         &zenpixels::ColorOrigin::assumed(),
         supported,

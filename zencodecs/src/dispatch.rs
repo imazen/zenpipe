@@ -410,7 +410,7 @@ where
             // Negotiate the cheapest pixel format the encoder accepts;
             // zero-copy when it already accepts these pixels.
             let pixels = normalize_unknown_for_encode(pixels, C::supported_pixel_formats());
-            let (_, adapted) = zenpixels_convert::adapt_for_encode(
+            let (_, adapted) = zenpixels_convert::OutputPlan::adapt_for_encode(
                 pixels,
                 &zenpixels::ColorOrigin::assumed(),
                 C::supported_pixel_formats(),
@@ -563,7 +563,7 @@ where
 
         // Negotiate pixel format -- convert input to something the encoder supports
         let pixels = normalize_unknown_for_encode(pixels, C::supported_pixel_formats());
-        let (_, adapted) = zenpixels_convert::adapt_for_encode(
+        let (_, adapted) = zenpixels_convert::OutputPlan::adapt_for_encode(
             pixels,
             &zenpixels::ColorOrigin::assumed(),
             C::supported_pixel_formats(),
@@ -612,7 +612,7 @@ where
 /// All codec encoders are `'static` (they clone/Arc their config), so this
 /// type has no lifetime parameter.
 ///
-/// [`adapt_for_encode`]: zenpixels_convert::adapt_for_encode
+/// [`adapt_for_encode`]: zenpixels_convert::OutputPlan::adapt_for_encode
 pub struct StreamingEncoder {
     /// The type-erased encoder. Call `push_rows()` per strip, `finish()` when done.
     ///
@@ -1150,7 +1150,7 @@ fn with_rendered<R>(
     };
     let pixels = toned.as_ref().map_or(pixels, |b| b.as_view());
     let pixels = normalize_unknown_for_encode(pixels, supported);
-    let (_, adapted) = zenpixels_convert::adapt_for_encode(
+    let (_, adapted) = zenpixels_convert::OutputPlan::adapt_for_encode(
         pixels,
         &zenpixels::ColorOrigin::assumed(),
         supported,

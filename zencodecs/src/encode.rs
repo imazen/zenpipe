@@ -2,7 +2,7 @@
 //!
 //! Uses [`dispatch::build_encoder`](crate::dispatch::build_encoder) for format dispatch.
 //! Each codec's `Encoder` trait impl handles pixel format dispatch internally;
-//! pixel format negotiation is handled by [`zenpixels_convert::adapt_for_encode`].
+//! pixel format negotiation is handled by [`zenpixels_convert::OutputPlan::adapt_for_encode`].
 
 use crate::config::CodecConfig;
 use crate::dispatch::EncodeParams;
@@ -589,21 +589,21 @@ impl<'a> EncodeRequest<'a> {
     /// inside their `push_rows()` implementation. That's the codec's
     /// decision — the pipeline never buffers.
     ///
-    /// [`adapt_for_encode`]: zenpixels_convert::adapt_for_encode
+    /// [`adapt_for_encode`]: zenpixels_convert::OutputPlan::adapt_for_encode
     ///
     /// # Example
     ///
     /// ```rust,ignore
     /// use zencodecs::{EncodeRequest, ImageFormat};
     /// use zenpixels::{ColorOrigin, PeakSource};
-    /// use zenpixels_convert::{ConvertPolicy, OutputSignaling, adapt_for_encode};
+    /// use zenpixels_convert::{ConvertPolicy, OutputPlan, OutputSignaling};
     ///
     /// let se = EncodeRequest::new(ImageFormat::Jpeg)
     ///     .with_quality(85.0)
     ///     .build_streaming_encoder(1920, 1080)?;
     ///
     /// // Per strip:
-    /// let (_, ready) = adapt_for_encode(
+    /// let (_, ready) = OutputPlan::adapt_for_encode(
     ///     strip_view,
     ///     &ColorOrigin::assumed(),
     ///     se.supported,
@@ -1054,7 +1054,7 @@ impl<'a> EncodeRequest<'a> {
                 )))
             })?;
             // Use zenpixels to negotiate the cheapest pixel format conversion.
-            let (_, ready) = zenpixels_convert::adapt_for_encode(
+            let (_, ready) = zenpixels_convert::OutputPlan::adapt_for_encode(
                 pixels,
                 &zenpixels::ColorOrigin::assumed(),
                 built.supported,

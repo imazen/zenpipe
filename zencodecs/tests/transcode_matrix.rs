@@ -26,7 +26,7 @@ use std::sync::{Arc, Mutex};
 
 use zencodecs::{AllowedFormats, DecodeRequest, EncodeRequest, ImageFormat, TranscodeSink};
 use zenpixels::{ColorOrigin, PeakSource, PixelFormat, PixelView};
-use zenpixels_convert::{ConvertPolicy, OutputSignaling, adapt_for_encode};
+use zenpixels_convert::{ConvertPolicy, OutputPlan, OutputSignaling};
 
 /// Odd sizes, so chroma subsampling, block and strip edges are partial.
 const W: u32 = 67;
@@ -121,7 +121,7 @@ fn one_shot(src: &[u8], target: ImageFormat, input_policy: InputPolicy) -> Resul
         InputPolicy::ClipToSrgb8 => {
             let pixels = dec.pixels();
             // Select the same conversion that TranscodeSink applies per strip.
-            let (_, adapted) = adapt_for_encode(
+            let (_, adapted) = OutputPlan::adapt_for_encode(
                 pixels,
                 &ColorOrigin::assumed(),
                 &[PixelFormat::RGB8_SRGB],

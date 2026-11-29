@@ -333,7 +333,7 @@ fn decode_gain_map_roundtrip_reconstruct_hdr() {
     };
     let width = output.width();
     let height = output.height();
-    let rgb8 = zenpixels_convert::convert_to_buf(
+    let rgb8 = zenpixels_convert::ImagePlan::convert(
         &output.pixels(),
         zenpixels::PixelFormat::RGB8_SRGB,
         &zenpixels_convert::ConvertPolicy::permissive(),

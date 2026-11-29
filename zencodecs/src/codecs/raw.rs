@@ -132,7 +132,7 @@ pub(crate) fn extract_gainmap(
     };
 
     let gm_output = decode_gainmap_jpeg(&gm_info.jpeg_data, limits, pulse)?;
-    let gm_rgb8 = zenpixels_convert::convert_to_buf(
+    let gm_rgb8 = zenpixels_convert::ImagePlan::convert(
         &gm_output.pixels(),
         &zenpixels::PixelFormat::RGB8_SRGB,
         &zenpixels_convert::ConvertPolicy::permissive(),

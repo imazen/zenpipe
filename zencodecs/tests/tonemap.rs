@@ -584,7 +584,7 @@ fn unknown_transfer_is_not_tone_mapped() {
         .repeat(H as usize);
     let d = PixelFormat::RGBF32_LINEAR.with_transfer(Transfer::Unknown);
     let view = PixelView::new(&px, 2, H, 24, &d).unwrap();
-    let (_, ready) = zenpixels_convert::adapt_for_encode(
+    let (_, ready) = zenpixels_convert::OutputPlan::adapt_for_encode(
         view,
         &zenpixels::ColorOrigin::assumed(),
         EncodeRequest::new(ImageFormat::Bmp)
