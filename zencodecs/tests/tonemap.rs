@@ -597,7 +597,7 @@ fn unknown_transfer_is_not_tone_mapped() {
     )
     .unwrap();
     assert!(!matches!(
-        ready.pixels.as_view().format().color,
+        ready.pixels().as_view().format().color,
         zenpixels::ColorSpace::Rgb { transfer, .. } if transfer.is_hdr()
     ));
 }

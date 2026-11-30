@@ -347,7 +347,8 @@ pub(crate) fn plan(
                 {
                     Some((id, cicp)) => {
                         let source = HdrSource::from_cicp(cicp)?;
-                        if id.valid_use != zenpixels::icc::IdentificationUse::MatrixTrcSubstitution
+                        if id.valid_use()
+                            != zenpixels::icc::IdentificationUse::MatrixTrcSubstitution
                             && meta.cicp != Some(cicp)
                         {
                             Some(Err("HDR ICC profile requires a full color transform; CICP substitution is not valid".into()))

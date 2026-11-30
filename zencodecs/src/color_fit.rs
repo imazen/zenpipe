@@ -144,7 +144,7 @@ pub(crate) fn plan(metadata: Option<&Metadata>, caps: &EncodeCapabilities) -> Co
                     return ColorFit::Metadata(out);
                 }
                 let from =
-                    if id.valid_use == zenpixels::icc::IdentificationUse::MatrixTrcSubstitution {
+                    if id.valid_use() == zenpixels::icc::IdentificationUse::MatrixTrcSubstitution {
                         Source::Cicp(cicp)
                     } else {
                         Source::Icc(icc.clone())
@@ -380,7 +380,7 @@ fn convert_to(
     let ready = plan
         .execute_view(src_view, &origin)
         .map_err(|e| e.to_string())?;
-    ready.pixels.into_owned().map_err(|e| e.to_string())
+    ready.into_parts().0.into_owned().map_err(|e| e.to_string())
 }
 
 /// When the encoder can't take `pixels` as they are and the format it can

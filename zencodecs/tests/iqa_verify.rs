@@ -555,10 +555,10 @@ fn alpha_flatten_orientation_aimfor_revision_and_cancellation() {
         .unwrap_err();
     assert_eq!(dw_err.error().failure(), &Failure::UnsupportedEffect);
 
-    let hdr_buf = make_textured_rgb8(16, 16).with_hdr(zenpixels::HdrMetadata {
-        content_light_level: Some(zenpixels::hdr::ContentLightLevel::new(1000, 400)),
-        mastering: None,
-    });
+    let hdr_buf = make_textured_rgb8(16, 16).with_hdr(zenpixels::HdrMetadata::new(
+        Some(zenpixels::hdr::ContentLightLevel::new(1000, 400)),
+        None,
+    ));
     let hdr_view_err = engine
         .encode_pixels(
             &OutputIntent::format(ImageFormat::Jpeg).with_coding(Coding::Verify(ztarget.clone())),

@@ -84,7 +84,7 @@ heic = { version = "0.2.0", optional = true, default-features = false, features 
 # `whereat::At<Error>` stops unifying across the zenavif / zenavif-parse
 # boundary. See the root manifest's zenavif entry for why that rev is the one
 # that decides which rav1d-safe decoder this repo uses.
-zenavif-parse = { version = "0.7.0", git = "https://github.com/imazen/zenavif", rev = "3d612bb60a2716d4ec74ce1ad5ca3c6fa807a3bd", optional = true, features = ["eager"] }
+zenavif-parse = { version = "0.7.0", git = "https://github.com/imazen/zenavif", rev = "8b3a3577c03ff3978f1035b2f615d9e5f7f01c2c", optional = true, features = ["eager"] }
 zenpng = { version = "0.2.0", optional = true, features = ["zencodec"] }
 # TIFF decode/encode through the optional-control extras source and its
 # matching image-tiff fork, selected by each consumer's root patch table.
@@ -97,7 +97,7 @@ zensvg = { git = "https://github.com/imazen/zenextras", rev = "8f9504a5fb4dc4b2b
 # Media containers & video codecs (all opt-in; zencodec-media/render patched at workspace root).
 zencodec-media = { version = "0.2.0", optional = true, default-features = false }
 zencodec-render = { version = "0.1.0", optional = true, default-features = false }
-zenmp4 = { version = "0.1.0", git = "https://github.com/imazen/zenavif", rev = "3d612bb60a2716d4ec74ce1ad5ca3c6fa807a3bd", optional = true, default-features = false }
+zenmp4 = { version = "0.1.0", git = "https://github.com/imazen/zenavif", rev = "8b3a3577c03ff3978f1035b2f615d9e5f7f01c2c", optional = true, default-features = false }
 zenwebm = { version = "0.1.0", git = "https://github.com/imazen/zenextras", rev = "8f9504a5fb4dc4b2bc0bc43a6a4cd12de66b88fa", optional = true, default-features = false }
 zenivf = { version = "0.1.0", git = "https://github.com/imazen/zenextras", rev = "8f9504a5fb4dc4b2bc0bc43a6a4cd12de66b88fa", optional = true, default-features = false }
 once_cell = { version = "1.21.4", optional = true, default-features = false, features = ["alloc", "race"] }
@@ -128,7 +128,7 @@ moxcms = { version = ">=0.8.1, <0.10", optional = true, default-features = false
 # Perceptual IQA metric contracts & score-only scorers (all opt-in; never pulled by default).
 # `zenpsy-api` lives in the pinned `imazen/zenpixels` workspace (`publish = false`), so we
 # depend on the exact cohort rev matching `[patch.crates-io].zenpixels`.
-zenpsy-api = { version = "0.1.0", git = "https://github.com/imazen/zenpixels", rev = "07a9efb91a3e2d1a693db1b0d057377efcd35966", optional = true }
+zenpsy-api = { version = "0.1.0", git = "https://github.com/imazen/zenpixels", rev = "4cf7e03c8dcf32181dad5bd7212fdd2d3063f2b3", optional = true }
 # Slim zensim (adopted Profile A rev-7) for both `iqa-zensim` and `transcode-iqa`.
 zensim = { version = "0.3.0", optional = true, default-features = false, features = ["imgref", "zenpixels", "zenpsy-api"] }
 fast-ssim2 = { version = "0.9.1", optional = true, default-features = false, features = ["zenpsy-api"] }

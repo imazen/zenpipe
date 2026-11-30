@@ -42,7 +42,7 @@ fn as_srgb8(buf: PixelBuf, origin: ColorOrigin) -> Vec<u8> {
     )
     .expect("plan to sRGB");
     let ready = plan.execute_view(buf.as_view(), &origin).expect("to sRGB");
-    let s = ready.pixels.as_view();
+    let s = ready.pixels().as_view();
     let mut v = Vec::new();
     for y in 0..s.height() {
         let row = s.row(y);

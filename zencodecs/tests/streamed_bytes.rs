@@ -358,7 +358,7 @@ fn empty_canvas_declaration_matches_the_native_one_shot_path() {
             OutputSignaling::Strip,
         )
         .unwrap();
-        let descriptor = adapted.pixels.as_view().format().clone();
+        let descriptor = adapted.pixels().as_view().format().clone();
         for (width, height) in [(0, H), (W, 0)] {
             // zenpixels 0.5 forbids zero-dimension views at construction time,
             // so one-shot callers cannot pass an empty canvas; verify both
@@ -435,7 +435,7 @@ fn every_dispatched_encoder_enforces_row_protocol() {
             OutputSignaling::Strip,
         )
         .unwrap();
-        let pixels = adapted.pixels.as_view();
+        let pixels = adapted.pixels().as_view();
         let mut enc = make().encoder;
         enc.begin(W, H, pixels.format().clone()).unwrap();
         let pending = enc.pending_output().to_vec();

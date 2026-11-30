@@ -513,14 +513,14 @@ checksum = "72f5acc6cb2ba439de613abc23857ec3d78374d8ed5ac84e9d11336e87da8649"
 [[package]]
 name = "butteraugli"
 version = "0.9.4"
-source = "git+https://github.com/imazen/butteraugli?rev=eb042ba64c949588f25ccab70f512c913a3c3834#eb042ba64c949588f25ccab70f512c913a3c3834"
+source = "git+https://github.com/imazen/butteraugli?rev=f83a4dd652517f3f8755d7238d1e908d27252e59#f83a4dd652517f3f8755d7238d1e908d27252e59"
 dependencies = [
  "archmage 0.9.31-beta.1",
  "enough",
  "imgref",
  "magetypes 0.9.31-beta.1",
  "rgb",
- "zenpixels 0.5.0 (git+https://github.com/imazen/zenpixels?rev=07a9efb91a3e2d1a693db1b0d057377efcd35966)",
+ "zenpixels 0.5.0",
  "zenpsy-api",
 ]
 
@@ -963,7 +963,7 @@ checksum = "dab93c7205280c4785c44517fe84d99751b81f6deb8450cb196da6be88e332bb"
 [[package]]
 name = "fast-ssim2"
 version = "0.9.1"
-source = "git+https://github.com/imazen/fast-ssim2?rev=cebfba3b2c7305fbf668dab47b73b056984edd68#cebfba3b2c7305fbf668dab47b73b056984edd68"
+source = "git+https://github.com/imazen/fast-ssim2?rev=c20d55d00fba2fe05a6ec21dfa226acab9687e37#c20d55d00fba2fe05a6ec21dfa226acab9687e37"
 dependencies = [
  "archmage 0.9.33",
  "bytemuck",
@@ -972,7 +972,7 @@ dependencies = [
  "magetypes 0.9.33",
  "num-traits",
  "thiserror 2.0.21",
- "zenpixels 0.5.0 (git+https://github.com/imazen/zenpixels?rev=07a9efb91a3e2d1a693db1b0d057377efcd35966)",
+ "zenpixels 0.5.0",
  "zenpsy-api",
 ]
 
@@ -1412,7 +1412,7 @@ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 [[package]]
 name = "heic"
 version = "0.2.0"
-source = "git+https://github.com/imazen/heic?rev=7098be56fe43e249b178dad671368261281a171e#7098be56fe43e249b178dad671368261281a171e"
+source = "git+https://github.com/imazen/heic?rev=2ac1c927a3e91646838ded03a7e9fcbeb565adee#2ac1c927a3e91646838ded03a7e9fcbeb565adee"
 dependencies = [
  "archmage 0.9.33",
  "bytemuck",
@@ -1426,16 +1426,16 @@ dependencies = [
  "safe_unaligned_simd",
  "ultrahdr-core",
  "whereat",
- "zencodec 0.3.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
+ "zencodec",
  "zenmeta",
- "zenpixels 0.5.0 (git+https://github.com/imazen/zenpixels?rev=3696e64f4c1c2c75932268653855e2baa5e85c97)",
+ "zenpixels 0.5.0",
  "zenpixels-convert 0.5.0",
 ]
 
 [[package]]
 name = "heic-core"
 version = "0.2.0"
-source = "git+https://github.com/imazen/heic?rev=7098be56fe43e249b178dad671368261281a171e#7098be56fe43e249b178dad671368261281a171e"
+source = "git+https://github.com/imazen/heic?rev=2ac1c927a3e91646838ded03a7e9fcbeb565adee#2ac1c927a3e91646838ded03a7e9fcbeb565adee"
 dependencies = [
  "archmage 0.9.33",
  "bytemuck",
@@ -4260,7 +4260,7 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 [[package]]
 name = "ultrahdr-core"
 version = "0.6.0"
-source = "git+https://github.com/imazen/ultrahdr?rev=67aba184d7bd672649b8e8536e1bfc9920796f6b#67aba184d7bd672649b8e8536e1bfc9920796f6b"
+source = "git+https://github.com/imazen/ultrahdr?rev=b50a0bf9e1b7ed1d43aba1c4feb21f62e516718c#b50a0bf9e1b7ed1d43aba1c4feb21f62e516718c"
 dependencies = [
  "archmage 0.9.33",
  "bytemuck",
@@ -4271,9 +4271,9 @@ dependencies = [
  "num-traits",
  "thiserror 2.0.21",
  "whereat",
- "zencodec 0.3.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
+ "zencodec",
  "zenmeta",
- "zenpixels 0.5.0 (git+https://github.com/imazen/zenpixels?rev=3696e64f4c1c2c75932268653855e2baa5e85c97)",
+ "zenpixels 0.5.0",
  "zenpixels-convert 0.5.0",
  "zentone",
 ]
@@ -4901,7 +4901,7 @@ dependencies = [
 [[package]]
 name = "zenavif"
 version = "0.2.0"
-source = "git+https://github.com/imazen/zenavif?rev=3d612bb60a2716d4ec74ce1ad5ca3c6fa807a3bd#3d612bb60a2716d4ec74ce1ad5ca3c6fa807a3bd"
+source = "git+https://github.com/imazen/zenavif?rev=8b3a3577c03ff3978f1035b2f615d9e5f7f01c2c#8b3a3577c03ff3978f1035b2f615d9e5f7f01c2c"
 dependencies = [
  "almost-enough",
  "archmage 0.9.33",
@@ -4925,10 +4925,10 @@ dependencies = [
  "zenav1-svt",
  "zenavif-parse",
  "zenavif-serialize",
- "zencodec 0.3.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
- "zencodec-media 0.2.0 (git+https://github.com/imazen/zencodec?rev=c52b17d196474bdb44821079d0487468e8b5979b)",
+ "zencodec",
+ "zencodec-media",
  "zenmeta",
- "zenpixels 0.5.0 (git+https://github.com/imazen/zenpixels?rev=3696e64f4c1c2c75932268653855e2baa5e85c97)",
+ "zenpixels 0.5.0",
  "zenpixels-convert 0.5.0",
  "zenpredict",
  "zenrav1e 0.2.0 (git+https://github.com/imazen/zenrav1e?rev=9057c4bacf1d8a23974e32de09fd4446a1cc525a)",
@@ -4938,7 +4938,7 @@ dependencies = [
 [[package]]
 name = "zenavif-parse"
 version = "0.7.0"
-source = "git+https://github.com/imazen/zenavif?rev=3d612bb60a2716d4ec74ce1ad5ca3c6fa807a3bd#3d612bb60a2716d4ec74ce1ad5ca3c6fa807a3bd"
+source = "git+https://github.com/imazen/zenavif?rev=8b3a3577c03ff3978f1035b2f615d9e5f7f01c2c#8b3a3577c03ff3978f1035b2f615d9e5f7f01c2c"
 dependencies = [
  "arrayvec 0.7.8",
  "bitreader",
@@ -4948,13 +4948,13 @@ dependencies = [
  "leb128",
  "log",
  "whereat",
- "zencodec 0.3.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
+ "zencodec",
 ]
 
 [[package]]
 name = "zenavif-serialize"
 version = "0.2.0"
-source = "git+https://github.com/imazen/zenavif?rev=3d612bb60a2716d4ec74ce1ad5ca3c6fa807a3bd#3d612bb60a2716d4ec74ce1ad5ca3c6fa807a3bd"
+source = "git+https://github.com/imazen/zenavif?rev=8b3a3577c03ff3978f1035b2f615d9e5f7f01c2c#8b3a3577c03ff3978f1035b2f615d9e5f7f01c2c"
 dependencies = [
  "arrayvec 0.7.8",
  "whereat",
@@ -4994,8 +4994,8 @@ dependencies = [
  "rgb",
  "thiserror 2.0.21",
  "whereat",
- "zencodec 0.3.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
- "zenpixels 0.5.0 (git+https://github.com/imazen/zenpixels?rev=3696e64f4c1c2c75932268653855e2baa5e85c97)",
+ "zencodec",
+ "zenpixels 0.5.0",
  "zenpixels-convert 0.5.0",
 ]
 
@@ -5013,7 +5013,7 @@ dependencies = [
 [[package]]
 name = "zencodec"
 version = "0.3.0"
-source = "git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a#a3299171e6319322c22b549ee00deb05dee7623a"
+source = "git+https://github.com/imazen/zencodec?rev=fbe130f7fb42f342466605b55fef9b4fe5aabc60#fbe130f7fb42f342466605b55fef9b4fe5aabc60"
 dependencies = [
  "almost-enough",
  "bytemuck",
@@ -5022,104 +5022,67 @@ dependencies = [
  "libm",
  "spin",
  "whereat",
- "zenpixels 0.5.0 (git+https://github.com/imazen/zenpixels?rev=3696e64f4c1c2c75932268653855e2baa5e85c97)",
-]
-
-[[package]]
-name = "zencodec"
-version = "0.3.0"
-source = "git+https://github.com/imazen/zencodec?rev=c52b17d196474bdb44821079d0487468e8b5979b#c52b17d196474bdb44821079d0487468e8b5979b"
-dependencies = [
- "almost-enough",
- "bytemuck",
- "enough",
- "how-far",
- "libm",
- "spin",
- "whereat",
- "zenpixels 0.5.0 (git+https://github.com/imazen/zenpixels?rev=3696e64f4c1c2c75932268653855e2baa5e85c97)",
+ "zenpixels 0.5.0",
 ]
 
 [[package]]
 name = "zencodec-coroutine"
 version = "0.2.0"
-source = "git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a#a3299171e6319322c22b549ee00deb05dee7623a"
+source = "git+https://github.com/imazen/zencodec?rev=fbe130f7fb42f342466605b55fef9b4fe5aabc60#fbe130f7fb42f342466605b55fef9b4fe5aabc60"
 dependencies = [
  "enough",
  "spin",
- "zencodec 0.3.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
- "zenpixels 0.5.0 (git+https://github.com/imazen/zenpixels?rev=3696e64f4c1c2c75932268653855e2baa5e85c97)",
+ "zencodec",
+ "zenpixels 0.5.0",
 ]
 
 [[package]]
 name = "zencodec-io"
 version = "0.2.0"
-source = "git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a#a3299171e6319322c22b549ee00deb05dee7623a"
+source = "git+https://github.com/imazen/zencodec?rev=fbe130f7fb42f342466605b55fef9b4fe5aabc60#fbe130f7fb42f342466605b55fef9b4fe5aabc60"
 dependencies = [
  "enough",
  "how-far",
  "tokio",
- "zencodec 0.3.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
- "zenpixels 0.5.0 (git+https://github.com/imazen/zenpixels?rev=3696e64f4c1c2c75932268653855e2baa5e85c97)",
-]
-
-[[package]]
-name = "zencodec-io"
-version = "0.2.0"
-source = "git+https://github.com/imazen/zencodec?rev=c52b17d196474bdb44821079d0487468e8b5979b#c52b17d196474bdb44821079d0487468e8b5979b"
-dependencies = [
- "enough",
- "how-far",
- "zencodec 0.3.0 (git+https://github.com/imazen/zencodec?rev=c52b17d196474bdb44821079d0487468e8b5979b)",
- "zenpixels 0.5.0 (git+https://github.com/imazen/zenpixels?rev=3696e64f4c1c2c75932268653855e2baa5e85c97)",
+ "zencodec",
+ "zenpixels 0.5.0",
 ]
 
 [[package]]
 name = "zencodec-media"
 version = "0.2.0"
-source = "git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a#a3299171e6319322c22b549ee00deb05dee7623a"
+source = "git+https://github.com/imazen/zencodec?rev=fbe130f7fb42f342466605b55fef9b4fe5aabc60#fbe130f7fb42f342466605b55fef9b4fe5aabc60"
 dependencies = [
  "enough",
- "zencodec 0.3.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
- "zencodec-io 0.2.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
- "zenpixels 0.5.0 (git+https://github.com/imazen/zenpixels?rev=3696e64f4c1c2c75932268653855e2baa5e85c97)",
-]
-
-[[package]]
-name = "zencodec-media"
-version = "0.2.0"
-source = "git+https://github.com/imazen/zencodec?rev=c52b17d196474bdb44821079d0487468e8b5979b#c52b17d196474bdb44821079d0487468e8b5979b"
-dependencies = [
- "enough",
- "zencodec 0.3.0 (git+https://github.com/imazen/zencodec?rev=c52b17d196474bdb44821079d0487468e8b5979b)",
- "zencodec-io 0.2.0 (git+https://github.com/imazen/zencodec?rev=c52b17d196474bdb44821079d0487468e8b5979b)",
- "zenpixels 0.5.0 (git+https://github.com/imazen/zenpixels?rev=3696e64f4c1c2c75932268653855e2baa5e85c97)",
+ "zencodec",
+ "zencodec-io",
+ "zenpixels 0.5.0",
 ]
 
 [[package]]
 name = "zencodec-render"
 version = "0.1.0"
-source = "git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a#a3299171e6319322c22b549ee00deb05dee7623a"
+source = "git+https://github.com/imazen/zencodec?rev=fbe130f7fb42f342466605b55fef9b4fe5aabc60#fbe130f7fb42f342466605b55fef9b4fe5aabc60"
 dependencies = [
  "bytemuck",
- "zencodec 0.3.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
- "zencodec-media 0.2.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
- "zenpixels 0.5.0 (git+https://github.com/imazen/zenpixels?rev=3696e64f4c1c2c75932268653855e2baa5e85c97)",
+ "zencodec",
+ "zencodec-media",
+ "zenpixels 0.5.0",
  "zenpixels-convert 0.5.0",
 ]
 
 [[package]]
 name = "zencodec-testkit"
 version = "0.3.0"
-source = "git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a#a3299171e6319322c22b549ee00deb05dee7623a"
+source = "git+https://github.com/imazen/zencodec?rev=fbe130f7fb42f342466605b55fef9b4fe5aabc60#fbe130f7fb42f342466605b55fef9b4fe5aabc60"
 dependencies = [
  "enough",
  "how-far-along",
  "how-far-really",
  "whereat",
- "zencodec 0.3.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
- "zencodec-io 0.2.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
- "zenpixels 0.5.0 (git+https://github.com/imazen/zenpixels?rev=3696e64f4c1c2c75932268653855e2baa5e85c97)",
+ "zencodec",
+ "zencodec-io",
+ "zenpixels 0.5.0",
 ]
 
 [[package]]
@@ -5147,9 +5110,9 @@ dependencies = [
  "zenavif",
  "zenavif-parse",
  "zenbitmaps",
- "zencodec 0.3.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
- "zencodec-io 0.2.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
- "zencodec-media 0.2.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
+ "zencodec",
+ "zencodec-io",
+ "zencodec-media",
  "zencodec-render",
  "zencodec-testkit",
  "zengif",
@@ -5163,7 +5126,7 @@ dependencies = [
  "zennode",
  "zenpdf",
  "zenpicker",
- "zenpixels 0.5.0 (git+https://github.com/imazen/zenpixels?rev=3696e64f4c1c2c75932268653855e2baa5e85c97)",
+ "zenpixels 0.5.0",
  "zenpixels-convert 0.5.0",
  "zenpng",
  "zenpredict",
@@ -5186,7 +5149,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "zencodecs",
- "zenpixels 0.5.0 (git+https://github.com/imazen/zenpixels?rev=3696e64f4c1c2c75932268653855e2baa5e85c97)",
+ "zenpixels 0.5.0",
 ]
 
 [[package]]
@@ -5196,12 +5159,12 @@ dependencies = [
  "enough",
  "serde",
  "serde_json",
- "zencodec 0.3.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
+ "zencodec",
  "zencodecs",
  "zenfilters",
  "zennode",
  "zenpipe",
- "zenpixels 0.5.0 (git+https://github.com/imazen/zenpixels?rev=3696e64f4c1c2c75932268653855e2baa5e85c97)",
+ "zenpixels 0.5.0",
 ]
 
 [[package]]
@@ -5227,7 +5190,7 @@ dependencies = [
  "zenbench",
  "zencodecs",
  "zennode",
- "zenpixels 0.5.0 (git+https://github.com/imazen/zenpixels?rev=3696e64f4c1c2c75932268653855e2baa5e85c97)",
+ "zenpixels 0.5.0",
  "zenpixels-convert 0.5.0",
  "zenquant 0.1.3",
  "zenresize",
@@ -5268,9 +5231,9 @@ dependencies = [
  "rgb",
  "thiserror 2.0.21",
  "whereat",
- "zencodec 0.3.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
+ "zencodec",
  "zenmeta",
- "zenpixels 0.5.0 (git+https://github.com/imazen/zenpixels?rev=3696e64f4c1c2c75932268653855e2baa5e85c97)",
+ "zenpixels 0.5.0",
  "zenquant 0.1.4",
 ]
 
@@ -5279,8 +5242,8 @@ name = "zenivf"
 version = "0.1.0"
 source = "git+https://github.com/imazen/zenextras?rev=8f9504a5fb4dc4b2bc0bc43a6a4cd12de66b88fa#8f9504a5fb4dc4b2bc0bc43a6a4cd12de66b88fa"
 dependencies = [
- "zencodec 0.3.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
- "zencodec-media 0.2.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
+ "zencodec",
+ "zencodec-media",
 ]
 
 [[package]]
@@ -5293,14 +5256,14 @@ dependencies = [
  "hayro-jpeg2000 0.4.1 (registry+https://github.com/rust-lang/crates.io-index)",
  "thiserror 2.0.21",
  "whereat",
- "zencodec 0.3.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
- "zenpixels 0.5.0 (git+https://github.com/imazen/zenpixels?rev=3696e64f4c1c2c75932268653855e2baa5e85c97)",
+ "zencodec",
+ "zenpixels 0.5.0",
 ]
 
 [[package]]
 name = "zenjpeg"
 version = "0.9.0"
-source = "git+https://github.com/imazen/zenjpeg?rev=0a5fdaded0b050392d1096b6116938daa28dbe4b#0a5fdaded0b050392d1096b6116938daa28dbe4b"
+source = "git+https://github.com/imazen/zenjpeg?rev=743d97a78529f4b60ed933cbab026bb3020d8474#743d97a78529f4b60ed933cbab026bb3020d8474"
 dependencies = [
  "aligned-vec",
  "archmage 0.9.33",
@@ -5319,19 +5282,19 @@ dependencies = [
  "tinyvec",
  "ultrahdr-core",
  "whereat",
- "zencodec 0.3.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
+ "zencodec",
  "zencodec-coroutine",
  "zenmeta",
- "zenpixels 0.5.0 (git+https://github.com/imazen/zenpixels?rev=3696e64f4c1c2c75932268653855e2baa5e85c97)",
+ "zenpixels 0.5.0",
  "zenpixels-convert 0.5.0",
  "zentone",
- "zenyuv 0.1.3 (git+https://github.com/imazen/zenjpeg?rev=0a5fdaded0b050392d1096b6116938daa28dbe4b)",
+ "zenyuv 0.1.3 (git+https://github.com/imazen/zenjpeg?rev=743d97a78529f4b60ed933cbab026bb3020d8474)",
 ]
 
 [[package]]
 name = "zenjxl"
 version = "0.3.0"
-source = "git+https://github.com/imazen/zenjxl?rev=27e4a04f7ace5209a4758ca6436f4cde650b453d#27e4a04f7ace5209a4758ca6436f4cde650b453d"
+source = "git+https://github.com/imazen/zenjxl?rev=b58129b4b7e01b2dc386d6e68946bea416fb4b64#b58129b4b7e01b2dc386d6e68946bea416fb4b64"
 dependencies = [
  "bytemuck",
  "enough",
@@ -5341,11 +5304,11 @@ dependencies = [
  "rgb",
  "thiserror 2.0.21",
  "whereat",
- "zencodec 0.3.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
+ "zencodec",
  "zenjpeg",
  "zenjxl-decoder",
  "zenmeta",
- "zenpixels 0.5.0 (git+https://github.com/imazen/zenpixels?rev=3696e64f4c1c2c75932268653855e2baa5e85c97)",
+ "zenpixels 0.5.0",
  "zenpixels-convert 0.5.0",
 ]
 
@@ -5396,7 +5359,7 @@ version = "0.2.2"
 dependencies = [
  "num-traits",
  "whereat",
- "zenpixels 0.5.0 (git+https://github.com/imazen/zenpixels?rev=3696e64f4c1c2c75932268653855e2baa5e85c97)",
+ "zenpixels 0.5.0",
 ]
 
 [[package]]
@@ -5411,21 +5374,21 @@ dependencies = [
 [[package]]
 name = "zenmeta"
 version = "0.2.0"
-source = "git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a#a3299171e6319322c22b549ee00deb05dee7623a"
+source = "git+https://github.com/imazen/zencodec?rev=fbe130f7fb42f342466605b55fef9b4fe5aabc60#fbe130f7fb42f342466605b55fef9b4fe5aabc60"
 dependencies = [
  "roxmltree 0.21.1",
- "zencodec 0.3.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
- "zenpixels 0.5.0 (git+https://github.com/imazen/zenpixels?rev=3696e64f4c1c2c75932268653855e2baa5e85c97)",
+ "zencodec",
+ "zenpixels 0.5.0",
 ]
 
 [[package]]
 name = "zenmp4"
 version = "0.1.0"
-source = "git+https://github.com/imazen/zenavif?rev=3d612bb60a2716d4ec74ce1ad5ca3c6fa807a3bd#3d612bb60a2716d4ec74ce1ad5ca3c6fa807a3bd"
+source = "git+https://github.com/imazen/zenavif?rev=8b3a3577c03ff3978f1035b2f615d9e5f7f01c2c#8b3a3577c03ff3978f1035b2f615d9e5f7f01c2c"
 dependencies = [
- "zencodec 0.3.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
- "zencodec-media 0.2.0 (git+https://github.com/imazen/zencodec?rev=c52b17d196474bdb44821079d0487468e8b5979b)",
- "zenpixels 0.5.0 (git+https://github.com/imazen/zenpixels?rev=3696e64f4c1c2c75932268653855e2baa5e85c97)",
+ "zencodec",
+ "zencodec-media",
+ "zenpixels 0.5.0",
 ]
 
 [[package]]
@@ -5459,8 +5422,8 @@ dependencies = [
  "hayro-syntax",
  "thiserror 2.0.21",
  "whereat",
- "zencodec 0.3.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
- "zenpixels 0.5.0 (git+https://github.com/imazen/zenpixels?rev=3696e64f4c1c2c75932268653855e2baa5e85c97)",
+ "zencodec",
+ "zenpixels 0.5.0",
 ]
 
 [[package]]
@@ -5497,9 +5460,9 @@ dependencies = [
  "zenbench",
  "zenbitmaps",
  "zenblend",
- "zencodec 0.3.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
- "zencodec-io 0.2.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
- "zencodec-media 0.2.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
+ "zencodec",
+ "zencodec-io",
+ "zencodec-media",
  "zencodecs",
  "zenfilters",
  "zengif",
@@ -5507,7 +5470,7 @@ dependencies = [
  "zenjxl",
  "zenlayout 0.2.2",
  "zennode",
- "zenpixels 0.5.0 (git+https://github.com/imazen/zenpixels?rev=3696e64f4c1c2c75932268653855e2baa5e85c97)",
+ "zenpixels 0.5.0",
  "zenpixels-convert 0.5.0",
  "zenpng",
  "zenquant 0.1.3",
@@ -5541,14 +5504,14 @@ dependencies = [
  "png",
  "tokio",
  "whereat",
- "zencodec 0.3.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
- "zencodec-io 0.2.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
+ "zencodec",
+ "zencodec-io",
  "zencodecs",
  "zenjpeg",
  "zenlayout 0.2.2",
  "zennode",
  "zenpipe",
- "zenpixels 0.5.0 (git+https://github.com/imazen/zenpixels?rev=3696e64f4c1c2c75932268653855e2baa5e85c97)",
+ "zenpixels 0.5.0",
  "zenpixels-convert 0.5.0",
  "zenpng",
  "zenresize",
@@ -5569,18 +5532,7 @@ dependencies = [
 [[package]]
 name = "zenpixels"
 version = "0.5.0"
-source = "git+https://github.com/imazen/zenpixels?rev=07a9efb91a3e2d1a693db1b0d057377efcd35966#07a9efb91a3e2d1a693db1b0d057377efcd35966"
-dependencies = [
- "bytemuck",
- "imgref",
- "rgb",
- "whereat",
-]
-
-[[package]]
-name = "zenpixels"
-version = "0.5.0"
-source = "git+https://github.com/imazen/zenpixels?rev=3696e64f4c1c2c75932268653855e2baa5e85c97#3696e64f4c1c2c75932268653855e2baa5e85c97"
+source = "git+https://github.com/imazen/zenpixels?rev=4cf7e03c8dcf32181dad5bd7212fdd2d3063f2b3#4cf7e03c8dcf32181dad5bd7212fdd2d3063f2b3"
 dependencies = [
  "bytemuck",
  "imgref",
@@ -5609,7 +5561,7 @@ dependencies = [
 [[package]]
 name = "zenpixels-convert"
 version = "0.5.0"
-source = "git+https://github.com/imazen/zenpixels?rev=3696e64f4c1c2c75932268653855e2baa5e85c97#3696e64f4c1c2c75932268653855e2baa5e85c97"
+source = "git+https://github.com/imazen/zenpixels?rev=4cf7e03c8dcf32181dad5bd7212fdd2d3063f2b3#4cf7e03c8dcf32181dad5bd7212fdd2d3063f2b3"
 dependencies = [
  "archmage 0.9.33",
  "bytemuck",
@@ -5625,13 +5577,13 @@ dependencies = [
  "pastey 0.2.3",
  "rgb",
  "whereat",
- "zenpixels 0.5.0 (git+https://github.com/imazen/zenpixels?rev=3696e64f4c1c2c75932268653855e2baa5e85c97)",
+ "zenpixels 0.5.0",
 ]
 
 [[package]]
 name = "zenpng"
 version = "0.2.0"
-source = "git+https://github.com/imazen/zenpng?rev=a25ffa82da11610e86c869529fed3c12cc9ec613#a25ffa82da11610e86c869529fed3c12cc9ec613"
+source = "git+https://github.com/imazen/zenpng?rev=50595178278569af87f79f62ebfab76cc72e71ad#50595178278569af87f79f62ebfab76cc72e71ad"
 dependencies = [
  "almost-enough",
  "archmage 0.9.33",
@@ -5647,11 +5599,11 @@ dependencies = [
  "safe_unaligned_simd",
  "thiserror 2.0.21",
  "whereat",
- "zencodec 0.3.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
+ "zencodec",
  "zencodec-coroutine",
  "zenflate 0.4.1",
  "zenmeta",
- "zenpixels 0.5.0 (git+https://github.com/imazen/zenpixels?rev=3696e64f4c1c2c75932268653855e2baa5e85c97)",
+ "zenpixels 0.5.0",
  "zenpixels-convert 0.5.0",
  "zenquant 0.1.3",
 ]
@@ -5670,11 +5622,11 @@ dependencies = [
 [[package]]
 name = "zenpsy-api"
 version = "0.1.0"
-source = "git+https://github.com/imazen/zenpixels?rev=07a9efb91a3e2d1a693db1b0d057377efcd35966#07a9efb91a3e2d1a693db1b0d057377efcd35966"
+source = "git+https://github.com/imazen/zenpixels?rev=4cf7e03c8dcf32181dad5bd7212fdd2d3063f2b3#4cf7e03c8dcf32181dad5bd7212fdd2d3063f2b3"
 dependencies = [
  "how-far",
  "whereat",
- "zenpixels 0.5.0 (git+https://github.com/imazen/zenpixels?rev=07a9efb91a3e2d1a693db1b0d057377efcd35966)",
+ "zenpixels 0.5.0",
 ]
 
 [[package]]
@@ -5803,9 +5755,9 @@ dependencies = [
  "rawloader",
  "thiserror 2.0.21",
  "whereat",
- "zencodec 0.3.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
+ "zencodec",
  "zenmeta",
- "zenpixels 0.5.0 (git+https://github.com/imazen/zenpixels?rev=3696e64f4c1c2c75932268653855e2baa5e85c97)",
+ "zenpixels 0.5.0",
 ]
 
 [[package]]
@@ -5822,7 +5774,7 @@ dependencies = [
  "safe_unaligned_simd",
  "whereat",
  "zenblend",
- "zenpixels 0.5.0 (git+https://github.com/imazen/zenpixels?rev=3696e64f4c1c2c75932268653855e2baa5e85c97)",
+ "zenpixels 0.5.0",
 ]
 
 [[package]]
@@ -5849,7 +5801,7 @@ dependencies = [
 [[package]]
 name = "zensim"
 version = "0.3.0"
-source = "git+https://github.com/imazen/zensim?rev=168b46c402c3bcddf58412330f937ad183a19bec#168b46c402c3bcddf58412330f937ad183a19bec"
+source = "git+https://github.com/imazen/zensim?rev=c90afa661776b1949127e2ceba6b4c170c245dfb#c90afa661776b1949127e2ceba6b4c170c245dfb"
 dependencies = [
  "archmage 0.9.33",
  "bytemuck",
@@ -5861,7 +5813,7 @@ dependencies = [
  "rayon",
  "rgb",
  "thiserror 2.0.21",
- "zenpixels 0.5.0 (git+https://github.com/imazen/zenpixels?rev=3696e64f4c1c2c75932268653855e2baa5e85c97)",
+ "zenpixels 0.5.0",
  "zenpredict",
  "zenpsy-api",
 ]
@@ -5869,7 +5821,7 @@ dependencies = [
 [[package]]
 name = "zensim-regress"
 version = "0.4.0"
-source = "git+https://github.com/imazen/zensim?rev=168b46c402c3bcddf58412330f937ad183a19bec#168b46c402c3bcddf58412330f937ad183a19bec"
+source = "git+https://github.com/imazen/zensim?rev=c90afa661776b1949127e2ceba6b4c170c245dfb#c90afa661776b1949127e2ceba6b4c170c245dfb"
 dependencies = [
  "base64 0.22.1",
  "fs2",
@@ -5895,8 +5847,8 @@ dependencies = [
  "tiny-skia",
  "usvg",
  "whereat",
- "zencodec 0.3.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
- "zenpixels 0.5.0 (git+https://github.com/imazen/zenpixels?rev=3696e64f4c1c2c75932268653855e2baa5e85c97)",
+ "zencodec",
+ "zenpixels 0.5.0",
 ]
 
 [[package]]
@@ -5909,9 +5861,9 @@ dependencies = [
  "thiserror 2.0.21",
  "tiff 0.11.3",
  "whereat",
- "zencodec 0.3.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
+ "zencodec",
  "zenmeta",
- "zenpixels 0.5.0 (git+https://github.com/imazen/zenpixels?rev=3696e64f4c1c2c75932268653855e2baa5e85c97)",
+ "zenpixels 0.5.0",
  "zenpixels-convert 0.5.0",
 ]
 
@@ -5948,9 +5900,9 @@ version = "0.1.0"
 source = "git+https://github.com/imazen/zenextras?rev=8f9504a5fb4dc4b2bc0bc43a6a4cd12de66b88fa#8f9504a5fb4dc4b2bc0bc43a6a4cd12de66b88fa"
 dependencies = [
  "enough",
- "zencodec 0.3.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
- "zencodec-media 0.2.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
- "zenpixels 0.5.0 (git+https://github.com/imazen/zenpixels?rev=3696e64f4c1c2c75932268653855e2baa5e85c97)",
+ "zencodec",
+ "zencodec-media",
+ "zenpixels 0.5.0",
 ]
 
 [[package]]
@@ -5960,9 +5912,9 @@ source = "git+https://github.com/imazen/zenextras?rev=8f9504a5fb4dc4b2bc0bc43a6a
 dependencies = [
  "enough",
  "rusty_vp9",
- "zencodec 0.3.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
- "zencodec-media 0.2.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
- "zenpixels 0.5.0 (git+https://github.com/imazen/zenpixels?rev=3696e64f4c1c2c75932268653855e2baa5e85c97)",
+ "zencodec",
+ "zencodec-media",
+ "zenpixels 0.5.0",
 ]
 
 [[package]]
@@ -5970,14 +5922,14 @@ name = "zenwebm"
 version = "0.1.0"
 source = "git+https://github.com/imazen/zenextras?rev=8f9504a5fb4dc4b2bc0bc43a6a4cd12de66b88fa#8f9504a5fb4dc4b2bc0bc43a6a4cd12de66b88fa"
 dependencies = [
- "zencodec 0.3.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
- "zencodec-media 0.2.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
+ "zencodec",
+ "zencodec-media",
 ]
 
 [[package]]
 name = "zenwebp"
 version = "0.5.0"
-source = "git+https://github.com/imazen/zenwebp?rev=7283b85b428e47390ab46f28a58c1fafa9e0c43d#7283b85b428e47390ab46f28a58c1fafa9e0c43d"
+source = "git+https://github.com/imazen/zenwebp?rev=2d839ab8809bda50c6e90fbed73be616c94e3aa1#2d839ab8809bda50c6e90fbed73be616c94e3aa1"
 dependencies = [
  "archmage 0.9.33",
  "bytemuck",
@@ -5993,8 +5945,8 @@ dependencies = [
  "self_cell",
  "thiserror 2.0.21",
  "whereat",
- "zencodec 0.3.0 (git+https://github.com/imazen/zencodec?rev=a3299171e6319322c22b549ee00deb05dee7623a)",
- "zenpixels 0.5.0 (git+https://github.com/imazen/zenpixels?rev=3696e64f4c1c2c75932268653855e2baa5e85c97)",
+ "zencodec",
+ "zenpixels 0.5.0",
  "zenpixels-convert 0.5.0",
  "zenyuv 0.1.3 (registry+https://github.com/rust-lang/crates.io-index)",
 ]
@@ -6015,7 +5967,7 @@ dependencies = [
 [[package]]
 name = "zenyuv"
 version = "0.1.3"
-source = "git+https://github.com/imazen/zenjpeg?rev=0a5fdaded0b050392d1096b6116938daa28dbe4b#0a5fdaded0b050392d1096b6116938daa28dbe4b"
+source = "git+https://github.com/imazen/zenjpeg?rev=743d97a78529f4b60ed933cbab026bb3020d8474#743d97a78529f4b60ed933cbab026bb3020d8474"
 dependencies = [
  "archmage 0.9.33",
  "imgref",

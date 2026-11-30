@@ -425,8 +425,8 @@ fn output_metadata(
         MetadataTransfer::DiscardDescriptive => Metadata::none().with_orientation(info.orientation),
         _ => return Err(Refusal::UnknownMetadataRule.into()),
     };
-    metadata.icc_profile = signaling.icc.as_ref().map(|b| Arc::from(b.as_ref()));
-    metadata.cicp = signaling.cicp;
+    metadata.icc_profile = signaling.icc().map(Arc::from);
+    metadata.cicp = signaling.cicp();
     metadata.content_light_level = None;
     metadata.mastering_display = None;
     let reconciled = zenmeta::metadata::filter(&metadata, &zencodec::MetadataPolicy::PreserveExact);

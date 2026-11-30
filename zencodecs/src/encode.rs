@@ -611,7 +611,7 @@ impl<'a> EncodeRequest<'a> {
     ///     PeakSource::Declared,
     ///     OutputSignaling::Strip,
     /// )?;
-    /// se.encoder.push_rows(ready.pixels.as_view())?;
+    /// se.encoder.push_rows(ready.pixels().as_view())?;
     ///
     /// // Finalize:
     /// let output = se.encoder.finish()?;
@@ -1067,7 +1067,7 @@ impl<'a> EncodeRequest<'a> {
                     "pixel format negotiation: {e}"
                 )))
             })?;
-            let pixel_view = ready.pixels.as_view();
+            let pixel_view = ready.pixels().as_view();
             let contiguous = pixel_view.to_contiguous_bytes().map_err(|e| {
                 at!(CodecError::InvalidInput(alloc::format!(
                     "contiguous pixel bytes: {e}"

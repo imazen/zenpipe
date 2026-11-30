@@ -185,7 +185,7 @@ pub(crate) fn encode_with_precomputed_gainmap(
     ))
     .map_err_at(|e| CodecError::InvalidInput(alloc::format!("pixel format: {e}")))?;
 
-    at_crate!(encoder.encode(adapted.pixels.as_view()))
+    at_crate!(encoder.encode(adapted.pixels().as_view()))
         .map_err_at(|e| CodecError::from_codec(ImageFormat::Avif, e))
 }
 

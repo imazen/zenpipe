@@ -423,7 +423,7 @@ where
                     "pixel format negotiation: {e}"
                 )))
             })?;
-            let pixels = adapted.pixels.as_view();
+            let pixels = adapted.pixels().as_view();
             let mut config = build_config(&params);
             if params.prefer_streaming
                 && !params
@@ -576,7 +576,7 @@ where
                 "pixel format negotiation: {e}"
             )))
         })?;
-        let adapted_pixels = adapted.pixels.as_view();
+        let adapted_pixels = adapted.pixels().as_view();
 
         let mut job = self.clone().job();
         job = job.with_pulse(pulse);
@@ -1159,7 +1159,7 @@ fn with_rendered<R>(
         zenpixels_convert::OutputSignaling::Strip,
     )
     .map_err(|e| -> zencodec::encode::BoxedError { alloc::format!("{e}").into() })?;
-    consume(adapted.pixels.as_view())
+    consume(adapted.pixels().as_view())
 }
 
 #[cfg(feature = "tonemap")]

@@ -130,7 +130,7 @@ fn one_shot(src: &[u8], target: ImageFormat, input_policy: InputPolicy) -> Resul
                 OutputSignaling::Strip,
             )
             .map_err(|e| format!("clip to sRGB8: {e}"))?;
-            encode(adapted.pixels.as_view())
+            encode(adapted.pixels().as_view())
         }
     }
 }

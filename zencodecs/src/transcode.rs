@@ -597,7 +597,8 @@ pub fn transcode(
                     metadata.diffuse_white = None;
                     src_cicp = metadata.cicp;
                     ready
-                        .pixels
+                        .into_parts()
+                        .0
                         .into_owned()
                         .map_err(|e| at!(CodecError::ColorManagement(alloc::format!("{e}"))))?
                 }
@@ -1227,7 +1228,7 @@ impl<'a> TranscodeSink<'a> {
         )
         .map_err(|e| -> SinkError { alloc::format!("adapt: {e}").into() })?;
 
-        encoder.push_rows(adapted.pixels.as_view())?;
+        encoder.push_rows(adapted.pixels().as_view())?;
         self.drain()
     }
 }
@@ -1260,7 +1261,7 @@ impl DecodeRowSink for TranscodeSink<'_> {
             zenpixels_convert::OutputSignaling::Strip,
         )
         .map_err(|e| -> SinkError { alloc::format!("adapt: {e}").into() })?;
-        let target = adapted.pixels.as_view().format().clone();
+        let target = adapted.pixels().as_view().format().clone();
         let encoder = self
             .encoder
             .as_mut()

@@ -166,7 +166,7 @@ pub(crate) fn encode_with_precomputed_gainmap(
     })?;
 
     let output = encoder
-        .encode(adapted.pixels.as_view())
+        .encode(adapted.pixels().as_view())
         .map_err(|e| at!(crate::CodecError::from_codec(ImageFormat::Jxl, e)))?;
 
     Ok(output)

@@ -85,7 +85,7 @@ fn p3_to_srgb(px: &[u8]) -> Vec<u8> {
     )
     .unwrap();
     let ready = plan.execute_buf(buf).unwrap();
-    let s = ready.pixels.as_view();
+    let s = ready.pixels().as_view();
     (0..H)
         .flat_map(|y| s.row(y)[..(W * 3) as usize].to_vec())
         .collect()
