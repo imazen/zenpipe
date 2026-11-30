@@ -9,7 +9,7 @@ use hashbrown::HashMap;
 use zencodec::decode::{AnimationFrameDecoder as _, DecodeJob as _, DecoderConfig as _};
 use zencodec::encode::{AnimationFrameEncoder as _, EncodeJob as _, EncoderConfig as _};
 use zengif::{GifDecoderConfig, GifEncoderConfig};
-use zenpixels::PixelDescriptor;
+use zenpixels::PixelFormat;
 
 use zenpipe::Source;
 use zenpipe::animation::{FrameSink, FrameSource};
@@ -35,12 +35,12 @@ fn build_test_gif(frame_count: usize, width: u16, height: u16) -> Vec<u8> {
         for px in pixels.as_chunks_mut::<4>().0.iter_mut() {
             px.copy_from_slice(&[gray, gray, gray, 255]);
         }
-        let slice = zenpixels::PixelSlice::new(
+        let slice = zenpixels::PixelView::new(
             &pixels,
             width as u32,
             height as u32,
             stride,
-            PixelDescriptor::RGBA8_SRGB,
+            &zenpixels::formats::RGBA8_SRGB,
         )
         .unwrap();
         encoder.push_frame(slice, 100, None).unwrap();
@@ -62,7 +62,7 @@ fn drain(source: &mut dyn Source) -> Vec<u8> {
 fn make_gif_decoder(data: Vec<u8>) -> Box<dyn zencodec::decode::DynAnimationFrameDecoder> {
     let dec = GifDecoderConfig::new();
     dec.job()
-        .dyn_animation_frame_decoder(Cow::Owned(data), &[PixelDescriptor::RGBA8_SRGB])
+        .dyn_animation_frame_decoder(Cow::Owned(data), &[PixelFormat::RGBA8_SRGB])
         .unwrap()
 }
 
@@ -89,7 +89,11 @@ fn frame_source_decode_3_frames() {
 
     let info = source.frame_info().expect("first frame should be loaded");
     assert_eq!(info.index, 0);
-    assert_eq!(info.duration_ms, 100);
+    assert_eq!(info.duration_ms(), 100);
+    assert_eq!(
+        info.duration,
+        zencodec::animation::FrameDuration::from_millis(100)
+    );
     assert_eq!(source.width(), 8);
     assert_eq!(source.height(), 8);
 
@@ -122,7 +126,7 @@ fn frame_source_strips_cover_frame() {
     let mut strip_count = 0u32;
     while let Ok(Some(strip)) = source.next() {
         assert_eq!(strip.width(), 4);
-        total_rows += strip.rows();
+        total_rows += strip.height();
         strip_count += 1;
     }
     assert_eq!(total_rows, 50);
@@ -149,13 +153,15 @@ fn frame_sink_encode_2_frames() {
     sink.begin_frame();
     let mut src = make_solid_source(width as u32, height as u32, [255, 0, 0, 255]);
     zenpipe::execute(src.as_mut(), &mut sink).unwrap();
-    sink.finish_frame(100).unwrap();
+    sink.finish_frame(zencodec::animation::FrameDuration::from_millis(100))
+        .unwrap();
 
     // Frame 2: blue
     sink.begin_frame();
     let mut src = make_solid_source(width as u32, height as u32, [0, 0, 255, 255]);
     zenpipe::execute(src.as_mut(), &mut sink).unwrap();
-    sink.finish_frame(200).unwrap();
+    sink.finish_frame(zencodec::animation::FrameDuration::from_millis(200))
+        .unwrap();
 
     let output = sink.finish_animation().unwrap();
     let encoded = output.into_vec();
@@ -165,7 +171,7 @@ fn frame_sink_encode_2_frames() {
     let dec = GifDecoderConfig::new();
     let mut verify = dec
         .job()
-        .animation_frame_decoder(Cow::Owned(encoded), &[PixelDescriptor::RGBA8_SRGB])
+        .animation_frame_decoder(Cow::Owned(encoded), &[PixelFormat::RGBA8_SRGB])
         .unwrap();
 
     // Frame 0: should be reddish
@@ -222,7 +228,7 @@ fn transcode_gif_passthrough() {
     let dec = GifDecoderConfig::new();
     let mut verify = dec
         .job()
-        .animation_frame_decoder(Cow::Owned(encoded), &[PixelDescriptor::RGBA8_SRGB])
+        .animation_frame_decoder(Cow::Owned(encoded), &[PixelFormat::RGBA8_SRGB])
         .unwrap();
 
     let frame_count = 3usize;
@@ -284,7 +290,7 @@ fn transcode_gif_with_crop() {
     let dec = GifDecoderConfig::new();
     let mut verify = dec
         .job()
-        .animation_frame_decoder(Cow::Owned(encoded), &[PixelDescriptor::RGBA8_SRGB])
+        .animation_frame_decoder(Cow::Owned(encoded), &[PixelFormat::RGBA8_SRGB])
         .unwrap();
 
     assert_eq!(verify.info().width, 4);
@@ -394,7 +400,7 @@ mod imagejob_animation {
             .job()
             .animation_frame_decoder(
                 std::borrow::Cow::Owned(gif.to_vec()),
-                &[PixelDescriptor::RGBA8_SRGB],
+                &[PixelFormat::RGBA8_SRGB],
             )
             .unwrap();
         let mut n = 0;
@@ -459,7 +465,8 @@ fn frame_sink_refuses_a_strip_in_another_format() {
     let mut sink = FrameSink::new(make_gif_encoder(4, 2), 4, 2, format::RGBA8_SRGB);
     sink.begin_frame();
     let rgb = vec![7u8; 4 * 2 * 3];
-    let strip = zenpixels::PixelSlice::new(&rgb, 4, 2, 4 * 3, PixelDescriptor::RGB8_SRGB).unwrap();
+    let strip =
+        zenpixels::PixelView::new(&rgb, 4, 2, 4 * 3, &zenpixels::formats::RGB8_SRGB).unwrap();
     let err = sink
         .consume(&strip)
         .expect_err("an RGB8 strip in an RGBA8 frame sink must be refused");
@@ -503,30 +510,32 @@ fn open_frame_sink() -> FrameSink {
 fn first_gif_frame(gif: &[u8]) -> Vec<u8> {
     let mut decoder = GifDecoderConfig::new()
         .job()
-        .animation_frame_decoder(Cow::Owned(gif.to_vec()), &[PixelDescriptor::RGBA8_SRGB])
+        .animation_frame_decoder(Cow::Owned(gif.to_vec()), &[PixelFormat::RGBA8_SRGB])
         .unwrap();
     decoder
         .render_next_frame_owned(None)
         .unwrap()
         .expect("one frame")
         .into_buffer()
-        .copy_to_contiguous_bytes()
+        .into_vec::<u8>()
+        .unwrap()
 }
 
 /// Give the sink the valid frame and return what its encoder wrote.
 fn finish_with_valid_frame(mut sink: FrameSink) -> Vec<u8> {
     use zenpipe::Sink as _;
     let rgba = sink_rgba();
-    let strip = zenpixels::PixelSlice::new(
+    let strip = zenpixels::PixelView::new(
         &rgba,
         SINK_W,
         SINK_H,
         SINK_W as usize * 4,
-        PixelDescriptor::RGBA8_SRGB,
+        &zenpixels::formats::RGBA8_SRGB,
     )
     .unwrap();
     sink.consume(&strip).unwrap();
-    sink.finish_frame(100).unwrap();
+    sink.finish_frame(zencodec::animation::FrameDuration::from_millis(100))
+        .unwrap();
     sink.finish_animation().unwrap().into_vec()
 }
 
@@ -536,17 +545,18 @@ fn frame_sink_reads_strided_rgba_rows_exactly() {
     use zenpipe::Sink as _;
     let rgba = sink_rgba();
     let rows = padded(&rgba, SINK_W as usize * 4, 12);
-    let strip = zenpixels::PixelSlice::new(
+    let strip = zenpixels::PixelView::new(
         &rows,
         SINK_W,
         SINK_H,
         SINK_W as usize * 4 + 12,
-        PixelDescriptor::RGBA8_SRGB,
+        &zenpixels::formats::RGBA8_SRGB,
     )
     .unwrap();
     let mut sink = open_frame_sink();
     sink.consume(&strip).unwrap();
-    sink.finish_frame(100).unwrap();
+    sink.finish_frame(zencodec::animation::FrameDuration::from_millis(100))
+        .unwrap();
     let gif = sink.finish_animation().unwrap().into_vec();
     assert_eq!(first_gif_frame(&gif), rgba);
 }
@@ -561,12 +571,12 @@ fn frame_sink_refuses_strided_rgb_before_writing() {
         .flat_map(|p| [p[0], p[1], p[2]])
         .collect();
     let rows = padded(&rgb, SINK_W as usize * 3, 6);
-    let strip = zenpixels::PixelSlice::new(
+    let strip = zenpixels::PixelView::new(
         &rows,
         SINK_W,
         SINK_H,
         SINK_W as usize * 3 + 6,
-        PixelDescriptor::RGB8_SRGB,
+        &zenpixels::formats::RGB8_SRGB,
     )
     .unwrap();
     let mut sink = open_frame_sink();
@@ -587,12 +597,12 @@ fn frame_sink_refuses_other_widths_before_writing() {
     let mut sink = open_frame_sink();
     for width in [SINK_W - 1, SINK_W + 1] {
         let pixels = vec![9u8; width as usize * 4 * SINK_H as usize];
-        let strip = zenpixels::PixelSlice::new(
+        let strip = zenpixels::PixelView::new(
             &pixels,
             width,
             SINK_H,
             width as usize * 4,
-            PixelDescriptor::RGBA8_SRGB,
+            &zenpixels::formats::RGBA8_SRGB,
         )
         .unwrap();
         let err = sink
@@ -614,7 +624,6 @@ fn frame_sink_refuses_other_widths_before_writing() {
 
 #[cfg(all(feature = "job", feature = "nodes-webp", feature = "nodes-gif"))]
 mod animated_webp_frames {
-    use super::*;
     use zencodecs::{DecodeRequest, EncodeRequest, ImageFormat};
     use zenpipe::job::ImageJob;
 
@@ -673,7 +682,7 @@ mod animated_webp_frames {
         for (index, ms) in durations.iter().enumerate() {
             let bytes = frame(index as u32);
             let pixels =
-                zenpixels::PixelSlice::new(&bytes, W, H, stride, PixelDescriptor::RGBA8_SRGB)
+                zenpixels::PixelView::new(&bytes, W, H, stride, &zenpixels::formats::RGBA8_SRGB)
                     .unwrap();
             encoder.push_frame(pixels, *ms, None).unwrap();
         }
@@ -696,9 +705,9 @@ mod animated_webp_frames {
 
     /// A decoded frame's pixels as RGBA8: an opaque frame rendered as RGB8 gains
     /// opaque alpha here, in the test, so frames compare in one layout.
-    fn rgba8(buffer: zenpixels::PixelBuffer) -> Vec<u8> {
-        let bpp = buffer.descriptor().bytes_per_pixel();
-        let bytes = buffer.copy_to_contiguous_bytes();
+    fn rgba8(buffer: zenpixels::PixelBuf) -> Vec<u8> {
+        let bpp = buffer.format().layout.bytes_per_pixel();
+        let bytes = buffer.into_vec::<u8>().unwrap();
         match bpp {
             4 => bytes,
             3 => bytes
@@ -789,7 +798,7 @@ mod animated_webp_frames {
             .unwrap()
             .expect("a first frame");
         assert_eq!(
-            first.pixels().descriptor().bytes_per_pixel(),
+            first.pixels().format().layout.bytes_per_pixel(),
             3,
             "this control needs a decoder that renders RGB8 frames"
         );
@@ -873,6 +882,13 @@ mod pulse_forwarding {
         fn loop_count(&self) -> Option<u32> {
             self.0.loop_count()
         }
+        fn render_next_frame(
+            &mut self,
+            pulse: Option<&dyn Pulse>,
+        ) -> Result<Option<zencodec::AnimationFrame<'_>>, BoxedError> {
+            self.1.lock().unwrap().push(("decode_ref", identity(pulse)));
+            self.0.render_next_frame(pulse)
+        }
         fn render_next_frame_owned(
             &mut self,
             pulse: Option<&dyn Pulse>,
@@ -905,12 +921,21 @@ mod pulse_forwarding {
         }
         fn push_frame(
             &mut self,
-            pixels: zenpixels::PixelSlice<'_>,
+            pixels: zenpixels::PixelView<'_>,
             duration_ms: u32,
             pulse: Option<&dyn Pulse>,
         ) -> Result<(), BoxedError> {
             self.1.lock().unwrap().push(("encode", identity(pulse)));
             self.0.push_frame(pixels, duration_ms, pulse)
+        }
+        fn push_frame_timed(
+            &mut self,
+            pixels: zenpixels::PixelView<'_>,
+            duration: zencodec::animation::FrameDuration,
+            pulse: Option<&dyn Pulse>,
+        ) -> Result<zencodec::animation::FrameDuration, BoxedError> {
+            self.1.lock().unwrap().push(("encode", identity(pulse)));
+            self.0.push_frame_timed(pixels, duration, pulse)
         }
         fn finish(self: Box<Self>, pulse: Option<&dyn Pulse>) -> Result<EncodeOutput, BoxedError> {
             self.1.lock().unwrap().push(("finish", identity(pulse)));
@@ -1005,7 +1030,101 @@ mod pulse_forwarding {
             |_, _| panic!("cancelled animation constructed a pipeline"),
             Some(&pulse),
         );
-        assert!(result.is_err_and(|e| matches!(e.error(), zenpipe::PipeError::Cancelled)));
+        assert!(result.is_err_and(|e| matches!(
+            e.error(),
+            zenpipe::PipeError::Stopped(enough::StopReason::Cancelled)
+        )));
         assert!(calls.lock().unwrap().is_empty());
     }
+}
+
+#[test]
+fn animation_transcode_preserves_distinct_frame_durations() {
+    // Encode a 2-frame GIF with distinct durations (120ms, 250ms) and loop count 3.
+    let mut enc = GifEncoderConfig::new()
+        .job()
+        .with_canvas_size(4, 4)
+        .with_loop_count(Some(3))
+        .animation_frame_encoder()
+        .unwrap();
+    let f0 = [200u8, 40, 40, 255].repeat(16);
+    let f1 = [40u8, 40, 200, 255].repeat(16);
+    let v0 = zenpixels::PixelView::new(&f0, 4, 4, 16, &zenpixels::formats::RGBA8_SRGB).unwrap();
+    let v1 = zenpixels::PixelView::new(&f1, 4, 4, 16, &zenpixels::formats::RGBA8_SRGB).unwrap();
+    enc.push_frame(v0, 120, None).unwrap();
+    enc.push_frame(v1, 250, None).unwrap();
+    let input_gif = enc.finish(None).unwrap().into_vec();
+
+    // Transcode through zenpipe::animation::transcode preserving durations + loop count.
+    let decoder = make_gif_decoder(input_gif.clone());
+    assert_eq!(decoder.loop_count(), Some(3));
+    let encoder = GifEncoderConfig::new()
+        .job()
+        .with_canvas_size(4, 4)
+        .with_loop_count(decoder.loop_count())
+        .dyn_animation_frame_encoder()
+        .unwrap();
+    let out =
+        zenpipe::animation::transcode(decoder, encoder, 4, 4, format::RGBA8_SRGB, |src, _info| {
+            Ok(src)
+        })
+        .unwrap();
+    let mut verify = make_gif_decoder(out.into_vec());
+    assert_eq!(verify.loop_count(), Some(3));
+    let d0 = verify.render_next_frame_owned(None).unwrap().unwrap();
+    let d1 = verify.render_next_frame_owned(None).unwrap().unwrap();
+    assert!(verify.render_next_frame_owned(None).unwrap().is_none());
+    assert_eq!(
+        d0.duration(),
+        zencodec::animation::FrameDuration::from_millis(120)
+    );
+    assert_eq!(
+        d1.duration(),
+        zencodec::animation::FrameDuration::from_millis(250)
+    );
+}
+
+#[cfg(all(feature = "job", feature = "nodes-gif"))]
+#[test]
+fn image_job_animated_transcode_preserves_loop_count_and_durations() {
+    use zencodecs::{CodecIntent, FormatChoice, ImageFormat};
+    use zenpipe::job::ImageJob;
+
+    let mut enc = zencodecs::EncodeRequest::new(ImageFormat::Gif)
+        .with_loop_count(Some(3))
+        .animation_frame_encoder(4, 4)
+        .unwrap();
+    let f0 = [220u8, 20, 20, 255].repeat(16);
+    let f1 = [20u8, 220, 20, 255].repeat(16);
+    let v0 = zenpixels::PixelView::new(&f0, 4, 4, 16, &zenpixels::formats::RGBA8_SRGB).unwrap();
+    let v1 = zenpixels::PixelView::new(&f1, 4, 4, 16, &zenpixels::formats::RGBA8_SRGB).unwrap();
+    enc.push_frame(v0, 130, None).unwrap();
+    enc.push_frame(v1, 270, None).unwrap();
+    let input_gif = enc.finish(None).unwrap().into_vec();
+
+    let result = ImageJob::new()
+        .add_input(0, input_gif)
+        .add_output(1)
+        .with_intent(CodecIntent::new().with_format(FormatChoice::Specific(ImageFormat::Gif)))
+        .run()
+        .expect("animated ImageJob should succeed");
+
+    assert_eq!(result.encode_results[0].format, ImageFormat::Gif);
+    let mut verify = make_gif_decoder(result.encode_results[0].bytes.clone());
+    assert_eq!(
+        verify.loop_count(),
+        Some(3),
+        "ImageJob animated transcode must preserve loop_count"
+    );
+    let d0 = verify.render_next_frame_owned(None).unwrap().unwrap();
+    let d1 = verify.render_next_frame_owned(None).unwrap().unwrap();
+    assert!(verify.render_next_frame_owned(None).unwrap().is_none());
+    assert_eq!(
+        d0.duration(),
+        zencodec::animation::FrameDuration::from_millis(130)
+    );
+    assert_eq!(
+        d1.duration(),
+        zencodec::animation::FrameDuration::from_millis(270)
+    );
 }

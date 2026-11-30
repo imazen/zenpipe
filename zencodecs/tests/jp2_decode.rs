@@ -12,8 +12,8 @@ fn jp2_and_bare_codestream_decode_every_reference_sample() {
         assert_eq!(decoded.info().format, ImageFormat::Jp2);
         assert_eq!((decoded.width(), decoded.height()), (16, 16));
         let buffer = decoded.into_buffer();
-        let pixels = buffer.as_slice();
-        assert_eq!(pixels.descriptor(), zenpixels::PixelDescriptor::RGB8_SRGB);
+        let pixels = buffer.as_view();
+        assert_eq!(pixels.format(), &zenpixels::formats::RGB8_SRGB);
         for y in 0..16 {
             for x in 0..16 {
                 assert_eq!(
@@ -32,14 +32,14 @@ fn jp2_obeys_decode_allowlist_and_never_advertises_encode() {
     let denied = AllowedFormats::none();
     assert!(
         DecodeRequest::new(bytes)
-            .with_registry(&denied)
+            .with_registry(denied)
             .decode_full_frame()
             .is_err()
     );
     let allowed = denied.with_decode(ImageFormat::Jp2, true);
     assert!(
         DecodeRequest::new(bytes)
-            .with_registry(&allowed)
+            .with_registry(allowed)
             .decode_full_frame()
             .is_ok()
     );

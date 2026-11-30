@@ -21,77 +21,46 @@ zencodecs = { path = "../zencodecs", default-features = false }
 # Replicate the parent workspace's [patch.crates-io] so transitive deps
 # resolve identically to the root build (keep in sync with ../Cargo.toml).
 [patch.crates-io]
-zencodec-testkit = { git = "https://github.com/imazen/zencodec", rev = "3f4fd14feb9bdfed041e426aaa569b236a201158" }
-# The optional AVIF tuner resolves this unpublished predictor from the same workspace.
-zenpredict = { git = "https://github.com/imazen/zenanalyze", rev = "6bbcacb11313923ded6e5eeebb725878c5736453" }
-zenresize = { git = "https://github.com/imazen/zenresize", rev = "5b4e14e33a1cd49bd9e08287858d2f534526ac25" }
-# Optional borrowed Pulse family; source alignment only, original locks retained.
-# Dependencies use version edges, so each consumer root selects this source.
-zencodec = { git = "https://github.com/imazen/zencodec", rev = "3f4fd14feb9bdfed041e426aaa569b236a201158" }
-zencodec-io = { git = "https://github.com/imazen/zencodec", rev = "3f4fd14feb9bdfed041e426aaa569b236a201158" }
-zencodec-coroutine = { git = "https://github.com/imazen/zencodec", rev = "3f4fd14feb9bdfed041e426aaa569b236a201158" }
-zenmeta = { git = "https://github.com/imazen/zencodec", rev = "3f4fd14feb9bdfed041e426aaa569b236a201158" }
-# Transitive source prerequisites: dependency patch tables do not propagate.
-zenflate = { git = "https://github.com/imazen/zenflate", rev = "a0ea03637a2cc9a193e343018ae2cfb1a6c31edd" }
+zenpixels = { git = "https://github.com/imazen/zenpixels", rev = "2e5a1735f60dec2888ed07db29be936cdf9bf9db" }
+zenpixels-convert = { git = "https://github.com/imazen/zenpixels", rev = "2e5a1735f60dec2888ed07db29be936cdf9bf9db" }
+garb = { git = "https://github.com/imazen/garb", rev = "457ff8b9153e9d675a39dc098052b2ffeb6206fa" }
+linear-srgb = { git = "https://github.com/imazen/linear-srgb", rev = "ae83f19426737635fee3dd16f228681019f52585" }
+zencodec = { git = "https://github.com/imazen/zencodec", rev = "969ddd62f4defd2e80685e3c3cab8794c318f3be" }
+zencodec-testkit = { git = "https://github.com/imazen/zencodec", rev = "969ddd62f4defd2e80685e3c3cab8794c318f3be" }
+zencodec-io = { git = "https://github.com/imazen/zencodec", rev = "969ddd62f4defd2e80685e3c3cab8794c318f3be" }
+zencodec-coroutine = { git = "https://github.com/imazen/zencodec", rev = "969ddd62f4defd2e80685e3c3cab8794c318f3be" }
+zenmeta = { git = "https://github.com/imazen/zencodec", rev = "969ddd62f4defd2e80685e3c3cab8794c318f3be" }
+zenresize = { git = "https://github.com/imazen/zenresize", rev = "13dd36ad56348f72a00d966cec98428cc4b27854" }
+zenflate = { git = "https://github.com/imazen/zenflate", rev = "7270e38faca9cdbae793938fa229d40ac4fe4c39" }
 tiff = { git = "https://github.com/lilith/image-tiff", rev = "10a3b6b2fa88eb5943525066a989ea9e64e644d5" }
 hayro-syntax = { git = "https://github.com/lilith/hayro", rev = "2ce50d0164878b8505e118f81dcb1d0367b26957" }
-# Optional borrowed Pulse JPEG source; consumer qualification remains unrun.
-zenjpeg = { git = "https://github.com/imazen/zenjpeg", rev = "c73a3cc90997c0553832243daba383ac3086dc98" }
-# zenjpeg main resolves `zenanalyze 0.2.0` through a patch at its OWN workspace
-# root, which is invisible from here; the registry is frozen at 0.1.0. Without
-# this entry a fresh resolve of this workspace fails outright. See the repo-root
-# manifest for the full rationale.
-zenanalyze = { git = "https://github.com/imazen/zenanalyze", rev = "6bbcacb11313923ded6e5eeebb725878c5736453" }
-zenjxl = { git = "https://github.com/imazen/zenjxl", rev = "a3a93aaf068c589675aa5c63090ac9d07f24d07c" }
-jxl-encoder = { git = "https://github.com/imazen/jxl-encoder", rev = "11c6eb0ce91fb92786e778cac4b75b34c3dac4e3" }
-zenjxl-decoder = { git = "https://github.com/imazen/zenjxl-decoder", rev = "fe819360581acb3796ea2925f2a81f44f0a430e6" }
-# Optional borrowed Pulse WebP source; consumer qualification remains unrun.
-zenwebp = { git = "https://github.com/imazen/zenwebp", rev = "2e58d1e54a285bb3ae2db629cc2a3202411cd08e" }
-# Optional borrowed Pulse PNG source with its required zenflate source patch.
-# Consumer lock resolution and native qualification remain pending.
-zenpng = { git = "https://github.com/imazen/zenpng", rev = "7b6d1436db5d771fc43226c146847fc76305afde" }
+zenjpeg = { git = "https://github.com/imazen/zenjpeg", rev = "df1fc273ed0a00ed71bb5b7ba69003202694200a" }
+heic = { git = "https://github.com/imazen/heic", rev = "29db81d943332d836d04c5d56384af4632dd8dcb" }
+zentiff = { git = "https://github.com/imazen/zenextras", rev = "ac18824e4ef795ae5aa692ee87a28b817c9ed937" }
+zenpdf = { git = "https://github.com/imazen/zenextras", rev = "ac18824e4ef795ae5aa692ee87a28b817c9ed937" }
+ultrahdr-core = { git = "https://github.com/imazen/ultrahdr", rev = "631855c61db6e84e8cb574644f8fe265e8632b25" }
+fast-ssim2 = { git = "https://github.com/imazen/fast-ssim2", rev = "838f9b51ca28a7c1877ae887f04b783e300b0e38" }
+zenjxl = { git = "https://github.com/imazen/zenjxl", rev = "5b5f6e813fb3062660eacc24a915110c45b1636e" }
+jxl-encoder = { git = "https://github.com/imazen/jxl-encoder", rev = "8d61688b2eb5166834732661e77d21e5fed9524d" }
+zenjxl-decoder = { git = "https://github.com/imazen/zenjxl-decoder", rev = "e1c366b089b29511ef66f1b5af5d9e208dbff5d1" }
+zenwebp = { git = "https://github.com/imazen/zenwebp", rev = "c73096f84045ba4eae6dcf45daaad223d2386d32" }
+zenpng = { git = "https://github.com/imazen/zenpng", rev = "d00977dd5d3cfe275dee3656404229972783e99d" }
+zenbitmaps = { git = "https://github.com/imazen/zenbitmaps", rev = "6a600f33d1e47b80762f0ae522f6a13cd8f74c06" }
+zengif = { git = "https://github.com/imazen/zengif", rev = "fc05845e1d8de31fd0bd49ab60f5d5649d2f9684" }
+zenavif = { git = "https://github.com/imazen/zenavif", rev = "c75b8e637cd59fcb28aa032340ca1c34301f64bf" }
+zenavif-serialize = { git = "https://github.com/imazen/zenavif", rev = "c75b8e637cd59fcb28aa032340ca1c34301f64bf" }
+zenraw = { git = "https://github.com/imazen/zenraw", rev = "e52c29f68f3bbf1cf2b5900677f4d5062c56b81e" }
+zensim = { git = "https://github.com/imazen/zensimx", rev = "60f325a9e6d13b56a587dd625ba68b23df71fb1a" }
+zensim-regress = { git = "https://github.com/imazen/zensimx", rev = "60f325a9e6d13b56a587dd625ba68b23df71fb1a" }
 zennode = { git = "https://github.com/imazen/zennode" }
 zennode-derive = { git = "https://github.com/imazen/zennode" }
-zensim = { git = "https://github.com/imazen/zensimx", rev = "8557758809156baba7364bd8cfe32889a61da4e8" }
-zensim-regress = { git = "https://github.com/imazen/zensimx", rev = "8557758809156baba7364bd8cfe32889a61da4e8" }
+zenpredict = { git = "https://github.com/imazen/zenanalyze", rev = "6bbcacb11313923ded6e5eeebb725878c5736453" }
+zenanalyze-api = { git = "https://github.com/imazen/zenanalyze", rev = "6bbcacb11313923ded6e5eeebb725878c5736453" }
+zenanalyze = { git = "https://github.com/imazen/zenanalyze", rev = "6bbcacb11313923ded6e5eeebb725878c5736453" }
 imageflow_types = { git = "https://github.com/imazen/imageflow" }
 imageflow_riapi = { git = "https://github.com/imazen/imageflow" }
 zensally = { git = "https://github.com/imazen/zensally" }
 zensally-zentract = { git = "https://github.com/imazen/zensally" }
-# The rest of the parent table this file had drifted away from. `fuzz/` is its
-# own [workspace], so it inherits nothing from ../Cargo.toml and every
-# unpublished version zenpipe requires has to be repeated here or resolution
-# stops at the first one — as it did on `zengif = "^0.8.0"` (registry tops out
-# at 0.7.3). All git rather than path: unlike zencodecs/fuzz, nothing in this
-# workspace binds a local sibling checkout, so a git source adds no second copy
-# of any crate and needs nothing cloned. Each is removable the moment its crate
-# publishes the version zenpipe asks for.
-zengif = { git = "https://github.com/imazen/zengif", rev = "a258e93c5bc0b0a5624b521d7103a34b472c5ac9" }
-# Bitmap/QOI optional-control source; consumer qualification remains unrun.
-zenbitmaps = { git = "https://github.com/imazen/zenbitmaps", rev = "9d71b356f290f6438b810cc53d99f29301f6d247" }
-# AVIF/parse/MP4 optional-control source, matching the direct parser edge.
-# Its rav1d-safe source stays b19aec65; orientation expectations are unchanged.
-# This consumer graph is unbuilt.
-zenavif = { git = "https://github.com/imazen/zenavif", rev = "0237c6b32a6c152cb52a2ff2bc137cc5a9b264a6" }
-# Application-root selection for zenravif's unpublished registry serializer.
-zenavif-serialize = { git = "https://github.com/imazen/zenavif", rev = "0237c6b32a6c152cb52a2ff2bc137cc5a9b264a6" }
-# Retained HEIC source still needs its owned-Pulse adapter migration.
-# Keep its full-profile/API feature and existing assertions enabled.
-heic = { git = "https://github.com/imazen/heic", rev = "c67cffe461ade38e4ca1c9bb36175dc67e724c07" }
-# Optional-control TIFF source with the matching image-tiff resource-limit fork.
-# Consumer resolution, pixel parity and native qualification remain pending.
-zentiff = { git = "https://github.com/imazen/zenextras", rev = "403d46b9973a58b212def0602f4dd8cdee9560dc" }
-# Retained RAW source still needs its owned-Pulse adapter migration.
-# Keep its full-profile/API feature and existing assertions enabled.
-zenraw = { git = "https://github.com/imazen/zenraw", rev = "799ac0a1fd9cba997f4c054d3cf4a5d0ec0a2e16" }
-# Optional-control PDF source with its matching hayro-syntax resource-limit fork.
-# Full consumer qualification remains pending.
-zenpdf = { git = "https://github.com/imazen/zenextras", rev = "403d46b9973a58b212def0602f4dd8cdee9560dc" }
-zenpixels = { git = "https://github.com/imazen/zenpixels", rev = "f23ac7535be1144a22d0dc6b71f866a08b151f34" }
-zenpixels-convert = { git = "https://github.com/imazen/zenpixels", rev = "f23ac7535be1144a22d0dc6b71f866a08b151f34" }
-# The consumed ultrahdr-core package uses version edges for shared types.
-# Match the source selected by the optional-control codec roots.
-ultrahdr-core = { git = "https://github.com/imazen/ultrahdr", rev = "7e9d296c9e037e626234c9f0e8673d48278f83f0" }
 
 # Override zenresize's git dep on zenlayout to use the workspace copy
 # (mirrors the root manifest's source-replacement patch).
