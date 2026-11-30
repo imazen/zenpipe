@@ -247,7 +247,7 @@ mod tests {
     /// Helper: collect all rows from a Source into a flat Vec.
     fn drain_all_rows(src: &mut dyn Source) -> Vec<Vec<u8>> {
         let mut rows = Vec::new();
-        let bpp = src.format().layout.bytes_per_pixel();
+        let bpp = src.format().layout().bytes_per_pixel();
         let w = src.width() as usize;
         while let Some(strip) = src.next().unwrap() {
             for r in 0..strip.height() {

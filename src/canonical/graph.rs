@@ -13,9 +13,7 @@ use zenlayout::{Constraint, Orientation, Rect, Size};
 use zenpixels::{ColorSpace, DiffuseWhite, PixelFormat, Primaries};
 
 #[cfg(feature = "zennode")]
-use zencodecs::engine::{
-    DecodeOrientation, GainMapAction, OutputIntent, ToneMap,
-};
+use zencodecs::engine::{DecodeOrientation, GainMapAction, OutputIntent, ToneMap};
 #[cfg(all(feature = "zennode", feature = "media"))]
 use zencodecs::media::select::DecodeSelection;
 
@@ -99,7 +97,9 @@ impl fmt::Display for GraphError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidSlotName(s) => write!(f, "invalid slot name: '{s}'"),
-            Self::ForeignOrInvalidHandle => write!(f, "ImageId belongs to another graph or is invalid"),
+            Self::ForeignOrInvalidHandle => {
+                write!(f, "ImageId belongs to another graph or is invalid")
+            }
             Self::GraphTooLarge => write!(f, "graph exceeds maximum node/output count"),
             Self::DuplicateOutputSlot(s) => write!(f, "duplicate output slot: '{s}'"),
             Self::NoOutputs => write!(f, "graph must declare at least one terminal output"),
@@ -529,7 +529,9 @@ impl GraphBuilder {
             ImageOp::Decode(_) => {}
             ImageOp::Canvas { size, .. } => {
                 if size.width == 0 || size.height == 0 {
-                    return Err(GraphError::InvalidParameter("canvas dimensions must be > 0".into()));
+                    return Err(GraphError::InvalidParameter(
+                        "canvas dimensions must be > 0".into(),
+                    ));
                 }
             }
             ImageOp::ColorIngest(c) => self.check_handle(c.src)?,
@@ -545,7 +547,9 @@ impl GraphBuilder {
                 GeometryOp::Crop { src, rect } => {
                     self.check_handle(*src)?;
                     if rect.width == 0 || rect.height == 0 {
-                        return Err(GraphError::InvalidParameter("crop width/height must be > 0".into()));
+                        return Err(GraphError::InvalidParameter(
+                            "crop width/height must be > 0".into(),
+                        ));
                     }
                 }
                 GeometryOp::Resize {
@@ -577,7 +581,9 @@ impl GraphBuilder {
                 FilterNodeOp::Exposure { src, stops } => {
                     self.check_handle(*src)?;
                     if !stops.is_finite() || !(-10.0..=10.0).contains(stops) {
-                        return Err(GraphError::InvalidParameter("exposure stops out of range".into()));
+                        return Err(GraphError::InvalidParameter(
+                            "exposure stops out of range".into(),
+                        ));
                     }
                 }
                 FilterNodeOp::Contrast { src, amount } => {
@@ -590,13 +596,17 @@ impl GraphBuilder {
                 | FilterNodeOp::Vibrance { src, amount } => {
                     self.check_handle(*src)?;
                     if !amount.is_finite() || !(-1.0..=2.0).contains(amount) {
-                        return Err(GraphError::InvalidParameter("saturation/vibrance out of range".into()));
+                        return Err(GraphError::InvalidParameter(
+                            "saturation/vibrance out of range".into(),
+                        ));
                     }
                 }
                 FilterNodeOp::Blur { src, sigma } => {
                     self.check_handle(*src)?;
                     if !sigma.is_finite() || *sigma <= 0.0 || *sigma > 256.0 {
-                        return Err(GraphError::InvalidParameter("blur sigma must be in (0, 256]".into()));
+                        return Err(GraphError::InvalidParameter(
+                            "blur sigma must be in (0, 256]".into(),
+                        ));
                     }
                 }
                 FilterNodeOp::Sharpen {
@@ -611,14 +621,18 @@ impl GraphBuilder {
                         || *radius <= 0.0
                         || *radius > 64.0
                     {
-                        return Err(GraphError::InvalidParameter("sharpen amount/radius out of range".into()));
+                        return Err(GraphError::InvalidParameter(
+                            "sharpen amount/radius out of range".into(),
+                        ));
                     }
                 }
                 FilterNodeOp::Grayscale { src } => self.check_handle(*src)?,
                 FilterNodeOp::Sepia { src, amount } => {
                     self.check_handle(*src)?;
                     if !amount.is_finite() || !(0.0..=1.0).contains(amount) {
-                        return Err(GraphError::InvalidParameter("sepia amount must be in [0, 1]".into()));
+                        return Err(GraphError::InvalidParameter(
+                            "sepia amount must be in [0, 1]".into(),
+                        ));
                     }
                 }
             },
@@ -626,7 +640,9 @@ impl GraphBuilder {
                 self.check_handle(c.canvas)?;
                 self.check_handle(c.foreground)?;
                 if !c.opacity.is_finite() || !(0.0..=1.0).contains(&c.opacity) {
-                    return Err(GraphError::InvalidParameter("composite opacity must be in [0, 1]".into()));
+                    return Err(GraphError::InvalidParameter(
+                        "composite opacity must be in [0, 1]".into(),
+                    ));
                 }
             }
         }
@@ -647,7 +663,9 @@ impl GraphBuilder {
             OutputOp::Encode(e) => {
                 #[cfg(feature = "zennode")]
                 if let Err(err) = e.intent.validate() {
-                    return Err(GraphError::InvalidParameter(err.error().message().to_string()));
+                    return Err(GraphError::InvalidParameter(
+                        err.error().message().to_string(),
+                    ));
                 }
                 (e.src, e.slot.as_str())
             }

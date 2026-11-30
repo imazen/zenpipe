@@ -78,11 +78,11 @@ impl core::error::Error for ConvenienceError {}
 /// without any cross-gamut conversion (BT.2020 stays BT.2020, P3 stays P3).
 #[track_caller]
 fn working_primaries(format: &PixelFormat) -> Result<Primaries, At<ConvenienceError>> {
-    let primaries = match &format.color {
+    let primaries = match &format.color() {
         ColorSpace::Rgb { primaries, .. } => *primaries,
         _ => {
             return Err(at!(ConvenienceError::UnsupportedLayout(
-                format.layout.order
+                format.layout().order()
             )));
         }
     };
@@ -103,7 +103,7 @@ fn linear_f32_format(
     } else {
         (ChannelOrder::Rgb, AlphaMode::None)
     };
-    PixelFormat::new(
+    PixelFormat::new_const(
         SampleLayout::new(SampleType::F32, order),
         ColorSpace::Rgb {
             primaries,
@@ -116,7 +116,7 @@ fn linear_f32_format(
 }
 
 fn format_transfer(format: &PixelFormat) -> Transfer {
-    match &format.color {
+    match &format.color() {
         ColorSpace::Rgb { transfer, .. } | ColorSpace::Gray { transfer, .. } => *transfer,
         _ => Transfer::Unknown,
     }
@@ -152,20 +152,20 @@ pub fn apply_to_buffer(
     let height = input.height();
 
     // Validate layout is RGB-based
-    match desc.layout.order {
+    match desc.layout().order() {
         ChannelOrder::Rgb | ChannelOrder::Rgba | ChannelOrder::Bgra => {}
         other => return Err(at!(ConvenienceError::UnsupportedLayout(other))),
     }
 
     let input_primaries = working_primaries(&desc).at()?;
     let primaries = pipeline.config().primaries;
-    let has_alpha = desc.layout.order.has_alpha_slot();
+    let has_alpha = desc.layout().order().has_alpha_slot();
     let channels = if has_alpha { 4u32 } else { 3u32 };
 
     // Step 1-3: Convert to linear f32 in the pipeline's configured working
     // primaries, then scatter to planar Oklab using the pipeline's configured
     // reference white.
-    let linear_desc = linear_f32_format(has_alpha, primaries, desc.color.white());
+    let linear_desc = linear_f32_format(has_alpha, primaries, desc.color().white());
     let reference_white = pipeline.config().reference_white;
     let space = OklabSpace::for_primaries(primaries)
         .ok_or_else(|| at!(ConvenienceError::UnsupportedPrimaries(primaries)))?;
@@ -188,10 +188,13 @@ pub fn apply_to_buffer(
     let use_fused = !is_srgb_passthrough
         && (reference_white - 1.0).abs() < f32::EPSILON
         && input_primaries == primaries
-        && desc.layout.sample == SampleType::U8
+        && desc.layout().sample() == SampleType::U8
         && format_transfer(&desc) == Transfer::Srgb
-        && desc.color.range() == Some(SignalRange::Full)
-        && matches!(desc.layout.order, ChannelOrder::Rgb | ChannelOrder::Rgba);
+        && desc.color().range() == Some(SignalRange::Full)
+        && matches!(
+            desc.layout().order(),
+            ChannelOrder::Rgb | ChannelOrder::Rgba
+        );
 
     let origin = input.origin().clone();
     let hdr = input.hdr();
@@ -265,11 +268,11 @@ pub fn apply_to_buffer(
             let converter = RowPlan::build(&linear_desc, &desc, &policy, None)
                 .map_err_at(ConvenienceError::Convert)
                 .at_crate(crate::at_crate_info())?;
-            let dst_bpp = desc.layout.bytes_per_pixel();
+            let dst_bpp = desc.layout().bytes_per_pixel();
             let dst_stride = (width as usize) * dst_bpp;
             let total = dst_stride * height as usize;
             let mut final_bytes = ctx.take_u8(total);
-            let src_bpp = linear_desc.layout.bytes_per_pixel();
+            let src_bpp = linear_desc.layout().bytes_per_pixel();
             let src_stride = (width as usize) * src_bpp;
 
             {
@@ -477,7 +480,7 @@ fn convert_buffer_bytes_pooled(
     let desc = input.format();
     let width = input.width();
     let height = input.height();
-    let dst_bpp = target.layout.bytes_per_pixel();
+    let dst_bpp = target.layout().bytes_per_pixel();
     let dst_stride = (width as usize) * dst_bpp;
     let total = dst_stride * height as usize;
     let mut output = ctx.take_u8(total);
@@ -512,7 +515,7 @@ fn convert_buffer_bytes_pooled(
 fn copy_input_bytes_pooled(input: &PixelBuf, ctx: &mut FilterContext) -> alloc::vec::Vec<u8> {
     let width = input.width();
     let height = input.height();
-    let bpp = input.format().layout.bytes_per_pixel();
+    let bpp = input.format().layout().bytes_per_pixel();
     let stride = (width as usize) * bpp;
     let total = stride * height as usize;
     let mut buf = ctx.take_u8(total);

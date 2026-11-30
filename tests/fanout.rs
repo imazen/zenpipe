@@ -280,7 +280,8 @@ fn tee_preserves_format() {
         zenpipe::ColorSpace::LINEAR_SRGB
             .with_alpha(zenpipe::AlphaMode::Straight)
             .with_primaries(zenpipe::Primaries::DisplayP3),
-    );
+    )
+    .unwrap();
 
     let row_bytes = 4 * 16; // 4 pixels × 16 bytes (RGBA f32)
     let mut rows_produced = 0u32;

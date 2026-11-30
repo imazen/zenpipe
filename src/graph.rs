@@ -779,7 +779,7 @@ impl PipelineGraph {
                 let kernel_rows = 16u64; // conservative for most filters
                 est.streaming_bytes += kernel_rows
                     * upstream.width as u64
-                    * upstream.format.layout.bytes_per_pixel() as u64;
+                    * upstream.format.layout().bytes_per_pixel() as u64;
                 // Output strip buffer
                 est.streaming_bytes += strip_mem(*w, &out_fmt);
                 Ok(SourceInfo {
@@ -826,7 +826,7 @@ impl PipelineGraph {
                 let kernel_rows = 16u64;
                 est.streaming_bytes += kernel_rows
                     * upstream.width as u64
-                    * upstream.format.layout.bytes_per_pixel() as u64;
+                    * upstream.format.layout().bytes_per_pixel() as u64;
                 est.streaming_bytes += strip_mem(out_w, &format::RGBA8_SRGB);
                 // Orient may need materialization
                 if orientation.is_some() {
@@ -836,7 +836,7 @@ impl PipelineGraph {
                         est.materializes = true;
                         let mat = upstream.width as u64
                             * upstream.height as u64
-                            * upstream.format.layout.bytes_per_pixel() as u64;
+                            * upstream.format.layout().bytes_per_pixel() as u64;
                         est.materialization_bytes = est.materialization_bytes.max(mat);
                     }
                 }
@@ -855,7 +855,7 @@ impl PipelineGraph {
                 let kernel_rows = 16u64;
                 est.streaming_bytes += kernel_rows
                     * upstream.width as u64
-                    * upstream.format.layout.bytes_per_pixel() as u64;
+                    * upstream.format.layout().bytes_per_pixel() as u64;
                 est.streaming_bytes += strip_mem(out_w, &format::RGBA8_SRGB);
                 // A size-preserving plan runs exactly (`exact_identity_layout`):
                 // an orientation other than a horizontal flip holds the
@@ -875,8 +875,9 @@ impl PipelineGraph {
                             (e.output_dims.width, e.output_dims.height)
                         });
                     let (tw, th) = plan.trim.map_or(input, |t| (t.width, t.height));
-                    let frame =
-                        tw as u64 * th as u64 * format::RGBA8_SRGB.layout.bytes_per_pixel() as u64;
+                    let frame = tw as u64
+                        * th as u64
+                        * format::RGBA8_SRGB.layout().bytes_per_pixel() as u64;
                     est.materializes = true;
                     est.materialization_bytes =
                         est.materialization_bytes.max(frame.saturating_mul(2));
@@ -891,8 +892,9 @@ impl PipelineGraph {
                         mw = mw.max(e.output_dims.width).max(e.input_dims.width);
                         mh = mh.max(e.output_dims.height).max(e.input_dims.height);
                     }
-                    let frame =
-                        mw as u64 * mh as u64 * format::RGBA8_SRGB.layout.bytes_per_pixel() as u64;
+                    let frame = mw as u64
+                        * mh as u64
+                        * format::RGBA8_SRGB.layout().bytes_per_pixel() as u64;
                     est.materializes = true;
                     est.materialization_bytes =
                         est.materialization_bytes.max(frame.saturating_mul(2));
@@ -913,7 +915,7 @@ impl PipelineGraph {
                 let out_h = plan.canvas.height.max(bg.height);
                 let kernel_rows = 16u64;
                 est.streaming_bytes +=
-                    kernel_rows * fg.width as u64 * fg.format.layout.bytes_per_pixel() as u64;
+                    kernel_rows * fg.width as u64 * fg.format.layout().bytes_per_pixel() as u64;
                 est.streaming_bytes += strip_mem(out_w, &format::RGBAF32_LINEAR_PREMUL);
                 Ok(SourceInfo {
                     width: out_w,
@@ -930,7 +932,7 @@ impl PipelineGraph {
                 let kernel_rows = 16u64;
                 est.streaming_bytes += kernel_rows
                     * upstream.width as u64
-                    * upstream.format.layout.bytes_per_pixel() as u64;
+                    * upstream.format.layout().bytes_per_pixel() as u64;
                 est.streaming_bytes += strip_mem(out_w, &format::RGBA8_SRGB);
                 Ok(SourceInfo {
                     width: out_w,
@@ -957,7 +959,7 @@ impl PipelineGraph {
                     est.materializes = true;
                     let mat = upstream.width as u64
                         * upstream.height as u64
-                        * format::RGBA8_SRGB.layout.bytes_per_pixel() as u64;
+                        * format::RGBA8_SRGB.layout().bytes_per_pixel() as u64;
                     est.materialization_bytes = est.materialization_bytes.max(mat);
                 }
                 Ok(SourceInfo {
@@ -998,7 +1000,7 @@ impl PipelineGraph {
                     let rows = 16u64 + 2 * overlap as u64;
                     est.streaming_bytes += rows
                         * upstream.width as u64
-                        * format::RGBAF32_LINEAR.layout.bytes_per_pixel() as u64;
+                        * format::RGBAF32_LINEAR.layout().bytes_per_pixel() as u64;
                 }
                 est.streaming_bytes += strip_mem(upstream.width, &format::RGBAF32_LINEAR);
                 Ok(SourceInfo {
@@ -1058,7 +1060,7 @@ impl PipelineGraph {
                 let input_id = self.find_input(node_id, EdgeKind::Input)?;
                 let upstream = self.estimate_node(input_id, source_info, est, depth + 1)?;
                 // Overlay image is held in memory
-                let ov_mem = *ov_w as u64 * *ov_h as u64 * ov_fmt.layout.bytes_per_pixel() as u64;
+                let ov_mem = *ov_w as u64 * *ov_h as u64 * ov_fmt.layout().bytes_per_pixel() as u64;
                 est.streaming_bytes += ov_mem;
                 est.streaming_bytes += strip_mem(upstream.width, &format::RGBAF32_LINEAR_PREMUL);
                 Ok(SourceInfo {
@@ -1119,7 +1121,7 @@ impl PipelineGraph {
                 est.materializes = true;
                 let mat = upstream.width as u64
                     * upstream.height as u64
-                    * upstream.format.layout.bytes_per_pixel() as u64;
+                    * upstream.format.layout().bytes_per_pixel() as u64;
                 est.materialization_bytes = est.materialization_bytes.max(mat);
                 Ok(upstream)
             }
@@ -1131,7 +1133,7 @@ impl PipelineGraph {
                 est.materializes = true;
                 let mat = upstream.width as u64
                     * upstream.height as u64
-                    * upstream.format.layout.bytes_per_pixel() as u64;
+                    * upstream.format.layout().bytes_per_pixel() as u64;
                 est.materialization_bytes = est.materialization_bytes.max(mat);
                 Ok(upstream)
             }
@@ -1142,7 +1144,7 @@ impl PipelineGraph {
                 est.materializes = true;
                 let mat = upstream.width as u64
                     * upstream.height as u64
-                    * upstream.format.layout.bytes_per_pixel() as u64;
+                    * upstream.format.layout().bytes_per_pixel() as u64;
                 est.materialization_bytes = est.materialization_bytes.max(mat);
                 Ok(upstream)
             }
@@ -1388,7 +1390,7 @@ impl PipelineGraph {
                 let source_format = source.format();
                 let working = if crate::format::format_transfer(&source_format)
                     == crate::Transfer::Linear
-                    && source_format.layout.sample == crate::SampleType::U8
+                    && source_format.layout().sample() == crate::SampleType::U8
                 {
                     format::RGBA8_LINEAR
                 } else {
@@ -2029,7 +2031,7 @@ impl PipelineGraph {
                 let mut mat = MaterializedSource::from_source(upstream)?;
                 let w = mat.width();
                 let h = mat.height();
-                let bpp = mat.format().layout.bytes_per_pixel();
+                let bpp = mat.format().layout().bytes_per_pixel();
                 let data = mat.data_mut();
                 let x1 = (x1 as usize).min(w as usize);
                 let x2 = (x2 as usize).min(w as usize);
@@ -2221,7 +2223,7 @@ fn build_constraint(
 
 /// Estimate memory for one strip buffer (16 rows at the given width and format).
 fn strip_mem(width: u32, fmt: &PixelFormat) -> u64 {
-    16 * width as u64 * fmt.layout.bytes_per_pixel() as u64
+    16 * width as u64 * fmt.layout().bytes_per_pixel() as u64
 }
 
 // =============================================================================
@@ -2244,7 +2246,7 @@ fn detect_content_bounds(
         return (0, 0, w, h);
     }
 
-    let bpp = mat.format().layout.bytes_per_pixel();
+    let bpp = mat.format().layout().bytes_per_pixel();
 
     // Reference color: top-left pixel
     let row0 = mat.row(0);

@@ -356,7 +356,8 @@ impl FilterRecipe {
         // PipelineConfig::reference_white expects 1.0 for relative-linear SDR and
         // `diffuse_white.nits()` when operating on absolute-nit linear data; carry the
         // explicit anchor normalized to BT.2408 (203 nits => 1.0 relative) unless absolute.
-        let reference_white = (diffuse_white.nits() / DiffuseWhite::BT2408.nits()).max(f32::MIN_POSITIVE);
+        let reference_white =
+            (diffuse_white.nits() / DiffuseWhite::BT2408.nits()).max(f32::MIN_POSITIVE);
         let cfg = PipelineConfig::new(self.working_space)
             .with_primaries(primaries)
             .with_reference_white(reference_white)
@@ -421,9 +422,9 @@ impl FilterRecipe {
                     .saturating_mul(core::mem::size_of::<f32>() as u64),
             );
             let stack_elems = max_r.saturating_mul(2).saturating_add(1);
-            let stack_scalar = single_plane.saturating_mul(4).saturating_add(
-                stack_elems.saturating_mul(core::mem::size_of::<f32>() as u64),
-            );
+            let stack_scalar = single_plane
+                .saturating_mul(4)
+                .saturating_add(stack_elems.saturating_mul(core::mem::size_of::<f32>() as u64));
             let stack_simd = single_plane
                 .saturating_mul(2)
                 .saturating_add(
@@ -491,7 +492,9 @@ impl PreparedFilter {
     /// Total conservative workspace bytes (planar buffers + per-operation scratch buffers).
     #[must_use]
     pub const fn total_workspace_bytes(&self) -> u64 {
-        self.scratch.planar_bytes.saturating_add(self.op_scratch_bytes)
+        self.scratch
+            .planar_bytes
+            .saturating_add(self.op_scratch_bytes)
     }
 
     /// Spatial support required by this filter chain.
@@ -541,14 +544,12 @@ impl PreparedFilter {
         pulse: Option<&dyn how_far::Pulse>,
     ) -> Result<(), At<PipelineError>> {
         let channels = if self.has_alpha { 4usize } else { 3usize };
-        let row_elems = (self.width as usize)
-            .checked_mul(channels)
-            .ok_or_else(|| {
-                at!(PipelineError::BufferSize {
-                    expected: usize::MAX,
-                    actual: src.len(),
-                })
-            })?;
+        let row_elems = (self.width as usize).checked_mul(channels).ok_or_else(|| {
+            at!(PipelineError::BufferSize {
+                expected: usize::MAX,
+                actual: src.len(),
+            })
+        })?;
         let h = self.height as usize;
         if src_stride_elems < row_elems || dst_stride_elems < row_elems {
             return Err(at!(PipelineError::BufferSize {
@@ -671,7 +672,10 @@ mod tests {
         bt709
             .apply_with_pulse(&src, &mut dst_709, &mut ctx, None)
             .unwrap();
-        assert_ne!(dst_p3, dst_709, "Display P3 and BT.709 primaries must not collapse");
+        assert_ne!(
+            dst_p3, dst_709,
+            "Display P3 and BT.709 primaries must not collapse"
+        );
     }
 
     #[test]
@@ -726,7 +730,11 @@ mod tests {
                 "strided row {y} must match packed bit-exact"
             );
             // Padding tail must remain untouched.
-            assert!(strided_dst[y * stride + row_elems..(y + 1) * stride].iter().all(|&v| v == -77.0));
+            assert!(
+                strided_dst[y * stride + row_elems..(y + 1) * stride]
+                    .iter()
+                    .all(|&v| v == -77.0)
+            );
         }
     }
 }

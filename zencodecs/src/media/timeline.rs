@@ -3,8 +3,8 @@
 use alloc::collections::VecDeque;
 use alloc::vec::Vec;
 use whereat::at;
-use zencodec::time::{FrameDuration, TimeBase, Timestamp};
 use zencodec::JobResources;
+use zencodec::time::{FrameDuration, TimeBase, Timestamp};
 use zencodec_media::frame::Frame;
 use zencodec_media::packet::Discard;
 use zencodec_media::registry::ContainerId;
@@ -90,24 +90,46 @@ pub fn quantize_endpoints(
         let d_den = u128::from(dur.denominator());
         // Add d_num / d_den to acc_num / acc_den with GCD reduction to prevent overflow.
         let g = gcd_u128(acc_den, d_den);
-        let lcm = (acc_den / g)
-            .checked_mul(d_den)
-            .ok_or_else(|| at!(EngineError::simple(Stage::Admit, Failure::ResourceLimit, "rational timeline denominator overflow")))?;
+        let lcm = (acc_den / g).checked_mul(d_den).ok_or_else(|| {
+            at!(EngineError::simple(
+                Stage::Admit,
+                Failure::ResourceLimit,
+                "rational timeline denominator overflow"
+            ))
+        })?;
         let new_num = acc_num
             .checked_mul(d_den / g)
-            .and_then(|a| d_num.checked_mul(acc_den / g).and_then(|b| a.checked_add(b)))
-            .ok_or_else(|| at!(EngineError::simple(Stage::Admit, Failure::ResourceLimit, "rational timeline numerator overflow")))?;
+            .and_then(|a| {
+                d_num
+                    .checked_mul(acc_den / g)
+                    .and_then(|b| a.checked_add(b))
+            })
+            .ok_or_else(|| {
+                at!(EngineError::simple(
+                    Stage::Admit,
+                    Failure::ResourceLimit,
+                    "rational timeline numerator overflow"
+                ))
+            })?;
         let rg = gcd_u128(new_num, lcm);
         acc_num = new_num / rg;
         acc_den = lcm / rg;
 
         // Exact tick position = (acc_num / acc_den) / (tb_num / tb_den) = (acc_num * tb_den) / (acc_den * tb_num).
-        let num_ticks = acc_num
-            .checked_mul(tb_den)
-            .ok_or_else(|| at!(EngineError::simple(Stage::Admit, Failure::ResourceLimit, "tick numerator overflow")))?;
-        let den_ticks = acc_den
-            .checked_mul(tb_num)
-            .ok_or_else(|| at!(EngineError::simple(Stage::Admit, Failure::ResourceLimit, "tick denominator overflow")))?;
+        let num_ticks = acc_num.checked_mul(tb_den).ok_or_else(|| {
+            at!(EngineError::simple(
+                Stage::Admit,
+                Failure::ResourceLimit,
+                "tick numerator overflow"
+            ))
+        })?;
+        let den_ticks = acc_den.checked_mul(tb_num).ok_or_else(|| {
+            at!(EngineError::simple(
+                Stage::Admit,
+                Failure::ResourceLimit,
+                "tick denominator overflow"
+            ))
+        })?;
 
         let rem = num_ticks % den_ticks;
         let q_floor = num_ticks / den_ticks;
@@ -127,7 +149,11 @@ pub fn quantize_endpoints(
                 // Canonical ties-toward-positive-infinity: round up iff 2 * rem >= den_ticks.
                 let q_ticks = if rem.saturating_mul(2) >= den_ticks {
                     q_floor.checked_add(1).ok_or_else(|| {
-                        at!(EngineError::simple(Stage::Admit, Failure::ResourceLimit, "quantized tick overflow"))
+                        at!(EngineError::simple(
+                            Stage::Admit,
+                            Failure::ResourceLimit,
+                            "quantized tick overflow"
+                        ))
                     })?
                 } else {
                     q_floor
@@ -138,14 +164,28 @@ pub fn quantize_endpoints(
                 let lhs = q_ticks
                     .checked_mul(tb_num)
                     .and_then(|x| x.checked_mul(acc_den))
-                    .ok_or_else(|| at!(EngineError::simple(Stage::Admit, Failure::ResourceLimit, "error bound overflow")))?;
-                let rhs = acc_num
-                    .checked_mul(tb_den)
-                    .ok_or_else(|| at!(EngineError::simple(Stage::Admit, Failure::ResourceLimit, "error bound overflow")))?;
+                    .ok_or_else(|| {
+                        at!(EngineError::simple(
+                            Stage::Admit,
+                            Failure::ResourceLimit,
+                            "error bound overflow"
+                        ))
+                    })?;
+                let rhs = acc_num.checked_mul(tb_den).ok_or_else(|| {
+                    at!(EngineError::simple(
+                        Stage::Admit,
+                        Failure::ResourceLimit,
+                        "error bound overflow"
+                    ))
+                })?;
                 let err_num = lhs.abs_diff(rhs);
-                let err_den = tb_den
-                    .checked_mul(acc_den)
-                    .ok_or_else(|| at!(EngineError::simple(Stage::Admit, Failure::ResourceLimit, "error denom overflow")))?;
+                let err_den = tb_den.checked_mul(acc_den).ok_or_else(|| {
+                    at!(EngineError::simple(
+                        Stage::Admit,
+                        Failure::ResourceLimit,
+                        "error denom overflow"
+                    ))
+                })?;
 
                 // Compare err_num / err_den <= max_boundary_error (m_num / m_den) via exact 256-bit math!
                 let m_num = u128::from(max_boundary_error.numerator());
@@ -328,8 +368,7 @@ impl TimelineBridge {
             self.pending_packets
                 .iter()
                 .position(|(t, _)| {
-                    crate::media::select::cmp_timestamp_exact(*t, pts)
-                        == core::cmp::Ordering::Equal
+                    crate::media::select::cmp_timestamp_exact(*t, pts) == core::cmp::Ordering::Equal
                 })
                 .and_then(|idx| self.pending_packets.remove(idx))
                 .and_then(|(_, d)| d)

@@ -4,8 +4,8 @@ use alloc::sync::Arc;
 use alloc::vec::Vec;
 
 use whereat::at;
-use zencodec::source::{AccessPattern, SourceAccess};
 use zencodec::RegistrationId;
+use zencodec::source::{AccessPattern, SourceAccess};
 use zencodec_media::container::MuxHint;
 use zencodec_media::registry::{
     ContainerId, DemuxFactory, DemuxNeeds, DemuxRole, MuxFactory, MuxNeeds, MuxRole, TimingPolicy,
@@ -149,7 +149,10 @@ pub fn validate_track_policy(
         }
         TrackPolicy::Select { video, copy } => {
             let v_idx = *video as usize;
-            if tracks.get(v_idx).is_none_or(|t| t.kind() != TrackKind::Video) {
+            if tracks
+                .get(v_idx)
+                .is_none_or(|t| t.kind() != TrackKind::Video)
+            {
                 return Err(at!(EngineError::simple(
                     Stage::Admit,
                     Failure::InvalidRequest,
@@ -221,8 +224,11 @@ pub fn select_video_decoder(
     need: &VideoDecodeNeeds,
     eff: &mut EffectiveRun,
     report: &mut RouteReport,
-) -> EngineResult<(RegistrationId, Arc<dyn VideoDecodeFactory>, zencodec_media::registry::VideoDecodePlan)>
-{
+) -> EngineResult<(
+    RegistrationId,
+    Arc<dyn VideoDecodeFactory>,
+    zencodec_media::registry::VideoDecodePlan,
+)> {
     let codec = config.codec.clone();
     let key = RuleKey::VideoDecode(codec.clone());
     let ranked = eff.routing.rank_candidates(
@@ -301,8 +307,11 @@ pub fn select_video_encoder(
     need: &VideoEncodeNeeds,
     eff: &mut EffectiveRun,
     report: &mut RouteReport,
-) -> EngineResult<(RegistrationId, Arc<dyn VideoEncodeFactory>, zencodec_media::registry::VideoEncodePlan)>
-{
+) -> EngineResult<(
+    RegistrationId,
+    Arc<dyn VideoEncodeFactory>,
+    zencodec_media::registry::VideoEncodePlan,
+)> {
     let key = RuleKey::VideoEncode(need.codec.clone());
     let ranked = eff.routing.rank_candidates(
         &key,
@@ -383,7 +392,11 @@ pub fn select_muxer(
     timing: TimingPolicy,
     eff: &mut EffectiveRun,
     report: &mut RouteReport,
-) -> EngineResult<(RegistrationId, Arc<dyn MuxFactory>, zencodec_media::registry::MuxPlan)> {
+) -> EngineResult<(
+    RegistrationId,
+    Arc<dyn MuxFactory>,
+    zencodec_media::registry::MuxPlan,
+)> {
     if !eff.routing.permits_output_container(container) {
         return Err(at!(EngineError::simple(
             Stage::Admit,

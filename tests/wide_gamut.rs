@@ -28,7 +28,7 @@ fn drain(source: &mut dyn Source) -> Vec<u8> {
 // =========================================================================
 
 /// Display P3 RGBA f32, linear light, straight alpha.
-const P3_RGBAF32_LINEAR: PixelFormat = PixelFormat::new(
+const P3_RGBAF32_LINEAR: PixelFormat = PixelFormat::new_const(
     SampleLayout::RGBAF32,
     ColorSpace::Rgb {
         primaries: Primaries::DisplayP3,
@@ -40,7 +40,7 @@ const P3_RGBAF32_LINEAR: PixelFormat = PixelFormat::new(
 );
 
 /// BT.2020 RGBA f32, linear light, straight alpha.
-const BT2020_RGBAF32_LINEAR: PixelFormat = PixelFormat::new(
+const BT2020_RGBAF32_LINEAR: PixelFormat = PixelFormat::new_const(
     SampleLayout::RGBAF32,
     ColorSpace::Rgb {
         primaries: Primaries::Bt2020,
@@ -52,7 +52,7 @@ const BT2020_RGBAF32_LINEAR: PixelFormat = PixelFormat::new(
 );
 
 /// BT.2020 RGBA f32, PQ transfer (HDR10).
-const BT2020_RGBAF32_PQ: PixelFormat = PixelFormat::new(
+const BT2020_RGBAF32_PQ: PixelFormat = PixelFormat::new_const(
     SampleLayout::RGBAF32,
     ColorSpace::Rgb {
         primaries: Primaries::Bt2020,
@@ -64,16 +64,7 @@ const BT2020_RGBAF32_PQ: PixelFormat = PixelFormat::new(
 );
 
 /// Display P3 RGBA8, sRGB transfer.
-const P3_RGBA8_SRGB: PixelFormat = PixelFormat::new(
-    SampleLayout::RGBA8,
-    ColorSpace::Rgb {
-        primaries: Primaries::DisplayP3,
-        transfer: Transfer::Srgb,
-        range: SignalRange::Full,
-        white: None,
-        alpha: AlphaMode::Straight,
-    },
-);
+const P3_RGBA8_SRGB: PixelFormat = PixelFormat::RGBA8_DISPLAY_P3;
 
 /// Create a solid-color source with a given pixel format.
 fn solid_f32_source(width: u32, height: u32, pixel: [f32; 4], fmt: PixelFormat) -> Box<dyn Source> {

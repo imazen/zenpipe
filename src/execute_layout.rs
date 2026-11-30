@@ -158,10 +158,10 @@ pub fn execute_layout(
     filter: Filter,
 ) -> Vec<u8> {
     assert!(
-        desc.layout.sample == SampleType::U8,
+        desc.layout().sample() == SampleType::U8,
         "execute_layout only supports u8 formats"
     );
-    let ch = desc.layout.channels();
+    let ch = desc.layout().channels();
 
     let expected_len = decoder_width as usize * decoder_height as usize * ch;
     assert!(
@@ -233,7 +233,7 @@ pub fn execute_layout(
             trim_w,
             trim_h,
             plan.remaining_orientation,
-            desc.layout.channels() as u8,
+            desc.layout().channels() as u8,
         );
         (Some(result), new_w, new_h)
     };
@@ -459,13 +459,13 @@ pub fn execute_layout_with_background<B: Background + Clone>(
     }
 
     assert!(
-        desc.layout.sample == SampleType::U8,
+        desc.layout().sample() == SampleType::U8,
         "execute_layout_with_background only supports u8 formats"
     );
-    if desc.color.alpha() == AlphaMode::Premultiplied {
+    if desc.color().alpha() == AlphaMode::Premultiplied {
         return Err(at!(CompositeError::PremultipliedInput));
     }
-    let ch = desc.layout.channels();
+    let ch = desc.layout().channels();
 
     let expected_len = decoder_width as usize * decoder_height as usize * ch;
     assert!(
@@ -529,7 +529,7 @@ pub fn execute_layout_with_background<B: Background + Clone>(
             trim_w,
             trim_h,
             plan.remaining_orientation,
-            desc.layout.channels() as u8,
+            desc.layout().channels() as u8,
         );
         (Some(result), new_w, new_h)
     };
@@ -825,10 +825,10 @@ fn compact_strided(src: &[u8], w: u32, h: u32, stride: usize, ch: usize) -> Vec<
 /// Convert a [`CanvasColor`] to pixel bytes for the given format.
 #[allow(unreachable_patterns)] // non_exhaustive enums require wildcard arms
 pub fn canvas_color_to_pixel(color: &CanvasColor, desc: PixelFormat) -> Vec<u8> {
-    let ch = desc.layout.channels();
+    let ch = desc.layout().channels();
     match color {
         CanvasColor::Transparent => vec![0u8; ch],
-        CanvasColor::Srgb { r, g, b, a } => match desc.layout.order {
+        CanvasColor::Srgb { r, g, b, a } => match desc.layout().order() {
             ChannelOrder::Gray => vec![*r], // approximate: use red channel
             ChannelOrder::Rgb => vec![*r, *g, *b],
             _ => {
@@ -841,7 +841,7 @@ pub fn canvas_color_to_pixel(color: &CanvasColor, desc: PixelFormat) -> Vec<u8> 
             let sg = linear_srgb::default::linear_to_srgb_u8(*g);
             let sb = linear_srgb::default::linear_to_srgb_u8(*b);
             let sa = (*a * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
-            match desc.layout.order {
+            match desc.layout().order() {
                 ChannelOrder::Gray => vec![sr],
                 ChannelOrder::Rgb => vec![sr, sg, sb],
                 _ => {
@@ -869,7 +869,7 @@ fn premul_linear_f32_to_srgb_u8_pixel(pixel: &[f32; 4], desc: &PixelFormat) -> V
     let sg = linear_srgb::default::linear_to_srgb_u8(g);
     let sb = linear_srgb::default::linear_to_srgb_u8(b);
     let sa = (a * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
-    match desc.layout.order {
+    match desc.layout().order() {
         ChannelOrder::Gray => vec![sr],
         ChannelOrder::Rgb => vec![sr, sg, sb],
         _ => vec![sr, sg, sb, sa],
@@ -909,7 +909,7 @@ fn fill_canvas_from_background<B: Background>(
     h: u32,
     desc: &PixelFormat,
 ) -> Vec<u8> {
-    let ch = desc.layout.channels();
+    let ch = desc.layout().channels();
     let row_len_u8 = w as usize * ch;
     let row_len_f32 = w as usize * ch;
     let mut buf = vec![0u8; h as usize * row_len_u8];
@@ -1940,11 +1940,13 @@ mod tests {
         let h = 10u32;
         let ch = 4usize;
         let format = PixelFormat::new(
-            PixelFormat::RGBA8_SRGB.layout,
+            PixelFormat::RGBA8_SRGB.layout(),
             PixelFormat::RGBA8_SRGB
-                .color
+                .color()
+                .clone()
                 .with_alpha(AlphaMode::Premultiplied),
-        );
+        )
+        .unwrap();
         let img = vec![128u8; w as usize * h as usize * ch];
 
         let (ideal, request) = Pipeline::new(w, h).fit(5, 5).plan().unwrap();

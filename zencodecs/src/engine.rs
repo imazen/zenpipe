@@ -3004,7 +3004,7 @@ impl Engine {
             container: None,
             width: pixels.width(),
             height: pixels.height(),
-            has_alpha: pixels.format().color.alpha() != AlphaMode::None,
+            has_alpha: pixels.format().color().alpha() != AlphaMode::None,
             frame_count: Some(1),
             orientation: metadata.orientation,
             has_gain_map: false,
@@ -3061,7 +3061,7 @@ impl Engine {
                 .output_dimensions(pixels.width(), pixels.height());
             let bake_bytes = u64::from(dw)
                 .saturating_mul(u64::from(dh))
-                .saturating_mul(pixels.format().layout.bytes_per_pixel() as u64);
+                .saturating_mul(pixels.format().layout().bytes_per_pixel() as u64);
             check_pre_alloc(&mut live_pre_bytes, bake_bytes, &eff)?;
             let b = bake_orientation_pixels(pixels, metadata.orientation, &eff)?;
             effective_meta.orientation = Orientation::Identity;
@@ -3104,7 +3104,7 @@ impl Engine {
                 }
                 let conv_bytes = u64::from(oriented_view.width())
                     .saturating_mul(u64::from(oriented_view.height()))
-                    .saturating_mul(target_fmt.layout.bytes_per_pixel() as u64);
+                    .saturating_mul(target_fmt.layout().bytes_per_pixel() as u64);
                 check_pre_alloc(&mut live_pre_bytes, conv_bytes, &eff)?;
                 let buf = convert_pixel_view_with_src_format(
                     oriented_view,
@@ -3138,7 +3138,7 @@ impl Engine {
             }
             AlphaPolicy::FlattenSrgb(matte) => {
                 if matches!(
-                    colored_eff_fmt.color.alpha(),
+                    colored_eff_fmt.color().alpha(),
                     AlphaMode::Straight | AlphaMode::Premultiplied
                 ) {
                     if intent.metadata.requires_byte_exact_payloads()
@@ -3698,7 +3698,7 @@ impl Engine {
         // Readback decode expects `cmp_fmt` (or native emitted layout if wider); pick the wider
         // descriptor for upfront decode workspace admission so sample depth is never under-estimated.
         let upfront_dec_fmt =
-            if pixels.format().layout.bytes_per_pixel() > cmp_fmt.layout.bytes_per_pixel() {
+            if pixels.format().layout().bytes_per_pixel() > cmp_fmt.layout().bytes_per_pixel() {
                 pixels.format().clone()
             } else {
                 cmp_fmt.clone()
@@ -3905,11 +3905,11 @@ impl Engine {
         let upright_bytes = if needs_upright_bake {
             u64::from(ref_w)
                 .saturating_mul(u64::from(ref_h))
-                .saturating_mul(pixels.format().layout.bytes_per_pixel() as u64)
+                .saturating_mul(pixels.format().layout().bytes_per_pixel() as u64)
         } else {
             0
         };
-        let cmp_bpp = cmp_fmt.layout.bytes_per_pixel() as u64;
+        let cmp_bpp = cmp_fmt.layout().bytes_per_pixel() as u64;
         let cmp_raster_bytes = u64::from(ref_w)
             .saturating_mul(u64::from(ref_h))
             .saturating_mul(cmp_bpp);
@@ -4139,8 +4139,8 @@ impl Engine {
                 // requested output format before constructing the decoder.
                 let probed_native_fmt =
                     decode_pixel_format_from_info(Some(&probe_info), None, probe_info.has_alpha);
-                let probed_dec_fmt = if probed_native_fmt.layout.bytes_per_pixel()
-                    > cmp_fmt.layout.bytes_per_pixel()
+                let probed_dec_fmt = if probed_native_fmt.layout().bytes_per_pixel()
+                    > cmp_fmt.layout().bytes_per_pixel()
                 {
                     probed_native_fmt
                 } else {
@@ -4655,7 +4655,7 @@ fn convert_pixel_view_with_src_format(
 
     let width = src.width();
     let height = src.height();
-    let bpp = target.layout.bytes_per_pixel();
+    let bpp = target.layout().bytes_per_pixel();
     let stride = (width as usize).checked_mul(bpp).ok_or_else(|| {
         at!(EngineError::simple(
             Stage::Prepare,
@@ -4706,7 +4706,7 @@ fn bake_orientation_pixels(
     eff.check_stop(Stage::Execute)?;
     let (sw, sh) = (view.width(), view.height());
     let (dw, dh) = orientation.output_dimensions(sw, sh);
-    let bpp = view.format().layout.bytes_per_pixel();
+    let bpp = view.format().layout().bytes_per_pixel();
     let dst_stride = (dw as usize).checked_mul(bpp).ok_or_else(|| {
         at!(EngineError::simple(
             Stage::Execute,
@@ -4935,21 +4935,21 @@ fn validate_sdr_icc_bytes(icc: &[u8], role: &str) -> EngineResult<()> {
 /// Validate that `fmt` carries a known, full-packed, full-range SDR color interpretation
 /// before allowing any `Coding::Verify` format-equality shortcut or conversion.
 fn validate_sdr_verify_interpretation(fmt: &PixelFormat, role: &str) -> EngineResult<()> {
-    if fmt.layout.packing != BitPacking::Full {
+    if fmt.layout().packing() != BitPacking::Full {
         return Err(at!(EngineError::simple(
             Stage::Admit,
             Failure::UnsupportedEffect,
             alloc::format!("Coding::Verify {role} must use full-packed pixel layout"),
         )));
     }
-    if fmt.color.is_hdr() {
+    if fmt.color().is_hdr() {
         return Err(at!(EngineError::simple(
             Stage::Admit,
             Failure::UnsupportedEffect,
             alloc::format!("Coding::Verify is qualified for still SDR images only ({role} is HDR)"),
         )));
     }
-    match &fmt.color {
+    match &fmt.color() {
         ColorSpace::Rgb {
             transfer,
             range,
@@ -4964,7 +4964,7 @@ fn validate_sdr_verify_interpretation(fmt: &PixelFormat, role: &str) -> EngineRe
             white,
             ..
         } => {
-            if fmt.color.primaries() == Some(zenpixels::Primaries::Unknown) {
+            if fmt.color().primaries() == Some(zenpixels::Primaries::Unknown) {
                 return Err(at!(EngineError::simple(
                     Stage::Admit,
                     Failure::UnknownInterpretation,
@@ -5080,13 +5080,13 @@ fn pixel_view_has_translucent_alpha(
 ) -> EngineResult<bool> {
     let fmt = view.format();
     if !matches!(
-        fmt.color.alpha(),
+        fmt.color().alpha(),
         AlphaMode::Straight | AlphaMode::Premultiplied
     ) {
         return Ok(false);
     }
     let (w, h) = (view.width() as usize, view.height());
-    match fmt.layout {
+    match fmt.layout() {
         SampleLayout::RGBA8 | SampleLayout::BGRA8 => {
             for y in 0..h {
                 if y & 63 == 0 {
@@ -5312,7 +5312,7 @@ fn qualified_still_decode_workspace(
         pixel_format.clone(),
     );
     let est = config.estimate_decode_resources(&chars, &active_compute_env());
-    let bpp = pixel_format.layout.bytes_per_pixel().max(1) as u64;
+    let bpp = pixel_format.layout().bytes_per_pixel().max(1) as u64;
     let frame_bytes = u64::from(width.max(1))
         .saturating_mul(u64::from(height.max(1)))
         .saturating_mul(bpp);
@@ -5389,7 +5389,7 @@ fn qualified_still_encode_workspace(
         pixel_format.clone(),
     );
     let compute = active_compute_env();
-    let bpp = pixel_format.layout.bytes_per_pixel().max(1) as u64;
+    let bpp = pixel_format.layout().bytes_per_pixel().max(1) as u64;
     let frame_bytes = u64::from(width.max(1))
         .saturating_mul(u64::from(height.max(1)))
         .saturating_mul(bpp);
@@ -5605,21 +5605,24 @@ fn effective_format_with_source_color(
             .map(|_| true),
         sc.cicp.map(|_| false),
     ) == Some(true);
-    if icc_is_authoritative && !matches!(fmt.color, ColorSpace::Icc { .. }) {
-        let resolved = zencodec::helpers::pixel_format_for_decoded_pixels(fmt.layout, sc, None)
+    if icc_is_authoritative && !matches!(fmt.color(), ColorSpace::Icc { .. }) {
+        let resolved = zencodec::helpers::pixel_format_for_decoded_pixels(fmt.layout(), sc, None)
             .map_err(|e| {
-                at!(EngineError::simple(
-                    Stage::Admit,
-                    Failure::InvalidData,
-                    alloc::format!("failed to reconcile authoritative ICC profile: {e:?}"),
-                ))
-            })?;
+            at!(EngineError::simple(
+                Stage::Admit,
+                Failure::InvalidData,
+                alloc::format!("failed to reconcile authoritative ICC profile: {e:?}"),
+            ))
+        })?;
         // Preserve the input view's exact alpha mode (e.g. Premultiplied vs Straight vs Opaque)
         // since `pixel_format_for_decoded_pixels` derives a default Straight mode from layout alone.
-        Ok(PixelFormat::new(
-            resolved.layout,
-            resolved.color.with_alpha(fmt.color.alpha()),
-        ))
+        resolved.with_alpha(fmt.color().alpha()).map_err(|error| {
+            at!(EngineError::simple(
+                Stage::Admit,
+                Failure::InvalidData,
+                error.to_string()
+            ))
+        })
     } else {
         Ok(fmt.clone())
     }
@@ -5628,7 +5631,7 @@ fn effective_format_with_source_color(
 /// Reconcile an authoritative ICC profile from [`Metadata`] onto `fmt`.
 fn effective_format_with_metadata(fmt: &PixelFormat, meta: &Metadata) -> EngineResult<PixelFormat> {
     if meta.icc_profile.as_deref().is_some_and(|b| !b.is_empty())
-        && !matches!(fmt.color, ColorSpace::Icc { .. })
+        && !matches!(fmt.color(), ColorSpace::Icc { .. })
     {
         let mut sc = zencodec::SourceColor::default();
         sc.cicp = meta.cicp;

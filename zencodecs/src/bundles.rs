@@ -433,12 +433,20 @@ mod builtin_mux_identity_tests {
         let spoof_set = CodecSet::new()
             .with_role::<MuxRole>(
                 [ContainerId::Webm],
-                NamedFactory::new(RegistrationId::new(ids::ZENWEBM).unwrap(), "spoof", fresh_webm),
+                NamedFactory::new(
+                    RegistrationId::new(ids::ZENWEBM).unwrap(),
+                    "spoof",
+                    fresh_webm,
+                ),
             )
             .unwrap()
             .with_role::<MuxRole>(
                 [ContainerId::Ivf],
-                NamedFactory::new(RegistrationId::new(ids::ZENIVF).unwrap(), "spoof", fresh_ivf),
+                NamedFactory::new(
+                    RegistrationId::new(ids::ZENIVF).unwrap(),
+                    "spoof",
+                    fresh_ivf,
+                ),
             )
             .unwrap();
         let spoof_webm = spoof_set

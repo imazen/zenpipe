@@ -224,12 +224,7 @@ fn push_unique<T: PartialEq>(vec: &mut Vec<T>, item: T) {
 
 fn intersect_vec<T: Clone + PartialEq>(a: &Option<Vec<T>>, b: &Option<Vec<T>>) -> Option<Vec<T>> {
     match (a, b) {
-        (Some(sa), Some(sb)) => Some(
-            sa.iter()
-                .filter(|x| sb.contains(x))
-                .cloned()
-                .collect(),
-        ),
+        (Some(sa), Some(sb)) => Some(sa.iter().filter(|x| sb.contains(x)).cloned().collect()),
         (Some(sa), None) => Some(sa.clone()),
         (None, Some(sb)) => Some(sb.clone()),
         (None, None) => None,
@@ -581,7 +576,10 @@ mod tests {
             .with_rule(
                 RuleKey::ImageEncode(ImageFormat::Jpeg),
                 Rule::new()
-                    .with_prefer([rid("org.imazen.jpeg.zenjpeg"), rid("org.imazen.jpeg.mozjpeg")])
+                    .with_prefer([
+                        rid("org.imazen.jpeg.zenjpeg"),
+                        rid("org.imazen.jpeg.mozjpeg"),
+                    ])
                     .denying(rid("org.imazen.jpeg.legacy")),
             )
             .unwrap();

@@ -1013,11 +1013,9 @@ impl<'a> ImageJob<'a> {
         let configured = at_crate!(request.build_job(w, h)).map_err_at(codec_err_to_pipe)?;
         // The job embeds this metadata's carriers; the rows are declared with
         // the same interpretation, so planning compares like with like.
-        let origin = metadata.map(|m| match (m.icc_profile.clone(), m.cicp) {
-            (Some(icc), Some(cicp)) => zenpixels::ColorOrigin::from_icc_and_cicp(icc, cicp),
-            (Some(icc), None) => zenpixels::ColorOrigin::from_icc(icc),
-            (None, Some(cicp)) => zenpixels::ColorOrigin::from_cicp(cicp),
-            (None, None) => zenpixels::ColorOrigin::assumed(),
+        let origin = metadata.map(|m| {
+            zenpixels::ColorOrigin::from_icc_cicp(m.icc_profile.clone(), m.cicp)
+                .unwrap_or_else(zenpixels::ColorOrigin::assumed)
         });
         let rows = crate::io::PipelineRows::new(source, origin)?;
         let limits = self.limits.as_ref();
@@ -1493,11 +1491,13 @@ impl<'a> ImageJob<'a> {
                     zenpixels::SampleLayout::GRAY8,
                     zenpixels::ColorSpace::GRAY_LINEAR,
                 )
+                .map_err(|error| at!(PipeError::Op(error.to_string())))?
             } else {
                 crate::format::PixelFormat::new(
                     zenpixels::SampleLayout::RGB8,
                     zenpixels::ColorSpace::LINEAR_SRGB,
                 )
+                .map_err(|error| at!(PipeError::Op(error.to_string())))?
             };
 
             let gm_source = crate::sources::MaterializedSource::from_data(
@@ -1583,30 +1583,19 @@ impl<'a> ImageJob<'a> {
 
         // Build and apply the transform.
         let format = source.format();
-        let layout = format.layout;
-        let alpha = format.color.alpha();
-        let color_channels = layout.order.channels() as u8
-            - u8::from(layout.order.has_alpha_slot() || layout.order.has_padding_slot());
-        let src_icc_arc: std::sync::Arc<[u8]> = std::sync::Arc::from(src_icc.as_slice());
+        let layout = format.layout();
+        let alpha = format.color().alpha();
         let dst_icc_arc: std::sync::Arc<[u8]> = std::sync::Arc::from(dst_icc.as_slice());
-        let src_fmt = crate::format::PixelFormat::new(
-            layout,
-            zenpixels::ColorSpace::Icc {
-                profile: src_icc_arc,
-                color_channels,
-                intent: zenpixels::RenderingIntent::Perceptual,
-                alpha,
-            },
-        );
-        let dst_fmt = crate::format::PixelFormat::new(
-            layout,
-            zenpixels::ColorSpace::Icc {
-                profile: std::sync::Arc::clone(&dst_icc_arc),
-                color_channels,
-                intent: zenpixels::RenderingIntent::Perceptual,
-                alpha,
-            },
-        );
+        let icc_format = |profile| {
+            zenpixels::ColorSpace::from_icc(profile, alpha, zenpixels::RenderingIntent::Perceptual)
+                .and_then(|color| crate::format::PixelFormat::new(layout, color))
+        };
+        let Ok(src_fmt) = icc_format(std::sync::Arc::from(src_icc.as_slice())) else {
+            return Ok(source);
+        };
+        let Ok(dst_fmt) = icc_format(std::sync::Arc::clone(&dst_icc_arc)) else {
+            return Ok(source);
+        };
 
         let transform = {
             use crate::CmsBackend as _;
@@ -1646,7 +1635,7 @@ impl<'a> ImageJob<'a> {
             crate::Transfer::Pq | crate::Transfer::Hlg(_)
         );
         let format_has_alpha = crate::format::format_has_alpha(&format);
-        let has_alpha_slot = format.layout.order.has_alpha_slot();
+        let has_alpha_slot = format.layout().order().has_alpha_slot();
         let needs_alpha_removal =
             !target_format.supports_alpha() && (format_has_alpha || has_alpha_slot) && !hdr;
 
@@ -1676,11 +1665,15 @@ impl<'a> ImageJob<'a> {
                 // opaque ICC profiles under CmsMode::Preserve).
                 let rgb_same_color = crate::format::PixelFormat::new(
                     zenpixels::SampleLayout::new(
-                        format.layout.sample,
+                        format.layout().sample(),
                         zenpixels::ChannelOrder::Rgb,
                     ),
-                    format.color.clone().with_alpha(zenpixels::AlphaMode::None),
-                );
+                    format
+                        .color()
+                        .clone()
+                        .with_alpha(zenpixels::AlphaMode::None),
+                )
+                .map_err(|error| at!(PipeError::Op(error.to_string())))?;
                 if let Some(conv) = crate::ops::RowConverterOp::new(format.clone(), rgb_same_color)
                     .or_else(|| {
                         crate::ops::RowConverterOp::new(format.clone(), crate::format::RGB8_SRGB)
@@ -1829,17 +1822,17 @@ impl<'a> ImageJob<'a> {
         // ICC profile (and lets `zencodecs` `color_fit` convert/drop for
         // ICC-less targets).
         let encoded_icc = output.metadata.as_ref().and_then(|m| m.icc_profile.clone());
-        let encode_format = match &src_format.color {
+        let encode_format = match src_format.color() {
             zenpixels::ColorSpace::Icc { profile, alpha, .. }
                 if encoded_icc.as_deref() == Some(profile.as_ref()) =>
             {
-                let transfer = match src_format.layout.sample {
+                let transfer = match src_format.layout().sample() {
                     zenpixels::SampleType::F32 => zenpixels::Transfer::Linear,
                     _ => zenpixels::Transfer::Srgb,
                 };
                 zenpixels::PixelFormat::new(
-                    src_format.layout,
-                    if src_format.layout.order.is_gray_family() {
+                    src_format.layout(),
+                    if src_format.layout().order().is_gray_family() {
                         zenpixels::ColorSpace::Gray {
                             transfer,
                             range: zenpixels::SignalRange::Full,
@@ -1856,6 +1849,7 @@ impl<'a> ImageJob<'a> {
                         }
                     },
                 )
+                .map_err(|error| at!(PipeError::Op(error.to_string())))?
             }
             _ => src_format.clone(),
         };
@@ -1954,13 +1948,13 @@ fn ensure_rgba(source: Box<dyn Source>) -> crate::PipeResult<Box<dyn Source>> {
     // transparency keep `AlphaMode::Opaque` so opaque wide-gamut / ICC images
     // aren't misclassified as translucent downstream.
     let target_alpha = if crate::format::format_has_alpha(&src_format) {
-        src_format.color.alpha()
+        src_format.color().alpha()
     } else {
         zenpixels::AlphaMode::Opaque
     };
     let target_layout =
-        zenpixels::SampleLayout::new(src_format.layout.sample, zenpixels::ChannelOrder::Rgba);
-    let target_color = match &src_format.color {
+        zenpixels::SampleLayout::new(src_format.layout().sample(), zenpixels::ChannelOrder::Rgba);
+    let target_color = match src_format.color() {
         zenpixels::ColorSpace::Gray {
             transfer,
             range,
@@ -1975,7 +1969,8 @@ fn ensure_rgba(source: Box<dyn Source>) -> crate::PipeResult<Box<dyn Source>> {
         },
         other => other.clone().with_alpha(target_alpha),
     };
-    let target = crate::format::PixelFormat::new(target_layout, target_color);
+    let target = crate::format::PixelFormat::new(target_layout, target_color)
+        .map_err(|error| at!(PipeError::Op(error.to_string())))?;
 
     if src_format == target {
         return Ok(source);
@@ -2003,8 +1998,9 @@ mod tests {
 
     #[test]
     fn layout_normalization_keeps_narrow_u16_samples_and_interpretation() {
-        let descriptor =
-            zenpixels::PixelFormat::RGBA16_SRGB.with_range(zenpixels::SignalRange::Narrow);
+        let descriptor = zenpixels::PixelFormat::RGBA16_SRGB
+            .with_range(zenpixels::SignalRange::Narrow)
+            .unwrap();
         let data: Vec<u8> = [4096u16, 60160, 32768, 65535]
             .into_iter()
             .flat_map(u16::to_ne_bytes)

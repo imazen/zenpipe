@@ -2794,7 +2794,7 @@ pub fn render_frame_to_pixel_buf(
 ) -> EngineResult<PixelBuf> {
     let crop = frame.interpretation().geometry.crop;
     let (w, h) = (crop.width, crop.height);
-    let bpp = output_format.layout.bytes_per_pixel();
+    let bpp = output_format.layout().bytes_per_pixel();
     let stride = (w as usize).checked_mul(bpp).ok_or_else(|| {
         at!(EngineError::simple(
             Stage::Execute,

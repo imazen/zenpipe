@@ -77,7 +77,7 @@ impl TempFileSource {
             ))));
         }
         let row_bytes =
-            crate::limits::checked_buffer_size(width, 1, format.layout.bytes_per_pixel())?;
+            crate::limits::checked_buffer_size(width, 1, format.layout().bytes_per_pixel())?;
         let n = SPOOL_COUNTER.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
         let nanos = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

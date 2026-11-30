@@ -131,7 +131,7 @@ impl zencodec::decode::DecodeRowSink for CountingSink {
             return Err("dimensions exceed fuzz limit".into());
         }
         self.width = width;
-        self.bpp = pixel_format.layout.bytes_per_pixel();
+        self.bpp = pixel_format.layout().bytes_per_pixel();
         let strip_bytes = width as usize * self.bpp * 16;
         self.buf.resize(strip_bytes.min(1024 * 1024), 0);
         Ok(())

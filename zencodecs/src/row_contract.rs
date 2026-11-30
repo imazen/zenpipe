@@ -259,7 +259,7 @@ impl DynEncoder for RowEncoder {
             let (width, height, pixel_format) =
                 declaration.ok_or("missing empty canvas declaration")?;
             let stride = (width as usize)
-                .checked_mul(pixel_format.layout.bytes_per_pixel())
+                .checked_mul(pixel_format.layout().bytes_per_pixel())
                 .ok_or("row size overflow")?;
             inner.encode(PixelView::new(&[], width, height, stride, &pixel_format)?)?
         } else {

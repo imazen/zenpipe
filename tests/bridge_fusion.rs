@@ -25,7 +25,7 @@ use zenpipe::{Source, format};
 // ═══════════════════════════════════════════════════════════════════════
 
 fn solid_source(w: u32, h: u32) -> Box<dyn Source> {
-    let bpp = format::RGBA8_SRGB.layout.bytes_per_pixel();
+    let bpp = format::RGBA8_SRGB.layout().bytes_per_pixel();
     let data = vec![128u8; w as usize * h as usize * bpp];
     Box::new(MaterializedSource::from_data(
         data,

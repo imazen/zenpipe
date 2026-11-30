@@ -53,7 +53,7 @@ impl OrientationCost {
             height
         };
         let held_bytes = u64::from(width)
-            .checked_mul(format.layout.bytes_per_pixel() as u64)
+            .checked_mul(format.layout().bytes_per_pixel() as u64)
             .and_then(|row| row.checked_mul(u64::from(held_rows)));
         Self {
             orientation,
@@ -138,7 +138,7 @@ impl OrientedRaster {
             return Err(at!(PipeError::Codec(Box::new(Refusal::InvalidOptions))));
         }
         let cost = OrientationCost::new(orientation, width, height, format.clone());
-        let bpp = format.layout.bytes_per_pixel();
+        let bpp = format.layout().bytes_per_pixel();
         let held = cost
             .held_bytes
             .and_then(|bytes| usize::try_from(bytes).ok())

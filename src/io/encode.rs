@@ -65,7 +65,7 @@ impl<S: Source> PipelineRows<S> {
     pub fn new(source: S, origin: Option<ColorOrigin>) -> PipeResult<Self> {
         let (width, height, format) = (source.width(), source.height(), source.format());
         let row_bytes =
-            crate::limits::checked_buffer_size(width, 1, format.layout.bytes_per_pixel())?;
+            crate::limits::checked_buffer_size(width, 1, format.layout().bytes_per_pixel())?;
         let mut description = Description::new(width, height, format);
         if let Some(origin) = origin {
             let mut meta = RowMetadata::default();

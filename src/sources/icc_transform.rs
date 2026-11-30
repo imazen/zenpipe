@@ -71,10 +71,10 @@ impl IccTransformSource {
         cms: &C,
     ) -> crate::PipeResult<Self> {
         let format = upstream.format();
-        let layout = format.layout;
-        let alpha = format.color.alpha();
-        let color_channels = layout.order.channels() as u8
-            - u8::from(layout.order.has_alpha_slot() || layout.order.has_padding_slot());
+        let layout = format.layout();
+        let alpha = format.color().alpha();
+        let color_channels = layout.order().channels() as u8
+            - u8::from(layout.order().has_alpha_slot() || layout.order().has_padding_slot());
         let src_icc_arc: Arc<[u8]> = Arc::from(src_icc);
         let dst_icc_arc: Arc<[u8]> = Arc::from(dst_icc);
         let src_fmt = PixelFormat::new(
@@ -85,7 +85,8 @@ impl IccTransformSource {
                 intent: zenpixels::RenderingIntent::Perceptual,
                 alpha,
             },
-        );
+        )
+        .map_err(|error| at!(PipeError::Op(error.to_string())))?;
         let dst_fmt = PixelFormat::new(
             layout,
             zenpixels::ColorSpace::Icc {
@@ -94,7 +95,8 @@ impl IccTransformSource {
                 intent: zenpixels::RenderingIntent::Perceptual,
                 alpha,
             },
-        );
+        )
+        .map_err(|error| at!(PipeError::Op(error.to_string())))?;
 
         let transform = cms
             .build_transform(&src_fmt, &dst_fmt)

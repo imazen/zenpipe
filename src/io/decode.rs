@@ -203,7 +203,7 @@ impl DecodeRowSink for Queue {
             return Err(Refusal::StripGeometry.into());
         }
         let stride = (width as usize)
-            .checked_mul(layout.format.layout.bytes_per_pixel())
+            .checked_mul(layout.format.layout().bytes_per_pixel())
             .ok_or(Refusal::StripGeometry)?;
         self.began = Some((layout, stride));
         Ok(())

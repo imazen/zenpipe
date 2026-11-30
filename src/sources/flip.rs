@@ -35,7 +35,7 @@ impl Source for FlipHSource {
             return Ok(None);
         };
 
-        let bpp = strip.format().layout.bytes_per_pixel();
+        let bpp = strip.format().layout().bytes_per_pixel();
         let width = strip.width() as usize;
         self.buf
             .reconfigure(strip.width(), strip.height(), strip.format().clone());
@@ -108,7 +108,7 @@ mod tests {
         assert_eq!(strip.height(), 1);
 
         let row = strip.row(0);
-        let bpp = fmt.layout.bytes_per_pixel();
+        let bpp = fmt.layout().bytes_per_pixel();
 
         // After flip, order should be D, C, B, A.
         // D: white

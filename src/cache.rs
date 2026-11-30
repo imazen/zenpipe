@@ -354,7 +354,7 @@ mod zennode_impls {
 
     fn hash_pixel_format(h: &mut impl core::hash::Hasher, fmt: &PixelFormat) {
         use core::hash::Hash;
-        fmt.layout.bytes_per_pixel().hash(h);
+        fmt.layout().bytes_per_pixel().hash(h);
         let s = alloc::format!("{fmt:?}");
         s.hash(h);
     }

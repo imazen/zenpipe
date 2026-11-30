@@ -409,7 +409,7 @@ impl PipelineRuntime {
                     check_canvas_limits(
                         v.width(),
                         v.height(),
-                        v.format().layout.bytes_per_pixel(),
+                        v.format().layout().bytes_per_pixel(),
                         &limits,
                     )?;
                     let sz = (v.row_bytes() as u64).saturating_mul(u64::from(v.height()));
@@ -429,7 +429,7 @@ impl PipelineRuntime {
                         check_canvas_limits(
                             v.width(),
                             v.height(),
-                            v.format().layout.bytes_per_pixel(),
+                            v.format().layout().bytes_per_pixel(),
                             &limits,
                         )?;
                         let sz = (v.row_bytes() as u64).saturating_mul(u64::from(v.height()));
@@ -779,7 +779,7 @@ impl<'io> PreparedJob<'io> {
                     let total_bytes = check_canvas_limits(
                         buf.width(),
                         buf.height(),
-                        buf.format().layout.bytes_per_pixel(),
+                        buf.format().layout().bytes_per_pixel(),
                         &limits,
                     )? as u64;
                     if let Some(max_out) = limits.max_output_bytes
@@ -977,7 +977,7 @@ impl<'io> PreparedJob<'io> {
                                         let poster_bytes = check_canvas_limits(
                                             comp.output.0.width(),
                                             comp.output.0.height(),
-                                            comp.output.0.format().layout.bytes_per_pixel(),
+                                            comp.output.0.format().layout().bytes_per_pixel(),
                                             limits,
                                         )?
                                             as u64;
@@ -1160,7 +1160,7 @@ impl<'io> PreparedJob<'io> {
                 let decoded_bytes = check_canvas_limits(
                     pixels.width(),
                     pixels.height(),
-                    pixels.format().layout.bytes_per_pixel(),
+                    pixels.format().layout().bytes_per_pixel(),
                     limits,
                 )? as u64;
                 mem.charge(decoded_bytes)?;
@@ -2151,7 +2151,7 @@ fn decode_encoded_animation(
             let frame_bytes = check_canvas_limits(
                 buf.width(),
                 buf.height(),
-                buf.format().layout.bytes_per_pixel(),
+                buf.format().layout().bytes_per_pixel(),
                 limits,
             )? as u64;
             mem.charge(frame_bytes)?;
@@ -2180,7 +2180,7 @@ fn clone_pixel_view(
     let w = view.width();
     let h = view.height();
     let fmt = view.format().clone();
-    let bpp = fmt.layout.bytes_per_pixel();
+    let bpp = fmt.layout().bytes_per_pixel();
     let total = check_canvas_limits(w, h, bpp, limits)?;
     mem.charge(total as u64)?;
     let row_bytes = (w as usize) * bpp;
@@ -2454,7 +2454,7 @@ fn decode_all_video_frames(
                     let frame_bytes = check_canvas_limits(
                         buf.width(),
                         buf.height(),
-                        buf.format().layout.bytes_per_pixel(),
+                        buf.format().layout().bytes_per_pixel(),
                         limits,
                     )? as u64;
                     mem.charge(frame_bytes)?;
@@ -2662,7 +2662,7 @@ fn convert_pixel_buf(
     pulse.check().map_err(|r| at!(PipeError::Stopped(r)))?;
     let w = src.width();
     let h = src.height();
-    let bpp = dst_fmt.layout.bytes_per_pixel();
+    let bpp = dst_fmt.layout().bytes_per_pixel();
     let total = check_canvas_limits(w, h, bpp, limits)?;
     if src.format() == dst_fmt {
         mem.charge(total as u64)?;
@@ -2726,7 +2726,8 @@ fn exec_color_ingest<'io>(
                 ))
             })?;
             map_frames(src, engine, run, limits, mem, |buf, mem| {
-                let new_fmt = PixelFormat::new(buf.format().layout, tgt.clone());
+                let new_fmt = PixelFormat::new(buf.format().layout(), tgt.clone())
+                    .map_err(|error| at!(PipeError::Op(error.to_string())))?;
                 let raw = clone_pixel_view(buf.as_view(), limits, mem)?
                     .into_vec()
                     .map_err(|e| at!(PipeError::Op(e.to_string())))?;
@@ -2741,7 +2742,8 @@ fn exec_color_ingest<'io>(
                 ))
             })?;
             map_frames(src, engine, run, limits, mem, |buf, mem| {
-                let new_fmt = PixelFormat::new(buf.format().layout, tgt.clone());
+                let new_fmt = PixelFormat::new(buf.format().layout(), tgt.clone())
+                    .map_err(|error| at!(PipeError::Op(error.to_string())))?;
                 convert_pixel_buf(
                     buf,
                     &new_fmt,
@@ -2782,7 +2784,7 @@ fn exec_tone_map<'io>(
     // Refuse HDR tone-mapping honestly rather than silently clamping/converting to sRGB
     // without executing the requested BT.2408 / BT.2446 operator!
     map_frames(src, engine, run, limits, mem, |buf, mem| {
-        if buf.format().color.is_hdr() {
+        if buf.format().color().is_hdr() {
             return Err(at!(PipeError::Op(format!(
                 "HDR tone_map execution ({:?}) is not yet implemented in canonical runtime",
                 render.method
@@ -2797,7 +2799,8 @@ fn exec_tone_map<'io>(
                 ))));
             }
         };
-        let target_fmt = PixelFormat::new(buf.format().layout, target_cs);
+        let target_fmt = PixelFormat::new(buf.format().layout(), target_cs)
+            .map_err(|error| at!(PipeError::Op(error.to_string())))?;
         convert_pixel_buf(buf, &target_fmt, cs, false, limits, mem, run.pulse())
     })
 }
@@ -3001,7 +3004,7 @@ fn apply_orient(
 ) -> PipeResult<PixelBuf> {
     pulse.check().map_err(|r| at!(PipeError::Stopped(r)))?;
     let (sw, sh) = (buf.width(), buf.height());
-    let bpp = buf.format().layout.bytes_per_pixel();
+    let bpp = buf.format().layout().bytes_per_pixel();
     if orientation == Orientation::Identity {
         let total = check_canvas_limits(sw, sh, bpp, limits)?;
         mem.charge(total as u64)?;
@@ -3054,7 +3057,7 @@ fn apply_crop(
             buf.height()
         ))));
     }
-    let bpp = buf.format().layout.bytes_per_pixel();
+    let bpp = buf.format().layout().bytes_per_pixel();
     let total = check_canvas_limits(rect.width, rect.height, bpp, limits)?;
     mem.charge(total as u64)?;
     let row_bytes = (rect.width as usize) * bpp;
@@ -3083,7 +3086,7 @@ fn apply_resize(
     limits: &ResourceLimits,
     mem: &mut LiveMemBudget,
 ) -> PipeResult<PixelBuf> {
-    let bpp = buf.format().layout.bytes_per_pixel();
+    let bpp = buf.format().layout().bytes_per_pixel();
     let dst_total = check_canvas_limits(tw, th, bpp, limits)?;
     if tw == buf.width() && th == buf.height() {
         mem.charge(dst_total as u64)?;
@@ -3135,7 +3138,7 @@ fn make_solid_canvas(
 
 fn alpha_capable_layout(layout: SampleLayout) -> PipeResult<SampleLayout> {
     use zenpixels::{BitPacking, ChannelOrder};
-    let order = match layout.order {
+    let order = match layout.order() {
         ChannelOrder::Rgb | ChannelOrder::Rgbx | ChannelOrder::Rgba => ChannelOrder::Rgba,
         ChannelOrder::Bgr | ChannelOrder::Bgrx | ChannelOrder::Bgra => ChannelOrder::Bgra,
         ChannelOrder::Gray | ChannelOrder::GrayAlpha => ChannelOrder::GrayAlpha,
@@ -3145,13 +3148,13 @@ fn alpha_capable_layout(layout: SampleLayout) -> PipeResult<SampleLayout> {
         ChannelOrder::CmykInverted | ChannelOrder::CmykaInverted => ChannelOrder::CmykaInverted,
         _ => ChannelOrder::Rgba,
     };
-    if layout.packing != BitPacking::Full {
+    if layout.packing() != BitPacking::Full {
         return Err(at!(PipeError::Op(
             "cannot add alpha channel to bit-packed pixel layout without altering source sample grid; convert explicitly before translucent extend_canvas"
                 .to_string(),
         )));
     }
-    Ok(SampleLayout::new(layout.sample, order))
+    Ok(SampleLayout::new(layout.sample(), order))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -3171,17 +3174,19 @@ fn apply_extend_canvas(
     // Only add an alpha slot in the SAME primaries/transfer/sample-type when the fill
     // is translucent and the source has no alpha channel yet.
     let dst_fmt = if fill_rgba[3] == 255
-        || (orig_fmt.layout.order.has_alpha_slot() && orig_fmt.color.alpha() != AlphaMode::None)
+        || (orig_fmt.layout().order().has_alpha_slot()
+            && orig_fmt.color().alpha() != AlphaMode::None)
     {
         orig_fmt.clone()
     } else {
         PixelFormat::new(
-            alpha_capable_layout(orig_fmt.layout)?,
-            orig_fmt.color.clone().with_alpha(AlphaMode::Straight),
+            alpha_capable_layout(orig_fmt.layout())?,
+            orig_fmt.color().clone().with_alpha(AlphaMode::Straight),
         )
+        .map_err(|error| at!(PipeError::Op(error.to_string())))?
     };
 
-    let dst_bpp = dst_fmt.layout.bytes_per_pixel();
+    let dst_bpp = dst_fmt.layout().bytes_per_pixel();
     let dst_total = check_canvas_limits(canvas.width, canvas.height, dst_bpp, limits)?;
 
     // Convert ONLY the 1-pixel sRGB fill color into dst_fmt using host ColorServices.
@@ -3296,7 +3301,7 @@ fn exec_filter<'io>(
 
         map_frames(src, engine, run, limits, mem, |buf, mem| {
             let src_fmt = buf.format().clone();
-            let (primaries, white, has_alpha) = match src_fmt.color {
+            let (primaries, white, has_alpha) = match *src_fmt.color() {
                 ColorSpace::Rgb {
                     primaries,
                     white,
@@ -3327,7 +3332,8 @@ fn exec_filter<'io>(
                         AlphaMode::None
                     },
                 },
-            );
+            )
+            .map_err(|error| at!(PipeError::Op(error.to_string())))?;
             let lin_buf = convert_pixel_buf(buf, &linear_fmt, cs, false, limits, mem, run.pulse())?;
             let lin_size =
                 (lin_buf.as_view().row_bytes() as u64).saturating_mul(u64::from(lin_buf.height()));

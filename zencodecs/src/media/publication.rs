@@ -67,7 +67,11 @@ impl core::fmt::Debug for PublicationBuffer {
 
 impl PublicationBuffer {
     /// Create a new publication buffer with `mode`, hard byte cap `max_bytes`, and `storage`.
-    pub fn new(mode: PublicationMode, max_bytes: usize, storage: StorageBudget) -> EngineResult<Self> {
+    pub fn new(
+        mode: PublicationMode,
+        max_bytes: usize,
+        storage: StorageBudget,
+    ) -> EngineResult<Self> {
         let cap = max_bytes.min(storage.max_bytes());
         Ok(Self {
             mode,
@@ -126,22 +130,22 @@ impl PublicationBuffer {
                     )
                     .with_committed_bytes(self.committed_bytes)));
                 }
-                old_cap
-                    .saturating_mul(2)
-                    .max(next)
-                    .min(remaining_peak)
+                old_cap.saturating_mul(2).max(next).min(remaining_peak)
             };
             // Reserve `target_cap` from `StorageBudget` WHILE `self.budget_hold` (holding `old_cap`)
             // is STILL LIVE so simultaneous `old_cap + target_cap` peak is enforced!
-            let new_hold = self.storage.prepare_filled::<u8>(target_cap, 0).map_err(|e| {
-                at!(EngineError::simple(
-                    Stage::Publish,
-                    Failure::ResourceLimit,
-                    "staged media buffer growth exceeded StorageBudget",
-                )
-                .with_committed_bytes(self.committed_bytes)
-                .with_cause(e))
-            })?;
+            let new_hold = self
+                .storage
+                .prepare_filled::<u8>(target_cap, 0)
+                .map_err(|e| {
+                    at!(EngineError::simple(
+                        Stage::Publish,
+                        Failure::ResourceLimit,
+                        "staged media buffer growth exceeded StorageBudget",
+                    )
+                    .with_committed_bytes(self.committed_bytes)
+                    .with_cause(e))
+                })?;
             let extra = target_cap.saturating_sub(self.bytes.len());
             self.bytes.try_reserve_exact(extra).map_err(|_| {
                 at!(EngineError::simple(

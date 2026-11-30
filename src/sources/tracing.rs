@@ -66,7 +66,7 @@ impl TracingSource {
         let format = upstream.format();
         let buf = StripBuf::new(width, 16u32.min(height), format.clone());
         #[cfg(feature = "std")]
-        let bpp = format.layout.bytes_per_pixel();
+        let bpp = format.layout().bytes_per_pixel();
 
         Self {
             upstream,
@@ -145,7 +145,7 @@ impl Source for TracingSource {
                 let rows = strip.height();
                 let stride = strip.stride_bytes();
                 let data = strip.as_strided_bytes();
-                let bpp = self.format.layout.bytes_per_pixel();
+                let bpp = self.format.layout().bytes_per_pixel();
 
                 // Record timing.
                 #[cfg(feature = "std")]
@@ -262,7 +262,7 @@ impl TracingSource {
             let _ = std::fs::create_dir_all(parent);
         }
 
-        let bpp = self.format.layout.bytes_per_pixel();
+        let bpp = self.format.layout().bytes_per_pixel();
         let stride = self.width as usize * bpp;
         let actual_rows = data.len() / stride.max(1);
 

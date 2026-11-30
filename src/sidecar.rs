@@ -299,7 +299,7 @@ mod tests {
         }
         // The label decode_source_with_gainmap applies since #41.
         let gm_format =
-            PixelFormat::new(crate::SampleLayout::GRAY8, crate::ColorSpace::GRAY_LINEAR);
+            PixelFormat::new_const(crate::SampleLayout::GRAY8, crate::ColorSpace::GRAY_LINEAR);
         let source = GrayBytesSource {
             width: w,
             height: h,
@@ -331,7 +331,7 @@ mod tests {
         // Read per-pixel values regardless of what layout the pipeline
         // emitted (channel 0 is the gain value in both Gray and RGB).
         let mat_fmt = mat.format();
-        let ch = mat_fmt.layout.channels();
+        let ch = mat_fmt.layout().channels();
         let values: alloc::vec::Vec<u8> = mat
             .data()
             .chunks_exact(crate::format::aligned_stride(&mat_fmt, mat.width()))

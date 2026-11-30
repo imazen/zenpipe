@@ -157,12 +157,12 @@ pub(crate) struct BuiltEncoder<'a> {
 /// (`Bt709`, `Srgb` for integer / `Linear` for float) when converting or
 /// negotiating formats under `zenpixels 0.5`'s strict unknown-transfer rules.
 pub(crate) fn normalize_unknown_format(fmt: &PixelFormat) -> Option<PixelFormat> {
-    let default_tf = if fmt.layout.sample.is_float() {
+    let default_tf = if fmt.layout().sample().is_float() {
         zenpixels::Transfer::Linear
     } else {
         zenpixels::Transfer::Srgb
     };
-    let color = match &fmt.color {
+    let color = match &fmt.color() {
         zenpixels::ColorSpace::Rgb {
             primaries,
             transfer,
@@ -191,7 +191,7 @@ pub(crate) fn normalize_unknown_format(fmt: &PixelFormat) -> Option<PixelFormat>
         zenpixels::ColorSpace::RgbCustom {
             transfer: zenpixels::Transfer::Unknown,
             ..
-        } => fmt.color.clone().with_transfer(default_tf),
+        } => fmt.color().clone().with_transfer(default_tf),
         zenpixels::ColorSpace::Gray {
             transfer: zenpixels::Transfer::Unknown,
             range,
@@ -205,7 +205,7 @@ pub(crate) fn normalize_unknown_format(fmt: &PixelFormat) -> Option<PixelFormat>
         },
         _ => return None,
     };
-    Some(PixelFormat::new(fmt.layout, color))
+    PixelFormat::new(fmt.layout(), color).ok()
 }
 
 fn relabel_view_zero_copy<'a>(pixels: PixelView<'a>, format: PixelFormat) -> PixelView<'a> {
@@ -247,7 +247,7 @@ pub(crate) fn normalize_unknown_for_encode<'a>(
 /// CICP claim that contradicts non-sRGB metadata, whereas `ColorSpace::Untagged`
 /// lets the job's metadata govern the written color chunks.
 fn untag_format_for_png_metadata(fmt: &PixelFormat) -> Option<PixelFormat> {
-    match fmt.color {
+    match *fmt.color() {
         zenpixels::ColorSpace::Rgb {
             primaries: zenpixels::Primaries::Bt709 | zenpixels::Primaries::Unknown,
             transfer: zenpixels::Transfer::Srgb | zenpixels::Transfer::Unknown,
@@ -260,13 +260,14 @@ fn untag_format_for_png_metadata(fmt: &PixelFormat) -> Option<PixelFormat> {
             range: zenpixels::SignalRange::Full,
             alpha,
             ..
-        } => Some(PixelFormat::new(
-            fmt.layout,
+        } => PixelFormat::new(
+            fmt.layout(),
             zenpixels::ColorSpace::Untagged {
-                total_channels: fmt.layout.channels() as u8,
+                total_channels: fmt.layout().channels() as u8,
                 alpha,
             },
-        )),
+        )
+        .ok(),
         _ => None,
     }
 }
@@ -1064,7 +1065,7 @@ impl zencodec::encode::DynEncoder for ColorConvertingEncoder {
     ) -> core::result::Result<zencodec::encode::OutputTiming, zencodec::encode::BoxedError> {
         // Declare the format the converted strips will carry: convert
         // one pixel through the same function.
-        let one = alloc::vec![0u8; pixel_format.layout.bytes_per_pixel()];
+        let one = alloc::vec![0u8; pixel_format.layout().bytes_per_pixel()];
         let px = PixelView::new(&one, 1, 1, one.len(), &pixel_format)
             .map_err(|e| -> zencodec::encode::BoxedError { alloc::format!("{e:?}").into() })?;
         let target = self.convert(px)?.format().clone();
@@ -1198,7 +1199,7 @@ impl zencodec::encode::DynEncoder for ToneMappingEncoder {
         height: u32,
         pixel_format: PixelFormat,
     ) -> core::result::Result<zencodec::encode::OutputTiming, zencodec::encode::BoxedError> {
-        let one = alloc::vec![0u8; pixel_format.layout.bytes_per_pixel()];
+        let one = alloc::vec![0u8; pixel_format.layout().bytes_per_pixel()];
         let px = PixelView::new(&one, 1, 1, one.len(), &pixel_format)
             .map_err(|e| -> zencodec::encode::BoxedError { alloc::format!("{e:?}").into() })?;
         // This pixel only finds the format, and its alpha means nothing.
@@ -1308,7 +1309,7 @@ impl BufferedRowEncoder {
         pixel_format: &PixelFormat,
     ) -> core::result::Result<usize, zencodec::encode::BoxedError> {
         (width as usize)
-            .checked_mul(pixel_format.layout.bytes_per_pixel())
+            .checked_mul(pixel_format.layout().bytes_per_pixel())
             .ok_or_else(|| "row size overflows usize".into())
     }
 }

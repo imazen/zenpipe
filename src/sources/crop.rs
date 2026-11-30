@@ -101,7 +101,7 @@ impl Source for CropSource {
             .reconfigure(self.crop_w, rows_wanted, self.format.clone());
         self.buf.reset();
 
-        let bpp = self.format.layout.bytes_per_pixel();
+        let bpp = self.format.layout().bytes_per_pixel();
         let row_bytes = self.crop_w as usize * bpp;
 
         // Rows left over from the previous upstream strip come first.
@@ -175,7 +175,7 @@ mod tests {
 
     /// Helper: collect all pixel rows from a Source.
     fn drain_rows(src: &mut dyn Source) -> Vec<Vec<u8>> {
-        let bpp = src.format().layout.bytes_per_pixel();
+        let bpp = src.format().layout().bytes_per_pixel();
         let w = src.width() as usize;
         let mut rows = Vec::new();
         while let Some(strip) = src.next().unwrap() {

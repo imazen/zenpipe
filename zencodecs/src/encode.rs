@@ -718,7 +718,7 @@ impl<'a> EncodeRequest<'a> {
     pub fn encode(self, pixels: PixelView<'_>) -> Result<EncodeOutput> {
         let has_alpha = self.alpha_hint.unwrap_or_else(|| {
             matches!(
-                pixels.format().color.alpha(),
+                pixels.format().color().alpha(),
                 zenpixels::AlphaMode::Straight | zenpixels::AlphaMode::Premultiplied
             )
         });
@@ -897,7 +897,7 @@ impl<'a> EncodeRequest<'a> {
     ) -> Result<ResourceEstimate> {
         let has_alpha = self.alpha_hint.unwrap_or_else(|| {
             matches!(
-                pixel_format.color.alpha(),
+                pixel_format.color().alpha(),
                 zenpixels::AlphaMode::Straight | zenpixels::AlphaMode::Premultiplied
             )
         });

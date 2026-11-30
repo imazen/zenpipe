@@ -43,8 +43,8 @@ use alloc::vec::Vec;
 use zencodec::Metadata;
 use zencodec::encode::EncodeCapabilities;
 use zenpixels::{
-    AlphaMode, ChannelOrder, Cicp, ColorSpace, HlgMode, ParametricFormat, PixelBuf, PixelFormat,
-    PixelView, Primaries, SampleType, SignalRange, Transfer,
+    AlphaMode, ChannelOrder, Cicp, ColorSpace, HlgMode, PixelBuf, PixelFormat, PixelView,
+    Primaries, SampleType, SignalRange, Transfer,
 };
 use zentone::ToneMap as _;
 
@@ -67,20 +67,20 @@ pub enum ToneMapPolicy {
 // Inputs accepted by the tone-map adapter, before the codec's own format
 // negotiation. Advertising only native SDR formats would make TranscodeSink
 // try HDR-to-SDR conversion before this adapter can apply the request policy.
-const STREAMING_INPUTS_PARAM: [ParametricFormat; 82] = streaming_inputs_parametric();
-
-const fn streaming_inputs_parametric() -> [ParametricFormat; 82] {
-    let mut out = [ParametricFormat::RGB8_SRGB; 82];
-    out[1] = ParametricFormat::RGBA8_SRGB;
-    let formats = [
-        ParametricFormat::RGBF32_LINEAR,
-        ParametricFormat::RGBAF32_LINEAR,
-        ParametricFormat::RGB16_SRGB,
-        ParametricFormat::RGBA16_SRGB,
+const fn streaming_input(index: usize) -> PixelFormat {
+    match index {
+        0 => return PixelFormat::RGB8_SRGB,
+        1 => return PixelFormat::RGBA8_SRGB,
+        _ => {}
+    }
+    let layouts = [
+        zenpixels::SampleLayout::RGBF32,
+        zenpixels::SampleLayout::RGBAF32,
+        zenpixels::SampleLayout::RGB16,
+        zenpixels::SampleLayout::RGBA16,
     ];
-    // Samples of unknown transfer and primaries match their own entry, so nothing relabels them:
-    // they adapt to the codec exactly as they would without tone mapping. The rest are SDR first,
-    // so that no inexact match becomes HDR.
+    // Unknown interpretations match exactly. Keep SDR entries before HDR
+    // so that an inexact match cannot prefer an HDR transfer over SDR.
     let transfers = [
         Transfer::Unknown,
         Transfer::Srgb,
@@ -94,29 +94,28 @@ const fn streaming_inputs_parametric() -> [ParametricFormat; 82] {
         Primaries::DisplayP3,
         Primaries::Bt2020,
     ];
-    let mut i = 2;
-    let mut f = 0;
-    while f < formats.len() {
-        let mut t = 0;
-        while t < transfers.len() {
-            let mut p = 0;
-            while p < primaries.len() {
-                out[i] = formats[f]
-                    .with_transfer(transfers[t])
-                    .with_primaries(primaries[p]);
-                i += 1;
-                p += 1;
-            }
-            t += 1;
-        }
-        f += 1;
-    }
-    out
+    let index = index - 2;
+    let layout = layouts[index / (transfers.len() * primaries.len())];
+    let alpha = if layout.order().has_alpha_slot() {
+        AlphaMode::Straight
+    } else {
+        AlphaMode::None
+    };
+    PixelFormat::new_const(
+        layout,
+        ColorSpace::Rgb {
+            primaries: primaries[index % primaries.len()],
+            transfer: transfers[(index / primaries.len()) % transfers.len()],
+            range: SignalRange::Full,
+            alpha,
+            white: None,
+        },
+    )
 }
 
 macro_rules! streaming_inputs_array {
     ($($idx:literal),* $(,)?) => {
-        &[$(STREAMING_INPUTS_PARAM[$idx].to_pixel_format()),*]
+        &[$(streaming_input($idx)),*]
     };
 }
 
@@ -196,7 +195,7 @@ impl HdrSource {
             primaries,
             transfer,
             ..
-        } = d.color
+        } = *d.color()
         else {
             return None;
         };
@@ -251,7 +250,7 @@ impl ToneMapPlan {
     /// would drop alpha that matters, and a matte would have to follow tone mapping.
     pub(crate) fn check_alpha(&self, rendered: &PixelView<'_>) -> Result<(), String> {
         let translucent = !self.native_alpha
-            && rendered.format().layout.order.has_alpha_slot()
+            && rendered.format().layout().order().has_alpha_slot()
             && (0..rendered.height()).any(|y| {
                 let row = rendered.row(y).as_chunks::<4>().0;
                 row.iter().any(|px| px[3] != 255)
@@ -436,7 +435,7 @@ struct SampleLayout {
 
 impl SampleLayout {
     fn of(desc: &PixelFormat) -> Result<Self, String> {
-        let float = match desc.layout.sample {
+        let float = match desc.layout().sample() {
             SampleType::F32 => true,
             SampleType::U16 => false,
             t => {
@@ -445,7 +444,7 @@ impl SampleLayout {
                 ));
             }
         };
-        let alpha = match desc.layout.order {
+        let alpha = match desc.layout().order() {
             ChannelOrder::Rgb => false,
             ChannelOrder::Rgba | ChannelOrder::Rgbx => true,
             l => {
@@ -454,13 +453,16 @@ impl SampleLayout {
                 ));
             }
         };
-        if desc.color.alpha() == AlphaMode::Premultiplied {
+        if desc.color().alpha() == AlphaMode::Premultiplied {
             return Err("tone mapping needs straight alpha, not premultiplied".to_string());
         }
-        if desc.color.range().unwrap_or(SignalRange::Full) != SignalRange::Full {
+        if desc.color().range().unwrap_or(SignalRange::Full) != SignalRange::Full {
             return Err("tone mapping needs full-range samples".to_string());
         }
-        let opaque = matches!(desc.color.alpha(), AlphaMode::Undefined | AlphaMode::Opaque);
+        let opaque = matches!(
+            desc.color().alpha(),
+            AlphaMode::Undefined | AlphaMode::Opaque
+        );
         Ok(Self {
             float,
             alpha,
@@ -608,7 +610,9 @@ mod tests {
 
     fn tone_map_gray(nits: &[f32], peak: f32) -> Vec<u8> {
         let bytes = gray_pq_row(nits);
-        let desc = PixelFormat::RGBF32_LINEAR.with_transfer(Transfer::Pq);
+        let desc = PixelFormat::RGBF32_LINEAR
+            .with_transfer(Transfer::Pq)
+            .unwrap();
         let slice = PixelView::new(&bytes, nits.len() as u32, 1, bytes.len(), &desc).unwrap();
         let src = HdrSource {
             transfer: HdrTransfer::Pq,
@@ -647,7 +651,7 @@ mod tests {
     #[test]
     fn unsupported_samples_are_refused() {
         let bytes = [0u8; 12];
-        let desc = PixelFormat::RGB8_SRGB.with_transfer(Transfer::Pq);
+        let desc = PixelFormat::RGB8_SRGB.with_transfer(Transfer::Pq).unwrap();
         let slice = PixelView::new(&bytes, 4, 1, 12, &desc).unwrap();
         let src = HdrSource {
             transfer: HdrTransfer::Pq,
@@ -658,7 +662,9 @@ mod tests {
     #[test]
     fn descriptor_only_conversion_clears_hdr_metadata() {
         let bytes = gray_pq_row(&[203.0, 400.0]);
-        let desc = PixelFormat::RGBF32_LINEAR.with_transfer(Transfer::Pq);
+        let desc = PixelFormat::RGBF32_LINEAR
+            .with_transfer(Transfer::Pq)
+            .unwrap();
         let slice = PixelView::new(&bytes, 2, 1, bytes.len(), &desc).unwrap();
         for described in [false, true] {
             let mut meta = Metadata::none();
@@ -711,11 +717,16 @@ mod tests {
         };
         for rgba_u16 in [false, true] {
             let desc = if rgba_u16 {
-                PixelFormat::RGBA16_SRGB.with_transfer(Transfer::Pq)
+                PixelFormat::RGBA16_SRGB
+                    .with_transfer(Transfer::Pq)
+                    .unwrap()
             } else {
-                PixelFormat::RGBF32_LINEAR.with_transfer(Transfer::Pq)
+                PixelFormat::RGBF32_LINEAR
+                    .with_transfer(Transfer::Pq)
+                    .unwrap()
             }
-            .with_primaries(Primaries::Bt2020);
+            .with_primaries(Primaries::Bt2020)
+            .unwrap();
             let row: Vec<u8> = [50.0, 203.0, 400.0, 2000.0]
                 .into_iter()
                 .flat_map(|n| {
@@ -738,7 +749,7 @@ mod tests {
                     }
                 })
                 .collect();
-            let padding = 2 * desc.layout.bytes_per_pixel();
+            let padding = 2 * desc.layout().bytes_per_pixel();
             let stride = row.len() + padding;
             let mut padded = row.clone();
             padded.extend_from_slice(&vec![0xab; padding]);
@@ -758,9 +769,10 @@ mod tests {
             if rgba_u16 {
                 let rgbx_desc = PixelFormat::new(
                     zenpixels::SampleLayout::new(SampleType::U16, ChannelOrder::Rgbx),
-                    desc.color.clone().with_alpha(AlphaMode::Undefined),
-                );
-                let opaque_desc = desc.clone().with_alpha(AlphaMode::Opaque);
+                    desc.color().clone().with_alpha(AlphaMode::Undefined),
+                )
+                .unwrap();
+                let opaque_desc = desc.clone().with_alpha(AlphaMode::Opaque).unwrap();
                 for ignored_desc in [rgbx_desc, opaque_desc] {
                     let ignored = PixelView::new(&padded, 4, 2, stride, &ignored_desc).unwrap();
                     let opaque = tone_map_to_srgb8(&ignored, source, 1000.0).unwrap();
@@ -785,9 +797,13 @@ mod tests {
         )
         .unwrap();
         assert!(
-            plan.source_for(&PixelFormat::RGBF32_LINEAR.with_transfer(Transfer::Pq))
-                .unwrap()
-                .is_err()
+            plan.source_for(
+                &PixelFormat::RGBF32_LINEAR
+                    .with_transfer(Transfer::Pq)
+                    .unwrap()
+            )
+            .unwrap()
+            .is_err()
         );
         // Secondary HDR CICP does not override the unknown ICC for SDR pixels.
         assert!(plan.source_for(&PixelFormat::RGB8_SRGB).is_none());

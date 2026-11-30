@@ -60,7 +60,7 @@ impl<'a> DecoderSource<'a> {
             Some((_batch_y, pixels)) => {
                 let fmt = pixels.format().clone();
                 let rows = pixels.height();
-                let bpp = fmt.layout.bytes_per_pixel();
+                let bpp = fmt.layout().bytes_per_pixel();
                 let row_bytes = (w as usize).checked_mul(bpp).ok_or_else(|| {
                     at!(PipeError::LimitExceeded(alloc::format!(
                         "DecoderSource row_bytes overflow: w={w} bpp={bpp}"
@@ -159,7 +159,7 @@ impl Source for DecoderSource<'_> {
         };
 
         let rows = pixels.height();
-        let bpp = self.format.layout.bytes_per_pixel();
+        let bpp = self.format.layout().bytes_per_pixel();
         let row_bytes = self.width as usize * bpp;
 
         self.buf.reconfigure(self.width, rows, self.format.clone());

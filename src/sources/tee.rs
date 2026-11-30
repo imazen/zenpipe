@@ -65,7 +65,7 @@ impl TeeSource {
         let width = upstream.width();
         let height = upstream.height();
         let format = upstream.format();
-        let bpp = format.layout.bytes_per_pixel();
+        let bpp = format.layout().bytes_per_pixel();
         let stride = (width as usize).checked_mul(bpp).ok_or_else(|| {
             at!(crate::error::PipeError::LimitExceeded(alloc::format!(
                 "Tee stride overflow: width={width} bpp={bpp}"

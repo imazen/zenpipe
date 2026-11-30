@@ -76,7 +76,7 @@ impl EdgeReplicateSource {
             ))));
         }
         let format = upstream.format();
-        let bpp = format.layout.bytes_per_pixel();
+        let bpp = format.layout().bytes_per_pixel();
         let row_bytes = checked_buffer_size(canvas_w, 1, bpp)?;
         let buf = StripBuf::try_new(canvas_w, 16.min(canvas_h), format.clone())?;
         Ok(Self {

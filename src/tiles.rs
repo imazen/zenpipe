@@ -223,7 +223,7 @@ impl TileRef<'_> {
     /// `background` (the first `bpp` bytes are compared) — a tile a viewer
     /// can substitute with a flat fill.
     pub fn is_blank(&self, background: &[u8], threshold: u8) -> bool {
-        let bpp = self.format.layout.bytes_per_pixel();
+        let bpp = self.format.layout().bytes_per_pixel();
         if background.len() < bpp {
             return false;
         }
@@ -413,7 +413,7 @@ impl<W: TileWriter> TilePyramidSink<W> {
                 config.overlap
             ))));
         }
-        let bpp = format.layout.bytes_per_pixel();
+        let bpp = format.layout().bytes_per_pixel();
         if !(1..=4).contains(&bpp) {
             return Err(at!(PipeError::Op(alloc::format!(
                 "TilePyramidSink: only 8-bit-channel formats (1-4 bytes/pixel) are supported, got {bpp} bytes/pixel"

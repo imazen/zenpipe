@@ -499,12 +499,12 @@ pub fn transcode(
             #[cfg(feature = "cms")]
             {
                 let src_fmt = zencodec::helpers::pixel_format_for_decoded_pixels(
-                    buffer.format().layout,
+                    buffer.format().layout(),
                     &source_color,
                     None,
                 )
                 .map_err(|e| at!(CodecError::ColorManagement(alloc::format!("{e}"))))?;
-                let is_hdr = src_fmt.color.is_hdr() || buffer.format().color.is_hdr();
+                let is_hdr = src_fmt.color().is_hdr() || buffer.format().color().is_hdr();
                 let hdr_input = is_hdr
                     || src_cicp.is_some_and(|c| matches!(c.transfer_characteristics, 16 | 18));
                 #[cfg(feature = "jpeg-ultrahdr")]
@@ -614,7 +614,7 @@ pub fn transcode(
 
     // Apply explicit matte compositing when targeting an opaque format with alpha pixels.
     let has_alpha = matches!(
-        buffer.format().color.alpha(),
+        buffer.format().color().alpha(),
         zenpixels::AlphaMode::Straight | zenpixels::AlphaMode::Premultiplied
     );
     if has_alpha
@@ -1201,7 +1201,7 @@ impl<'a> TranscodeSink<'a> {
             .ok_or_else(|| -> SinkError { "encoder already finished".into() })?;
 
         let stride = (pending.width as usize)
-            .checked_mul(pending.format.layout.bytes_per_pixel())
+            .checked_mul(pending.format.layout().bytes_per_pixel())
             .ok_or_else(|| -> SinkError { "strip stride overflow".into() })?;
         let data_len = stride
             .checked_mul(pending.height as usize)
@@ -1248,7 +1248,7 @@ impl DecodeRowSink for TranscodeSink<'_> {
         // Declare the image to the encoder in the format the strips will
         // arrive in after adaptation: adapt one pixel through the same
         // function the strips go through, so the two cannot disagree.
-        let one = alloc::vec![0u8; pixel_format.layout.bytes_per_pixel()];
+        let one = alloc::vec![0u8; pixel_format.layout().bytes_per_pixel()];
         let one_view = PixelView::new(&one, 1, 1, one.len(), &pixel_format)
             .map_err(|e| -> SinkError { alloc::format!("pixel view: {e}").into() })?;
         let one_view = crate::dispatch::normalize_unknown_for_encode(one_view, self.supported);
@@ -1283,7 +1283,7 @@ impl DecodeRowSink for TranscodeSink<'_> {
         let width = strip.width;
         let height = strip.height;
         let stride = (width as usize)
-            .checked_mul(pixel_format.layout.bytes_per_pixel())
+            .checked_mul(pixel_format.layout().bytes_per_pixel())
             .ok_or_else(|| -> SinkError { "strip stride overflow".into() })?;
         let needed = stride
             .checked_mul(height as usize)

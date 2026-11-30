@@ -18,7 +18,7 @@ pub const RGBA8_SRGB: PixelFormat = PixelFormat::RGBA8_SRGB;
 
 /// 16 bytes/pixel (4×f32), linear light, premultiplied alpha.
 /// Working format for resize and compositing.
-pub const RGBAF32_LINEAR_PREMUL: PixelFormat = PixelFormat::new(
+pub const RGBAF32_LINEAR_PREMUL: PixelFormat = PixelFormat::new_const(
     SampleLayout::RGBAF32,
     ColorSpace::Rgb {
         primaries: Primaries::Bt709,
@@ -39,7 +39,7 @@ pub const RGB8_SRGB: PixelFormat = PixelFormat::RGB8_SRGB;
 /// sources whose bytes must be resampled in their own encoded domain —
 /// gain-map sidecars (zenpipe#41) and genuinely linear-light u8 data.
 /// zenresize maps the Linear transfer to raw u8↔f32 (no gamma round-trip).
-pub const RGBA8_LINEAR: PixelFormat = PixelFormat::new(
+pub const RGBA8_LINEAR: PixelFormat = PixelFormat::new_const(
     SampleLayout::RGBA8,
     ColorSpace::Rgb {
         primaries: Primaries::Bt709,
@@ -52,7 +52,7 @@ pub const RGBA8_LINEAR: PixelFormat = PixelFormat::new(
 
 /// 16 bytes/pixel (4×f32), sRGB transfer, straight alpha.
 /// Identity mode — no gamma conversion, just normalized to 0..1.
-pub const RGBAF32_SRGB: PixelFormat = PixelFormat::new(
+pub const RGBAF32_SRGB: PixelFormat = PixelFormat::new_const(
     SampleLayout::RGBAF32,
     ColorSpace::Rgb {
         primaries: Primaries::Bt709,
@@ -66,7 +66,7 @@ pub const RGBAF32_SRGB: PixelFormat = PixelFormat::new(
 /// Tight byte stride for `width` pixels of `format`, saturating on overflow.
 #[inline]
 pub(crate) const fn aligned_stride(format: &PixelFormat, width: u32) -> usize {
-    (width as usize).saturating_mul(format.layout.bytes_per_pixel())
+    (width as usize).saturating_mul(format.layout().bytes_per_pixel())
 }
 
 /// Whether `format` carries an active alpha channel (`Straight` or
@@ -74,7 +74,7 @@ pub(crate) const fn aligned_stride(format: &PixelFormat, width: u32) -> usize {
 #[inline]
 pub(crate) const fn format_has_alpha(format: &PixelFormat) -> bool {
     matches!(
-        format.color.alpha(),
+        format.color().alpha(),
         AlphaMode::Straight | AlphaMode::Premultiplied
     )
 }
@@ -82,7 +82,7 @@ pub(crate) const fn format_has_alpha(format: &PixelFormat) -> bool {
 /// Transfer function carried by `format`'s color space, if parametric.
 #[inline]
 pub(crate) const fn format_transfer(format: &PixelFormat) -> Transfer {
-    match format.color {
+    match *format.color() {
         ColorSpace::Rgb { transfer, .. }
         | ColorSpace::RgbCustom { transfer, .. }
         | ColorSpace::Gray { transfer, .. } => transfer,
@@ -109,8 +109,10 @@ mod tests {
         assert!(!format_has_alpha(&RGB8_SRGB));
         assert!(format_has_alpha(&RGBA8_SRGB));
         assert!(format_has_alpha(
-            &RGBA8_SRGB.with_alpha(AlphaMode::Premultiplied)
+            &RGBA8_SRGB.with_alpha(AlphaMode::Premultiplied).unwrap()
         ));
-        assert!(!format_has_alpha(&RGBA8_SRGB.with_alpha(AlphaMode::Opaque)));
+        assert!(!format_has_alpha(
+            &RGBA8_SRGB.with_alpha(AlphaMode::Opaque).unwrap()
+        ));
     }
 }

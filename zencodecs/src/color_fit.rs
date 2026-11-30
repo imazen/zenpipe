@@ -42,7 +42,7 @@ use zencodec::Metadata;
 ))]
 use zencodec::encode::EncodeCapabilities;
 use zenpixels::{
-    Cicp, ColorOrigin, ColorSpace, PeakSource, PixelBuf, PixelFormat, PixelView, Primaries,
+    At, Cicp, ColorOrigin, ColorSpace, PeakSource, PixelBuf, PixelFormat, PixelView, Primaries,
     RenderingIntent, SignalRange, Transfer,
 };
 
@@ -204,7 +204,7 @@ impl ColorFit {
 }
 
 fn primaries_and_transfer(fmt: &PixelFormat) -> Option<(Primaries, Transfer)> {
-    match &fmt.color {
+    match &fmt.color() {
         ColorSpace::Rgb {
             primaries,
             transfer,
@@ -218,10 +218,13 @@ fn primaries_and_transfer(fmt: &PixelFormat) -> Option<(Primaries, Transfer)> {
 /// The format for pixels in `from`: a CICP source states primaries and
 /// transfer, which the format must agree with; an ICC source attaches the
 /// profile as the authoritative color space.
-fn source_format(fmt: &PixelFormat, from: &Source) -> PixelFormat {
+fn source_format(
+    fmt: &PixelFormat,
+    from: &Source,
+) -> Result<PixelFormat, At<zenpixels::ColorError>> {
     match from {
         Source::Cicp(c) => {
-            let alpha = fmt.color.alpha();
+            let alpha = fmt.color().alpha();
             let range = if c.full_range {
                 SignalRange::Full
             } else {
@@ -229,14 +232,14 @@ fn source_format(fmt: &PixelFormat, from: &Source) -> PixelFormat {
             };
             let transfer = Transfer::from_cicp(c.transfer_characteristics)
                 .unwrap_or_else(|| primaries_and_transfer(fmt).map_or(Transfer::Srgb, |(_, t)| t));
-            if fmt.layout.order.is_gray_family() {
+            if fmt.layout().order().is_gray_family() {
                 PixelFormat::new(
-                    fmt.layout,
+                    fmt.layout(),
                     ColorSpace::Gray {
                         transfer,
                         range,
                         alpha,
-                        white: fmt.color.white(),
+                        white: fmt.color().white(),
                     },
                 )
             } else {
@@ -244,23 +247,23 @@ fn source_format(fmt: &PixelFormat, from: &Source) -> PixelFormat {
                     primaries_and_transfer(fmt).map_or(Primaries::Bt709, |(p, _)| p)
                 });
                 PixelFormat::new(
-                    fmt.layout,
+                    fmt.layout(),
                     ColorSpace::Rgb {
                         primaries,
                         transfer,
                         range,
                         alpha,
-                        white: fmt.color.white(),
+                        white: fmt.color().white(),
                     },
                 )
             }
         }
         Source::Icc(icc) => {
-            let alpha = fmt.color.alpha();
-            if fmt.layout.order.is_cmyk_family() {
-                let inverted = matches!(fmt.color, ColorSpace::Cmyk { inverted: true, .. });
+            let alpha = fmt.color().alpha();
+            if fmt.layout().order().is_cmyk_family() {
+                let inverted = matches!(fmt.color(), ColorSpace::Cmyk { inverted: true, .. });
                 PixelFormat::new(
-                    fmt.layout,
+                    fmt.layout(),
                     ColorSpace::Cmyk {
                         inverted,
                         alpha,
@@ -268,36 +271,33 @@ fn source_format(fmt: &PixelFormat, from: &Source) -> PixelFormat {
                     },
                 )
             } else {
-                let color_channels = if fmt.layout.order.is_gray_family() {
-                    1
-                } else {
-                    3
-                };
                 PixelFormat::new(
-                    fmt.layout,
-                    ColorSpace::Icc {
-                        profile: icc.clone(),
-                        color_channels,
+                    fmt.layout(),
+                    ColorSpace::from_icc(
+                        icc.clone(),
                         alpha,
-                        intent: RenderingIntent::RelativeColorimetric,
-                    },
+                        RenderingIntent::RelativeColorimetric,
+                    )?,
                 )
             }
         }
     }
 }
 
-fn target_format_for_cicp(base: &PixelFormat, to: Cicp) -> PixelFormat {
-    let alpha = base.color.alpha();
+fn target_format_for_cicp(
+    base: &PixelFormat,
+    to: Cicp,
+) -> Result<PixelFormat, At<zenpixels::ColorError>> {
+    let alpha = base.color().alpha();
     let range = if to.full_range {
         SignalRange::Full
     } else {
         SignalRange::Narrow
     };
     let transfer = Transfer::from_cicp(to.transfer_characteristics).unwrap_or(Transfer::Srgb);
-    if base.layout.order.is_gray_family() {
+    if base.layout().order().is_gray_family() {
         PixelFormat::new(
-            base.layout,
+            base.layout(),
             ColorSpace::Gray {
                 transfer,
                 range,
@@ -308,7 +308,7 @@ fn target_format_for_cicp(base: &PixelFormat, to: Cicp) -> PixelFormat {
     } else {
         let primaries = Primaries::from_cicp(to.color_primaries).unwrap_or(Primaries::Bt709);
         PixelFormat::new(
-            base.layout,
+            base.layout(),
             ColorSpace::Rgb {
                 primaries,
                 transfer,
@@ -347,8 +347,8 @@ fn convert_to(
     format: &PixelFormat,
 ) -> Result<PixelBuf, alloc::string::String> {
     use alloc::string::ToString;
-    let src_fmt = source_format(pixels.format(), from);
-    let dst_fmt = target_format_for_cicp(format, to);
+    let src_fmt = source_format(pixels.format(), from).map_err(|error| error.to_string())?;
+    let dst_fmt = target_format_for_cicp(format, to).map_err(|error| error.to_string())?;
     let origin = match from {
         Source::Icc(icc) => ColorOrigin::from_icc(icc.clone()),
         Source::Cicp(c) => ColorOrigin::from_cicp(*c),
@@ -420,7 +420,7 @@ pub(crate) fn fit_to_supported(
     let Some(negotiated) = zenpixels_convert::Negotiate::select(desc, supported, &policy) else {
         return Ok(None);
     };
-    let target = negotiated.format;
+    let target = negotiated.format();
     if primaries_and_transfer(&target) == primaries_and_transfer(desc) {
         return Ok(None);
     }

@@ -804,7 +804,7 @@ impl Tracer {
             // A materializing node drains its whole input into one frame;
             // charge that frame from its first pull to its EOF pull.
             let frame = if materializes {
-                in_w as u64 * in_h as u64 * in_fmt.layout.bytes_per_pixel() as u64
+                in_w as u64 * in_h as u64 * in_fmt.layout().bytes_per_pixel() as u64
             } else {
                 0
             };
@@ -844,7 +844,7 @@ impl Tracer {
             core::slice::from_ref(&target),
             &zenpixels_convert::ConvertPolicy::permissive(),
         )
-        .map(|n| n.cost);
+        .map(|n| n.cost());
 
         let op =
             crate::ops::RowConverterOp::new(current.clone(), target.clone()).ok_or_else(|| {
@@ -1961,7 +1961,7 @@ impl FullPipelineTrace {
 
 /// Short human-readable format description.
 pub fn format_short(fmt: &PixelFormat) -> String {
-    let layout = match (fmt.layout.channels(), fmt.layout.bytes_per_pixel()) {
+    let layout = match (fmt.layout().channels(), fmt.layout().bytes_per_pixel()) {
         (4, 4) => "RGBA8",
         (3, 3) => "RGB8",
         (4, 16) => "RGBAF32",
