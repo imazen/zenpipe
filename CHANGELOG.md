@@ -9,9 +9,9 @@ All notable changes to the zenpipe workspace are documented here, per crate.
 
 #### Added
 
-- JPEG XL Photo Studio in `tools/jxl-editor` saves editable raster and SVG layers in skippable boxes alongside a standard presentation. Its WebAssembly codec backend (`2ee83fdd`) supports relaxed SIMD and baseline workers.
+- JPEG XL Photo Studio in `tools/jxl-editor` saves editable raster and SVG layers in skippable boxes alongside a standard presentation. Its WebAssembly codec backend (`755b7a67`) supports relaxed SIMD and baseline workers.
 
-- JPEG XL Photo Studio exposes layer import in the toolbar, renders photo adjustments through ZenFilters (`4918e2e6`), and inspects and extracts source-local JPEG XL frames (`90b579f8`).
+- JPEG XL Photo Studio exposes layer import in the toolbar, renders photo adjustments through ZenFilters (`ceb35051`), and inspects and extracts source-local JPEG XL frames (`aa6819ee`).
 
 #### Fixes
 
@@ -75,7 +75,7 @@ All notable changes to the zenpipe workspace are documented here, per crate.
 - zencodecs: HDR pixels for a target with neither HDR nor CICP now tone-map by default, and the `tonemap` feature is on by default. `ToneMapPolicy::Preserve` keeps the old refusal, and strict encode policy still refuses. Jobs always have it.
 - `PipelineRows` follows the core row-source trait's optional borrowed Pulse
   input, and core row-driver calls now take `None` or `Some(pulse)`
-  (`f7b7760c`). Retained-publication entry signatures stay unchanged.
+  (`059963bb`). Retained-publication entry signatures stay unchanged.
 
 #### Added (optional processing controls)
 
@@ -110,7 +110,7 @@ All notable changes to the zenpipe workspace are documented here, per crate.
 
 - Optional publication controls and native JPEG/PNG checked transcodes pass the
   existing 16-unit/35-integration suite, strict Clippy/examples and codec-free
-  build on `a0b34b33`; the 22-test metadata scrub target also passes. Standalone
+  build on `19433de8`; the 22-test metadata scrub target also passes. Standalone
   metadata services and wider native/API/browser profiles remain unqualified.
 
 #### Changed (consumer graph qualification)
@@ -163,7 +163,7 @@ All notable changes to the zenpipe workspace are documented here, per crate.
   that renders frames in another layout (zenwebp renders an opaque animation as
   RGB8) made `FrameSink` slice a short row and panic. `FrameSink` now refuses a
   strip of another format (`FormatMismatch`) or width (`DimensionMismatch`)
-  (`3c688575`; evidence: `benchmarks/pulse_animation_qualify_2026-10-28.md`,
+  (`03ee3baf`; evidence: `benchmarks/pulse_animation_qualify_2026-10-28.md`,
   whose run failed on two recorded causes outside the fix).
 
 - zencodecs' `stop_latency` benchmarks counted any error as a stop and printed a
@@ -189,7 +189,7 @@ All notable changes to the zenpipe workspace are documented here, per crate.
 
 ### Current-main verification
 
-- Admit zentone 0.2 alongside 0.1 and record the scoped Git-main override (`9e0731ff`). Tone-map integration tests, strict lint and doctests pass. The current-main CICP probe passes; locked AVIF primaries and floating-point TIFF findings remain tracked in issues 103 and zenextras 52, with assertions unchanged. Corpus inventory recipes retain all unsupported IMI results for issue zqi 73.
+- Admit zentone 0.2 alongside 0.1 and record the scoped Git-main override (`67a74d72`). Tone-map integration tests, strict lint and doctests pass. The current-main CICP probe passes; locked AVIF primaries and floating-point TIFF findings remain tracked in issues 103 and zenextras 52, with assertions unchanged. Corpus inventory recipes retain all unsupported IMI results for issue zqi 73.
 
 #### QUEUED BREAKING CHANGES
 
@@ -198,21 +198,21 @@ None.
 #### Added
 
 - The inventory CLI reads one encoded image from stdin with `-`; the audit gate checks multi-chunk input parity and builds with RAW inventory enabled.
-- Portable standalone fuzz/WASM dependency graphs and committed-source checks (83b02437, 771c6c27); workspace JSON API comparisons for unpublished dependencies (56166c80). Complete local CI benchmark captures retain their command and source provenance (6159a7c2).
+- Portable standalone fuzz/WASM dependency graphs and committed-source checks (293cb06a, 92d8ef67); workspace JSON API comparisons for unpublished dependencies (869d3aaf). Complete local CI benchmark captures retain their command and source provenance (ec4a45ef).
 - `docs/reader-compat.md`: measured reader behaviour on orientation, colour
   and gain-map signalling (compat-matrix round 14, 2026-10-17), with the
   implications for zenpipe output and the run data it rests on.
 
 #### Changed
 - Dependencies build at opt-level 2 in dev and test builds; workspace members stay at 0 and checks are unchanged. Test execution under nextest: 99.0 s to 8.5 s, identical results. `just nextest` runs the suite in parallel (benches excluded); CI now runs zenpipe's tests with `job,nodes-all`.
-- Metadata integration shares zencodec `d327434b` across dispatch, services and standalone graphs. PNG `fb055396` and ultrahdr `a834b2cc` retain that same contract; precomputed gain-map filtering composes with main's strided adaptation, streaming preference and explicit HDR policy (2f07d845).
-- All five committed graphs share zencodec `d327434b` and JPEG `4196fa93`; PNG `e4f4ed3e` includes the correction for linear-float input color signalling. A CI job validates these locked sources without sibling overrides (a6ac4c2a, ae99e340).
+- Metadata integration shares zencodec `d327434b` across dispatch, services and standalone graphs. PNG `fb055396` and ultrahdr `a834b2cc` retain that same contract; precomputed gain-map filtering composes with main's strided adaptation, streaming preference and explicit HDR policy (e4c1e7d7).
+- All five committed graphs share zencodec `d327434b` and JPEG `4196fa93`; PNG `e4f4ed3e` includes the correction for linear-float input color signalling. A CI job validates these locked sources without sibling overrides (ea772caf, db18588e).
 - Root interface pin advances to zencodec `802952b7`, zenjpeg `c73a8740`, and WebP `b5f28c97`. Explicit native JPEG scan, entropy and parallel settings now survive dispatch; a direct-native byte comparison covers the adapter.
 - Production and fuzz graphs pin the streaming interface to zencodec `023a65c7` and zenjpeg `8aa966ab`. Fuzz manifests use git sources instead of sibling zencodec/codec checkouts; the WebP lock moves to `c4b6614e`, restoring byte-identical RGB one-shot and row encodes.
 - zenavif pin moved to `5e493d39` (same rav1d-safe): stills bake orientation instead of `irot`/`imir`, f32 input stored as sRGB is declared sRGB, and the Exif item is one `iloc` extent (zenavif#52).
 - zenavif pinned to main `c6c037c0` (0.2.0, rav1d-safe `dfd01e32`) in every manifest and lock, from `11033c95`. rav1d-safe#526, the reason for the hold, closed; the AVIF corpus decode passes on aarch64 at the new pin. The graph loses the archived zenavif-serialize (zenavif#53) and gains the imir axis fix (zenavif#54). A root `zenpredict` git patch lets the lock resolve outside the sibling-clone setup. The demo lock was stale against its manifest (archmage); `cargo update -p zenavif --recursive` refreshed it.
-- Dependencies: registry floors raised to the tested versions and `libblur` 0.24 for zenfilters; the git-tracked sibling pins are unchanged (025243d). `zenresize` 0.3 and `hashbrown` 0.17 are held because both appear in the public API.
-- CI: Actions bumped to current majors (checkout v7, Pages actions v5/v6) (29c831e).
+- Dependencies: registry floors raised to the tested versions and `libblur` 0.24 for zenfilters; the git-tracked sibling pins are unchanged (35c06f8). `zenresize` 0.3 and `hashbrown` 0.17 are held because both appear in the public API.
+- CI: Actions bumped to current majors (checkout v7, Pages actions v5/v6) (ad79308).
 
 #### Added (AVIF auto-tuning consumer, 2026-09-04)
 
@@ -469,13 +469,13 @@ Three crates.io requirements block a newer release and were left alone on purpos
   GitHub Pages" deletes both lockfiles and re-resolves, so it failed first
   (runs 33229080325 / 33230408160) while committed locks — still pinning
   the pre-`147444fe` zenjpeg — hid it locally. Fixed by adding the entry to
-  all five independently-resolving manifests (`7040aa6a`); same shape and
+  all five independently-resolving manifests (`6884bad7`); same shape and
   reason as zenjxl `1ae0da79`.
 - **`demo/crate`'s patch table had lost `zenavif`** — registry 0.1.7 is
   yanked and `zencodecs/avif-decode` requires `^0.1.7`, so a standalone
   resolve of the demo died on "version 0.1.7 is yanked". The Pages job
   overwrites that whole section with the root's (which carries zenavif), so
-  only local demo builds saw it (`c36f8c5e`).
+  only local demo builds saw it (`4fc5c324`).
 - **`wasm-size-shim` resolves again.** The WASM Benchmark workflow had been
   red since 2026-08-27 on `failed to select a version for the requirement
   zenjpeg = "^0.9.0"` — `zenpipe = { path = ".." }` puts zenpipe's registry
@@ -487,23 +487,23 @@ Three crates.io requirements block a newer release and were left alone on purpos
   git for zenanalyze (absent from the workflow's sibling clone list), and
   path for zenpixels-convert (the git form put two zenpixels in the graph —
   ten E0308s on `PixelDescriptor`/`PixelSlice`). Lockfile regenerated
-  (`31a305b8`).
+  (`7a59e1f8`).
 - **Both fuzz sub-workspaces resolve and compile again.** `fuzz/` and
   `zencodecs/fuzz/` are each their own `[workspace]` and inherit nothing
   from the root patch table. `fuzz/` stopped at `zengif = "^0.8.0"`
   (registry tops out at 0.7.3); its table now mirrors the root in full,
   git-form throughout since nothing there binds a local checkout
-  (`4fd592d0`). `zencodecs/fuzz/` failed differently — a stale lock pinning
+  (`d80181de`). `zencodecs/fuzz/` failed differently — a stale lock pinning
   archmage 0.9.26 against the `^0.9.27` current zenanalyze needs — and was
-  regenerated to 0.9.28 (`6d43e25c`). With resolution unblocked, eight fuzz
+  regenerated to 0.9.28 (`5b2084ef`). With resolution unblocked, eight fuzz
   targets turned out to have bit-rotted against `Limits`: the new
   `max_output_bytes` field, `with_max_memory_bytes` →
-  `with_max_memory`, and u64→u32 width/height builders (`57f3c9f9`). The
+  `with_max_memory`, and u64→u32 width/height builders (`6ed9633b`). The
   rot accumulated silently because this repo has no Fuzz CI workflow.
 
 #### Added (CI coverage, 2026-08-29)
 
-- **macOS Intel and i686 lanes** (`a3ec316e`). The matrix was Linux x64/arm
+- **macOS Intel and i686 lanes** (`8f52ffd0`). The matrix was Linux x64/arm
   + Windows x64/arm only. macOS Intel comes back via the reusable
   workflow's documented `platforms` opt-in (`macos-26-intel` — zenpipe
   ships no binaries), covering both its clippy and test jobs.
@@ -515,7 +515,7 @@ Three crates.io requirements block a newer release and were left alone on purpos
   --add-paths` points deps at sibling checkouts above the repo, which
   `cross` does not bind-mount into its container; a plain checkout resolves
   the same graph through the repo's own git-form `[patch.crates-io]`.
-- **`turbojpeg` no longer builds on every CI job** (`ee215ac6`). It was an
+- **`turbojpeg` no longer builds on every CI job** (`9be77714`). It was an
   unconditional dev-dependency of zencodecs, and cargo compiles every
   dev-dep for `--all-targets` whether a target uses it or not — so the
   `required-features = ["calibrate"]` already on its only consumer, the
@@ -527,14 +527,14 @@ Three crates.io requirements block a newer release and were left alone on purpos
   workflow gives a caller no way to inject an install step). Now an optional
   regular dependency pulled in by `calibrate`, the same feature that gates
   the example. A `Cross.toml` that installed nasm into the container
-  (`c948aaa0`) went in first and is removed again by the same commit: with
+  (`24f40712`) went in first and is removed again by the same commit: with
   turbojpeg out of the graph, no i686 lane graph contains an
   assembler-needing crate at all.
-- **`quality_calibrate` compiles again** (`05d94908`) — pre-existing rot
+- **`quality_calibrate` compiles again** (`e26f904b`) — pre-existing rot
   found while confirming the gate: `zenwebp::WebpEncoderConfig` moved into
   `zenwebp::zencodec`, and `encode_full_frame_srgba8_imgref` is now
   `encode_srgba8_imgref`. Renames only, no behaviour change.
-- **A Fuzz build gate** (`4b82b6dd`), the missing piece the entry above
+- **A Fuzz build gate** (`6d20be23`), the missing piece the entry above
   names: `.github/workflows/fuzz.yml` compiles every fuzz target on every
   push, Linux only. `cargo check --all-targets` per fuzz workspace rather
   than `cargo fuzz build` — cargo-fuzz needs nightly plus
@@ -551,7 +551,7 @@ Three crates.io requirements block a newer release and were left alone on purpos
   manifests, and a stale fuzz patch table is precisely what this gate must
   see.
 - **Committed crash seeds are replayed on stable**
-  (`zencodecs/tests/fuzz_regression.rs`, `4b82b6dd`).
+  (`zencodecs/tests/fuzz_regression.rs`, `6d20be23`).
   `zencodecs/fuzz/regression/` held five minimized POCs that nothing ran.
   The harness walks the directory and puts every seed through every entry
   point the fuzz targets drive — `decode_full_frame`,
@@ -567,12 +567,12 @@ Three crates.io requirements block a newer release and were left alone on purpos
   job's Linux runner. Verified green on its first real run
   (33245135943, ~2 min per cell cold).
 - **`just fuzz-check` / `just fuzz-regression`, both wired into `just ci`**
-  (`eac1d5e8`) — the same two commands the workflow runs, so `just ci` no
+  (`c621a82b`) — the same two commands the workflow runs, so `just ci` no
   longer claims to run all CI checks locally while skipping the only gate
   that compiles the fuzz targets. Running them needs the five siblings
   checked out next to the repo, as the recipe comment says.
 - **The fuzz gate clones its siblings before `rust-cache`, not after**
-  (`4ab400ed`). rust-cache runs `cargo metadata` on the workspace it caches
+  (`92453f7c`). rust-cache runs `cargo metadata` on the workspace it caches
   to build its key; with the siblings still missing it failed on run
   33245135943 (*"failed to load manifest for workspace member
   .../zencodecs/fuzz/."*). Non-fatal — the right paths were cached and the
@@ -583,9 +583,9 @@ Three crates.io requirements block a newer release and were left alone on purpos
 #### Fixed (fuzz-tooling rot, 2026-08-29)
 
 - **`zencodecs`'s `fuzz-ci` / `fuzz-smoke` / `fuzz-deep` recipes ran no
-  fuzzing at all** (`ee827ea4`). All three invoked `fuzz_exif` and
+  fuzzing at all** (`d0482b3a`). All three invoked `fuzz_exif` and
   `fuzz_depthmap`, whose targets were deleted along with the hand-rolled exif
-  module (`85ecbb5`) and depth-map support (`6cfc21b`) on 2026-06-25;
+  module (`75f9393`) and depth-map support (`a3726d5`) on 2026-06-25;
   `cargo fuzz run` on a name with no `[[bin]]` fails, so the recipes had been
   unrunnable for two months. `zencodecs/CLAUDE.md` still advertised 11 targets
   and named both. Recipes and docs now list the nine that exist, say which two
@@ -599,12 +599,12 @@ Three crates.io requirements block a newer release and were left alone on purpos
   `clippy::chunks_exact_to_as_chunks` and `manual_slice_fill` lints plus a
   handful of `collapsible_if` / `too_many_arguments` /
   `field_reassign_with_default` / unused-import sites had turned every
-  Clippy job red; fixed per crate (`ce1c1d10` zenfilters, `1a475127`
-  zenlayout, `2fc057ec` zencodecs, `88e3654b` zenpipe). `zeneditor` and
+  Clippy job red; fixed per crate (`6f74faea` zenfilters, `a286c525`
+  zenlayout, `3dd85b10` zencodecs, `9a3c37b7` zenpipe). `zeneditor` and
   `zcimg` keep `chunks_exact` on purpose — their MSRV (1.85) predates
   `as_chunks`, and clippy's msrv gate does not fire there.
 - **`Public API snapshots` job** — `docs/public-api/*.txt` were stale
-  against a long run of API growth; regenerated (`2ec122aa`).
+  against a long run of API growth; regenerated (`5313a5f4`).
 
 #### Fixed (imageflow graph compatibility, 2026-07-16)
 
@@ -629,31 +629,31 @@ Three crates.io requirements block a newer release and were left alone on purpos
   their node pipeline per frame through a shared helper (timing/loop
   carry over; limits + deadline enforced) in both ImageJob and the
   imageflow-compat executor; static targets keep first-frame semantics
-  (c75ca304).
+  (cf47926c).
 - **Alpha flatten hardcoded white** — now composites onto the requested
   matte via MatteFlattenOp, fed from RIAPI `matte=`/`s.matte=`; also
-  fixed dimensionless Constrain nodes erroring as 0×0 targets (c75ca304).
+  fixed dimensionless Constrain nodes erroring as 0×0 targets (cf47926c).
 - **`?jpeg.quality=` (and every per-codec encode key) was a silent no-op
   on ImageJob** — encode nodes and QualityIntentNode now fold into the
   codec intent (format forcing + decision-level hints; generic-scale
-  caveat documented) (b0e3a822).
+  caveat documented) (f9556328).
 - **maxwidth/maxheight were plain w/h aliases** — now imageflow
   `get_wh_from_all` bounding (same-axis min, cross-axis clamps the
-  derived axis, maxes-alone become mode=max targets) (5f26bbfc).
+  derived axis, maxes-alone become mode=max targets) (f220c86a).
 - **`mode=larger_than` rejected** — zenlayout's LargerThan was already
   implemented and imageflow-exact (larger_than IS Max+UpscaleOnly);
-  the bridge now accepts it and maps max+scale=up onto it (5f26bbfc).
+  the bridge now accepts it and maps max+scale=up onto it (f220c86a).
 - **`scale=canvas` padded to the raw target** instead of imageflow's
   aspect-correct inner box; RiapiCrop missed the layout_plan coalesce
   group so crop+resize combinations silently dropped the crop —
-  both caught by the new suite (975fb69d).
+  both caught by the new suite (01318768).
 - **compat enforces `ExecutionSecurity::max_total_file_pixels`**
   (frame_count × w × h at probe) (this commit).
 
 #### Added (RIAPI parity wave 2, 2026-07-11)
 
 - **Two-engine parity suite** (`tests/riapi_two_engine_parity.rs`,
-  975fb69d): 43 querystrings run through BOTH the legacy imageflow_riapi
+  01318768): 43 querystrings run through BOTH the legacy imageflow_riapi
   engine and the zen-native path, asserting output geometry within ±1 px
   — the W9 verification layer; it caught three real divergences on its
   first run.
@@ -661,7 +661,7 @@ Three crates.io requirements block a newer release and were left alone on purpos
 #### Fixed (RIAPI parity wave, 2026-07-11)
 
 - **Native querystring path now matches ImageResizer/imageflow geometry
-  semantics** (f378fe02): crop units default to source pixels with
+  semantics** (e9214419): crop units default to source pixels with
   negative-coordinate + inverted-window handling (was percent, and the
   bridge silently no-opped ALL percent crops due to an x1/y1-vs-x/y/w/h
   param mismatch); `srotate` is degrees again (was misbound to the EXIF
@@ -676,29 +676,29 @@ Three crates.io requirements block a newer release and were left alone on purpos
   kernel shaping now actually reach execution in fused runs.
 - **`?quality=` was dead and flipped `?format=` to auto-selection**
   whenever any quality key appeared — the quality_intent profile default
-  ("high") always outranked the fallback (44020afa).
+  ("high") always outranked the fallback (cd00bb45).
 - **s.roundcorners percentage semantics + 4-value form; ignoreicc /
   ignore_icc_errors; CSS named colors + bare hex for bgcolor;
-  f.sharpen_when; webp.lossless** (44020afa).
+  f.sharpen_when; webp.lossless** (cd00bb45).
 - **`imageflow-compat` did not compile** against either the locked or
   current imageflow_types (`CmsMode` added-then-removed upstream); the
   compat path now owns `CompatCmsMode` and v2_json_jobs' 3-arg callers
-  were repaired (009c7938).
+  were repaired (be486361).
 
 #### Added (RIAPI parity wave, 2026-07-11)
 
-- **Limits enforcement end-to-end** (9cb07998): `Limits::to_codec_limits()`
+- **Limits enforcement end-to-end** (5e6f69df): `Limits::to_codec_limits()`
   feeds every decode/encode request; orchestrate runs the compiled graph's
   resource estimate against limits BEFORE execution; new
   `Limits::max_output_bytes` caps encoded output; `max_duration` drives the
   pipeline through `execute_with_stop`; compat enforces
   `ExecutionSecurity::max_input_file_bytes`.
-- **HDR / gain-map querystring surface** (f7d1900d): `hdr=preserve|strip|
+- **HDR / gain-map querystring surface** (2b7d8807): `hdr=preserve|strip|
   reconstruct` (+ `hdr.headroom`, `gainmap=` alias) via the new
   HdrDirectives node — preserve rides the existing resize-safe sidecar
   path, strip drops the gain map, reconstruct produces HDR pixels at
   decode (job-ultrahdr; JPEG UltraHDR today; loud errors otherwise).
-- **`zenpipe::riapi` module** (f378fe02): `preprocess_querystring` (srcset,
+- **`zenpipe::riapi` module** (e9214419): `preprocess_querystring` (srcset,
   legacy pairs, value coercions, IR4 default-mode rule, same-axis maxwidth
   reconciliation) + `riapi_order` (IR4 phase ordering — querystring keys
   have no inherent order).
@@ -710,21 +710,21 @@ Three crates.io requirements block a newer release and were left alone on purpos
   Unsupported codec and specialized gain-map routes refuse explicitly.
 
 - **`IMAGEFLOW-PARITY.md`** — verified imageflow gap analysis (imageflow @
-  0ba1c9ea vs zenpipe @ da8d8da): full RIAPI key parity matrix, six confirmed
+  0ba1c9ea vs zenpipe @ 1d47240): full RIAPI key parity matrix, six confirmed
   semantic divergences on the native querystring path, imageflow JSON
   node/preset/envelope coverage, limits+animation under-wiring, and
-  workstreams W1–W10 to full coverage (a8a7144d).
+  workstreams W1–W10 to full coverage (8f5f4f15).
 - **`JSON-JOB-SPEC.md`** — the zenpipe-native JSON job envelope v1 design:
   one-key zennode steps, checkpoint/resume branching, encode-intent step over
   `CodecIntent`/`QualityProfile` with per-codec option objects, response/
   warning/error envelope, capability discovery, and the additive-forever /
   removals-are-loud lifecycle policy; includes the path-to-0.1 checklist
-  (b0b712cc).
+  (76e25f47).
 - **Root `CLAUDE.md`** with the Known Bugs log — twelve source-verified pre-0.1
   defects (mode-alias rejection, crop-unit and srotate semantics, unwired
   srcset, under-threaded limits, single-frame animation fallthrough, dropped
   decoder downscale hints, …) and the four-RIAPI-parsers hazard note
-  (a8a7144d).
+  (8f5f4f15).
 
 #### Fixed
 
@@ -733,7 +733,7 @@ Three crates.io requirements block a newer release and were left alone on purpos
   their `zencodec` cargo feature, which broke every dependency declaration in
   this repo still requesting it** — "failed to select a version" on every CI
   platform, twice in a row as each landed (zengif: imazen/zengif#13, d8610292;
-  zenwebp: zenwebp#69, 9a38d46e). Removed `zencodec` from every affected
+  zenwebp: zenwebp#69, 2c04b488). Removed `zencodec` from every affected
   feature list (root Cargo.toml ×2 each, `zencodecs/Cargo.toml`,
   `wasm-size-shim/Cargo.toml`); added `std` back explicitly for zengif (its
   std-only codec glue used to be gated behind the removed feature, which
@@ -756,7 +756,7 @@ Three crates.io requirements block a newer release and were left alone on purpos
   `DecodeRequest` (a 2 000 000-wide header → `Err`, 0.76 GiB peak RSS, no
   OOM/panic). The bump also lets the fuzz farm's superwork sibling-clone of
   `zenbitmaps`-main satisfy the requirement (was pinned `^0.1.5`, which 0.2.0
-  couldn't match). The RAW/TIFF facet of #50 was already gated (961acad1).
+  couldn't match). The RAW/TIFF facet of #50 was already gated (293dec20).
   Follow-up: publish `zenbitmaps` 0.2.0 to crates.io before any zencodecs
   crates.io release (the git patch covers bare-clone / farm builds until then).
 
@@ -891,7 +891,7 @@ Three crates.io requirements block a newer release and were left alone on purpos
   CRCs, snippet contents, ≥2 workers used, cancel leaves no workers and
   no download then respawns, pool reset on image change. Verified on
   both backends: the OffscreenCanvas mock locally, and the deployed
-  Pages WASM build (`d326fe3b`, mirrored to a local server) where the
+  Pages WASM build (`5a62da4c`, mirrored to a local server) where the
   same 4 tests pass with real JPEG/WebP/AVIF encodes (4 pool workers
   finished 117 of 200 encodes in 0.8 s before Cancel landed). Found
   while doing so: on that WASM build every JXL export ends in
@@ -903,7 +903,7 @@ Three crates.io requirements block a newer release and were left alone on purpos
 
 - **zeneditor compiles again**: `pipeline.rs` built an
   `zennode_defs::ExpandCanvas` without the `fill` field that the canvas
-  fill-mode work (16dd7a2) added, so `zeneditor` (and therefore
+  fill-mode work (e40eb81) added, so `zeneditor` (and therefore
   `cargo test --workspace`) failed with E0063. The editor's padding is a
   solid color, so it passes `fill: "solid"`.
 
@@ -976,7 +976,7 @@ Three crates.io requirements block a newer release and were left alone on purpos
   when an upstream strip is taller than the 16-row batch the resizer is sized for:
   rows are pushed one at a time with output drained in between, and rows that
   cannot be pushed before the output strip fills are held for the next pull
-  (adopted from main `dd63d9d1`; `tests/resize_strip_heights.rs`, mirrored in
+  (adopted from main `91ab3924`; `tests/resize_strip_heights.rs`, mirrored in
   io-check, checks strips of 1, 7, 16, 40 and 64 rows give bit-identical output).
 - **`CropSource` dropped rows** when an upstream strip straddled one of its
   16-row output strips: it filled the output strip, then skipped the rest of that
@@ -1055,7 +1055,7 @@ None.
   `crop_keeps_every_row_across_unaligned_upstream_strips` (six crops over
   upstream strips of 1, 7, 16, 17, 64 and 150 rows, exact samples).
 - `ResizeSource` and `ResizeF32Source` no longer fail with "ring buffer overflow" when an upstream strip is taller than the 16-row batch the resizer is sized for (an `ImageJob` resizing a 48x40 PNG with `w=24` failed). Rows are pushed one at a time with output drained in between; rows that cannot be pushed before the output strip fills are held for the next pull. `tests/resize_strip_heights.rs` checks that strips of 1, 7, 16, 40 and 64 rows give bit-identical output, down- and upscaling, RGBA8 and f32.
-- Schema fixture export respects the configured temporary directory (9dccbaa3).
+- Schema fixture export respects the configured temporary directory (cd420e60).
 - Streaming sink errors release the encoder and owned writer, prevent retrying a failed write, and refuse successful completion. Repeated declarations preserve the active image. Callers abort borrowed transports on error.
 
 #### Added
@@ -1073,7 +1073,7 @@ None.
 #### Changed (tile pyramid profile + fixes, 2026-08-28, #24)
 
 - **The sink's own pass is 23–29 % faster** with byte-identical output
-  (`5b3c8101`; matched back-to-back A/B, `--repeat 25` — the commit message's
+  (`fe327f33`; matched back-to-back A/B, `--repeat 25` — the commit message's
   "26–33 %" paired a single-shot baseline against a warmed run and is
   optimistic, see the benchmarks doc). `shrink_rows` spent 62 % of that pass
   on three integer divides per output pixel in the alpha-weighted average;
@@ -1081,14 +1081,14 @@ None.
   there (`(255·S + 510)/1020` reduces exactly to `(S + 2)/4`), and the
   remaining paths index fixed-size arrays. `shrink_rows` fell from 62 % to
   54 % of the pass.
-- **Allocation churn down 25 % / 22 %** (`5b3c8101`): every even row used to
+- **Allocation churn down 25 % / 22 %** (`fe327f33`): every even row used to
   be cloned into `Level::pending` so it could pair one level down; the row
   queue now keeps the newest row and `push_row` reads the pair in place.
   Peak memory is unchanged — the clone was transient.
-- **`ZipStore` is 2.8× faster** (`2fe50306`): its byte-at-a-time CRC-32 was
+- **`ZipStore` is 2.8× faster** (`bbd677df`): its byte-at-a-time CRC-32 was
   the entire gap to `FsStore` (0.105 s vs 0.024 s for 229 tiles). Now
   slicing-by-8; zip's overhead over `FsStore` fell 6.8× (81 ms → 12 ms).
-- **`examples/tile_pyramid_profile.rs`** (`275c5dbb`) — counting global
+- **`examples/tile_pyramid_profile.rs`** (`47cdb4e4`) — counting global
   allocator (peak live heap + allocation churn) plus
   `--layout/--store/--threads/--encode/--source` axes. `--source` measures
   the four input classes: perfect stream, real streaming codec, full-frame
@@ -1133,24 +1133,24 @@ None.
 #### Fixed (2026-08-27)
 
 - **`ImageJob` with no output format re-encoded JPEG as JPEG XL**
-  (`986a0b37`): `CodecIntent::format == None` reached the selector, which
+  (`9e706b2a`): `CodecIntent::format == None` reached the selector, which
   treats it as `Auto`. The job now applies the JSON-JOB-SPEC contract
   before selection — default `keep` (match source), `auto` only when a
   `quality_profile` is set. Regression: `job::tests::default_format_*` +
   `e2e_jpeg::roundtrip_jpeg_no_nodes`.
-- **`zenlayout.orient` had no querystring key** (`d944e51c`): the EXIF
+- **`zenlayout.orient` had no querystring key** (`c2ab117a`): the EXIF
   value is now `?orientation=1..8` (`#[kv("orientation")]`); `srotate`
   (degrees) and `autorotate` stay with their adapters. Restores
   `export_querystring_keys_includes_kv_annotated_nodes`
   (`--features zennode,json-schema`).
-- rustc 1.98 clippy wall (`88e3654b`) — see Workspace. `resolve_riapi_crop`
+- rustc 1.98 clippy wall (`9a3c37b7`) — see Workspace. `resolve_riapi_crop`
   takes a `RiapiCropWindow`; `get_io_bytes` lifetimes elided (no signature
   change). `job` feature: `ColorManagement` deprecation and
   `new_without_default` kept behind targeted allows (both real fixes are
   public-API changes: `IccTransformSource::from_transform` takes
   `Box<dyn RowTransform>`; a `Default` impl is new surface).
 - `tests/animation.rs::imagejob_animation` gated on `nodes-gif` +
-  `nodes-png` (`9bb3c160`) — it needs those codecs and failed at probe
+  `nodes-png` (`99288153`) — it needs those codecs and failed at probe
   time under `job` alone.
 
 #### Added
@@ -1314,7 +1314,7 @@ None.
   5–8 report swapped `width`/`height` (matching imageflow's
   `v1/get_image_info` `swap_dimensions_by_exif`) and `orientation` is
   `Identity`. Regression test: `tests/imageflow_compat_info.rs`.
-- **Gain-map sidecars resample in encoded space** (#41, b938a2b0): sidecar
+- **Gain-map sidecars resample in encoded space** (#41, fde81161): sidecar
   pixels are log2-quantized gain values, not color — Skia's SkGainmapShader
   and libultrahdr interpolate them raw. The decode path now labels sidecar
   strips `TransferFunction::Linear`; `NodeOp::Layout` derives its working
@@ -1322,7 +1322,7 @@ None.
   zenresize does raw u8↔f32 with no gamma round-trip); `ResizeSource`
   carries the working format instead of hardcoding `RGBA8_SRGB`. Previously
   resized Preserve jobs bounced gain values through the sRGB EOTF/OETF.
-- **Gain-map re-embed repacks the materialized sidecar** (#41, b938a2b0):
+- **Gain-map re-embed repacks the materialized sidecar** (#41, fde81161):
   tight 1-/3-channel packing driven by ISO 21496-1
   `GainMapParams::is_single_channel()` (metadata-driven, not pixel
   inspection), fixing the latent corruption where a resized RGBA sidecar
@@ -1393,7 +1393,7 @@ None.
 #### Fixed (2026-08-27)
 
 - rustc 1.98 clippy: `riapi/parse.rs` `chunks_exact(4)` → `as_chunks`
-  (`1a475127`).
+  (`a286c525`).
 
 #### Added
 
@@ -1451,7 +1451,7 @@ None.
 
 #### Fixed (2026-08-27)
 
-- rustc 1.98 clippy wall (`ce1c1d10`): `convenience.rs` and the
+- rustc 1.98 clippy wall (`6f74faea`): `convenience.rs` and the
   tests/examples use `as_chunks::<N>()`; 121 constant-fill test helper
   loops use `slice::fill` (loops whose RHS reads the element are unchanged).
 
@@ -1607,7 +1607,7 @@ None.
 
 #### Added
 
-- **`tonemap` capability**: `EncodeRequest::with_tone_map_policy(ToneMapPolicy::Bt2408)` explicitly authorizes HDR (PQ/HLG) rendering to sRGB 8-bit for SDR-only targets. The feature alone preserves existing behavior; strict policy refuses conversion. BT.2408 uses 203-nit SDR white; PQ peak is MaxCLL, else mastering peak, else 1000 nits on both one-shot and streaming paths. HLG uses the 1000-nit reference display. Descriptor-only HDR conversion also clears HDR luminance metadata. zentone is pinned to 0.1.0. Supersedes #48 and #100 (1d42383b); tests: `zencodecs/tests/tonemap.rs`. Explicit opacity and descriptor alpha padding are retained during rendering.
+- **`tonemap` capability**: `EncodeRequest::with_tone_map_policy(ToneMapPolicy::Bt2408)` explicitly authorizes HDR (PQ/HLG) rendering to sRGB 8-bit for SDR-only targets. The feature alone preserves existing behavior; strict policy refuses conversion. BT.2408 uses 203-nit SDR white; PQ peak is MaxCLL, else mastering peak, else 1000 nits on both one-shot and streaming paths. HLG uses the 1000-nit reference display. Descriptor-only HDR conversion also clears HDR luminance metadata. zentone is pinned to 0.1.0. Supersedes #48 and #100 (4bbcf173); tests: `zencodecs/tests/tonemap.rs`. Explicit opacity and descriptor alpha padding are retained during rendering.
 
 #### Changed
 
@@ -1678,11 +1678,11 @@ None.
 
 #### Fixed (2026-08-27)
 
-- rustc 1.98 clippy (`2fc057ec`): tests/examples use `as_chunks`;
+- rustc 1.98 clippy (`3dd85b10`): tests/examples use `as_chunks`;
   `decode_info_format` no longer warns on `codec_config` without `jpeg`;
   `push_dec!` is `allow(unused_macros)` for feature sets without the
   jpeg/bitmaps/raw/svg arms.
-- **Fuzz manifest resolves again** (`0396941a0a2d`): `zencodecs/fuzz/Cargo.toml`
+- **Fuzz manifest resolves again** (`bcd9e850ce14`): `zencodecs/fuzz/Cargo.toml`
   pointed `zenavif-parse` at a deleted sibling and `codec-corpus` one
   directory too high; the unpublished mains the root patch table pins are
   mirrored into the fuzz workspace. Compilation of the fuzz targets is
@@ -1801,8 +1801,8 @@ None.
 ### AVIF graph and orientation repair (2026-10-29)
 
 - Align all five portable roots with the same AVIF/parser/serializer source,
-  using root-owned patches for the unpublished serializer (`96972529`).
-- Forward `DecodeRequest::with_orientation` to AVIF decoding (`0a26163f`);
+  using root-owned patches for the unpublished serializer (`0d28194b`).
+- Forward `DecodeRequest::with_orientation` to AVIF decoding (`94dac74f`);
   Preserve keeps stored samples, Correct rotates pixels and reports Identity.
   Three exact pixel witnesses and strict Clippy pass. Two encode orientation
   carrier assertions still fail; see `benchmarks/portable_serializer_2026-10-29.md`.

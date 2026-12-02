@@ -36,20 +36,20 @@ All notable changes to `zencodecs` are documented here. Format follows
 ### QUEUED BREAKING CHANGES
 
 - The checked-transcode dependency follows the shared core's optional borrowed
-  Pulse signatures (`f7b7760c`); zencodecs request entry signatures stay unchanged.
+  Pulse signatures (`059963bb`); zencodecs request entry signatures stay unchanged.
   Forward the original Option and retain operation/job controls, successful
   defaults and required policy obligations. Matching graph pins and native/API
   qualification remain pending; this migration ran source checks only.
 
 ### Fixed
 
-- Exercise GIF's advertised rational animation timing in the operation catalog, including exact representable delays, typed rejection and preservation of the accepted frames (2e74cf3d).
+- Exercise GIF's advertised rational animation timing in the operation catalog, including exact representable delays, typed rejection and preservation of the accepted frames (f09e9d20).
 
-- The HDR-to-GIF transcode matrix explicitly selects the same sRGB8 clipping for whole images and strips, retaining every cell and pixel-identity assertion. Native over-range float refusal and clipped white pixels have regression coverage and an independent decoder gate (1573c8da).
+- The HDR-to-GIF transcode matrix explicitly selects the same sRGB8 clipping for whole images and strips, retaining every cell and pixel-identity assertion. Native over-range float refusal and clipped white pixels have regression coverage and an independent decoder gate (fe99e0ec).
 
 ### Changed
 
-- Metadata services and codec adapters use one zencodec `d327434b` source. Gain-map retention preserves the newer strided-input adaptation and explicit HDR policy (2f07d845).
+- Metadata services and codec adapters use one zencodec `d327434b` source. Gain-map retention preserves the newer strided-input adaptation and explicit HDR policy (e4c1e7d7).
 
 - Require zencodec 0.1.27 for the streaming encode interface; production and fuzz locks share git revision `023a65c7`. WebP `c4b6614e` fixes RGB row/one-shot parity, and the GIF/bitmap locks include their streaming implementations.
 
@@ -60,10 +60,10 @@ All notable changes to `zencodecs` are documented here. Format follows
   one-shot and streamed rows. Strict policy refuses conversion; the feature
   alone keeps existing behavior. Descriptor-only conversion clears HDR
   luminance metadata and respects explicit opaque/padding alpha. The implementation
-  pins zentone 0.1.0 (1d42383b).
-- `EncodeRequest::with_prefer_streaming(bool)` forwards the incremental-output preference to still and animation dispatch while preserving explicit selected-codec encoder settings (4f17e09a017e).
-- GIF, WebP and APNG animation files retain identical bytes under uneven and owned-buffer drains (315c23f5).
-- All dispatched still encoders have complete-file streaming/one-shot byte checks across writer, uneven-prefix and owned-buffer drains. An explicit local-fixtures gate checks independent reader acceptance and dimensions (204850b8). Tiny whole-file caps also bound early refusals (86d8e06b).
+  pins zentone 0.1.0 (4bbcf173).
+- `EncodeRequest::with_prefer_streaming(bool)` forwards the incremental-output preference to still and animation dispatch while preserving explicit selected-codec encoder settings (6263bd009a3f).
+- GIF, WebP and APNG animation files retain identical bytes under uneven and owned-buffer drains (0ad3cee7).
+- All dispatched still encoders have complete-file streaming/one-shot byte checks across writer, uneven-prefix and owned-buffer drains. An explicit local-fixtures gate checks independent reader acceptance and dimensions (6709d975). Tiny whole-file caps also bound early refusals (769c1f3a).
 - `EncodePolicy::strict` (zencodec) is honoured for colour: with
   `with_encode_policy(EncodePolicy::none().with_strict(true))` an encode
   whose target cannot carry the source colour description fails
@@ -92,9 +92,9 @@ All notable changes to `zencodecs` are documented here. Format follows
 ### Fixed
 - Wire JPEG 2000 decoding through zenjp2 and include it in runtime allowlists.
   Encoding remains unsupported.
-- Dispatched row encoders enforce declaration/row state, whole-file output budgets, and matching empty-canvas refusal or bytes in both paths. Rotated buffered encodes apply dimension limits to the output canvas (de1e0d66).
-- Strict one-shot encodes validate the original color description before pixel negotiation can replace it with sRGB metadata, matching the streaming rejection (08a0f60a).
-- One-shot encoding accepts valid strided views without trailing padding after the final row (cc128515).
+- Dispatched row encoders enforce declaration/row state, whole-file output budgets, and matching empty-canvas refusal or bytes in both paths. Rotated buffered encodes apply dimension limits to the output canvas (37d6d52a).
+- Strict one-shot encodes validate the original color description before pixel negotiation can replace it with sRGB metadata, matching the streaming rejection (23bd26d2).
+- One-shot encoding accepts valid strided views without trailing padding after the final row (59df6dda).
 - Buffered row fallback rejects one-shot/pull encoding after a declaration or rows, checks dimensions and row-buffer memory before allocation, counts the final output against the whole-file limit, and cannot recover a failed push into a successful file.
 - `TranscodeSink` drops its encoder and owned writer after an encode/write failure and cannot finalize that incomplete file. A rejected second declaration leaves the pending decoded strip intact.
 - Encoding into a format that cannot carry the source's colour description
@@ -120,34 +120,34 @@ All notable changes to `zencodecs` are documented here. Format follows
   were compiled in (`bitmaps-qoi`, `bitmaps-tga`, `bitmaps-hdr`), so the
   registry refused them.
 - **`AllowedFormats` now gates `ImageFormat::Custom` (RAW/DNG/PDF) decode formats
-  correctly in both directions** (a4000797): `decode.rs::resolve_format` used to
+  correctly in both directions** (1155dac3): `decode.rs::resolve_format` used to
   bypass the registry entirely for Custom formats (fail-open — `none()` still let
   them through); `info.rs`'s registry check fell through `FormatSet`'s inability to
   represent Custom at all (fail-closed — even `all()` rejected them). Added a
   name-keyed `custom_decode` side-set; both call sites now use the same check.
 - **`transcode_to_quality`'s coefficient-domain fast paths** (JPEG↔JPEG recompress,
   JPEG→JXL recompress, JXL→JPEG reconstruct) **now respect the `AllowedFormats`
-  registry** instead of bypassing it (b922108b).
+  registry** instead of bypassing it (c9178ecc).
 - **`estimate_decode`'s PDF arm keyed on the unreachable bare `ImageFormat::Pdf`
   variant** instead of `Custom(def) if def.name == "pdf"` — was dead code, silently
-  fell through to `unknown()` (3335303a).
+  fell through to `unknown()` (2ceea55e).
 - **`CodecPolicy`'s derived `Default` disagreed with `new()`** on
   `fallback_on_error` (`false` vs `true`) — every `CodecPolicy::default()` call site
   (4 in zenpipe's own `src/`, 1 in the fuzz target) silently got fallback-on-error
-  disabled. Hand-written `Default` now delegates to `new()` (61f3548d).
+  disabled. Hand-written `Default` now delegates to `new()` (53f6e642).
 - **Registry-disabled `Specific` format selection returned `UnsupportedFormat`
   instead of `DisabledFormat`**, contradicting both call sites' doc comments and
-  decode.rs/info.rs's convention (faf1a6ca).
+  decode.rs/info.rs's convention (3213cb0a).
 - **zencodecs-cli's `probe` JSON hand-rolled `{:?}`-formatted `ImageFormat`** into a
   string field — produces invalid JSON for any `Custom` format (embeds unescaped
-  quotes from the Debug output); now uses `.definition().name` (608f2446).
+  quotes from the Debug output); now uses `.definition().name` (6ba7f7f3).
 - Removed stale "no CMS / no streaming / no animation" crate-doc claims (all three
   are implemented) and corrected `decode()`'s `#[deprecated(since = "0.2.0", ...)]`
-  to `"0.1.0"` (the crate has never shipped 0.2.0) (608f2446).
+  to `"0.1.0"` (the crate has never shipped 0.2.0) (6ba7f7f3).
 - Regenerated the stale `docs/public-api/zencodecs.txt`/`.internal.txt` (still
   listed the depthmap/exif modules removed 2026-06-25 and the pre-alias `Limits`
   struct) and wired `ZEN_API_DOC=check` into CI so this can't drift silently again
-  (ad2ab9e1).
+  (89d86fde).
 
 ### Added
 - Explicit `TranscodeColor::Srgb8` conversion using the current decoded color
@@ -205,7 +205,7 @@ All notable changes to `zencodecs` are documented here. Format follows
   default so the publishable core stays dependency-light):
   - `MlpFormatPicker` — a [`FormatPicker`] backed by a zenpicker meta-model (an MLP
     over zenanalyze features). It only re-ranks the already-valid candidates
-    auto-selection produced; it can never widen the allowed set (7e0e298, 7d889dc).
+    auto-selection produced; it can never widen the allowed set (9619da5, 31c3592).
   - `MlpFormatPicker::pick_with_budget` — budget-aware family selection: a
     per-candidate additive penalty (the degradation cost of running a format at a
     cheaper effort than the model was trained at) folds into the MLP's argmin via
@@ -259,7 +259,7 @@ All notable changes to `zencodecs` are documented here. Format follows
   privacy choice).
 - **Dependency-equivalence ablation** (see
   `docs/public-api/ABLATION-zencodecs-deps.md`) — local implementations replaced
-  by their canonical homes in dependencies (0f5eb6c, d08aa89):
+  by their canonical homes in dependencies (06249ce, b945983):
   - `icc_profile_is_srgb` delegates to `zenpixels::icc::is_common_srgb`
     (normalized-hash, web-corpus table) — drops the local 22-entry exact-byte
     FNV table; detection is now robust to timestamp/padding-only profile
@@ -281,12 +281,12 @@ All notable changes to `zencodecs` are documented here. Format follows
 
 ### Removed
 - `cms::CicpValues` — use `zencodec::Cicp` (`PngColorInfo.cicp` changed type
-  accordingly; crate is unpublished, no external users) (0f5eb6c).
+  accordingly; crate is unpublished, no external users) (06249ce).
 - `gainmap::params_to_metadata` / `gainmap::metadata_to_params` — identity
   clones since ultrahdr-core 0.5 made `GainMapMetadata` an alias for
-  `zencodec::GainMapParams`; use the params directly (4a0b261).
+  `zencodec::GainMapParams`; use the params directly (cc40a83).
 - Dead `decode::avif_gain_map_to_params` — unused since zenavif started
-  attaching `zencodec::gainmap::GainMapSource` with parsed params (4a0b261).
+  attaching `zencodec::gainmap::GainMapSource` with parsed params (cc40a83).
 
 ### Fixed
 - `tests/metadata_conformance.rs`: bind the parsed `Exif` before calling
@@ -302,11 +302,11 @@ All notable changes to `zencodecs` are documented here. Format follows
   `apply_gainmap` returning a `PixelBuffer` (was `.data`);
   `zenjxl::container::is_container` → `zenjxl::is_container`; dyn decoder
   `decode_full_frame()` → `decode()`; zenwebp configs under
-  `zenwebp::zencodec::` (4a0b261).
+  `zenwebp::zencodec::` (cc40a83).
 
 ### RAW gain-map control propagation (unreleased)
 
 - Forward retained Pulse and decode limits to embedded JPEG gain-map decoding,
   and return nested failures rather than treating them as absent gain maps
-  (`01f377a8`). Full codec-profile compilation/strict Clippy and a real JPEG
+  (`42342308`). Full codec-profile compilation/strict Clippy and a real JPEG
   timeout/limit/malformed-input control pass; complete Apple DNG coverage remains separate.
