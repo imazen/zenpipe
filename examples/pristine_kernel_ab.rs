@@ -84,12 +84,13 @@ fn downscale(
 }
 
 fn ssim2(a: &[u8], b: &[u8], w: u32, h: u32) -> Result<f64, String> {
-    let pack =
-        |v: &[u8]| -> Vec<[u8; 3]> { v.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect() };
-    let (pa, pb) = (pack(a), pack(b));
-    let ia = imgref::Img::new(pa, w as usize, h as usize);
-    let ib = imgref::Img::new(pb, w as usize, h as usize);
-    fast_ssim2::compute_ssimulacra2(ia.as_ref(), ib.as_ref()).map_err(|e| format!("ssim2: {e}"))
+    let descriptor = PixelDescriptor::RGB8_SRGB;
+    let stride = w as usize * descriptor.bytes_per_pixel();
+    let source =
+        PixelSlice::new(a, w, h, stride, descriptor).map_err(|e| format!("ssim2 source: {e}"))?;
+    let distorted = PixelSlice::new(b, w, h, stride, descriptor)
+        .map_err(|e| format!("ssim2 distorted: {e}"))?;
+    fast_ssim2::compute_ssimulacra2(&source, &distorted).map_err(|e| format!("ssim2: {e}"))
 }
 
 fn main() -> std::process::ExitCode {
@@ -202,10 +203,7 @@ fn main() -> std::process::ExitCode {
                         continue;
                     }
                 };
-                let fidelity = match ssim2(&ref_lanczos, cln_down, ow, oh) {
-                    Ok(v) => v,
-                    Err(_) => f64::NAN,
-                };
+                let fidelity = ssim2(&ref_lanczos, cln_down, ow, oh).unwrap_or(f64::NAN);
                 rows.push_str(&format!(
                     "{src}\t{q}\t{name}\t{rejection:.4}\t{fidelity:.4}\n"
                 ));
