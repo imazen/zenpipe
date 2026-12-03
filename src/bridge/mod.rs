@@ -39,6 +39,8 @@ mod parse;
 
 use alloc::boxed::Box;
 use alloc::vec::Vec;
+#[cfg(feature = "std")]
+use std::sync::PoisonError;
 
 use zennode::NodeInstance;
 
@@ -515,7 +517,10 @@ pub fn build_pipeline_traced(
     let trace = crate::trace::FullPipelineTrace {
         riapi: None,
         bridge: bridge_trace,
-        graph: graph_trace.lock().unwrap().clone(),
+        graph: graph_trace
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone(),
         execution: None,
     };
 

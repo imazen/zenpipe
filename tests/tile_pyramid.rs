@@ -8,8 +8,9 @@ whereat::define_at_crate_info!();
 use std::path::PathBuf;
 use zenpipe::sources::MaterializedSource;
 use zenpipe::tiles::{
-    DziLayout, FsStore, GoogleMapsLayout, Iiif3Layout, MemoryStore, PyramidWriter, TileLayout,
-    TilePyramidConfig, TilePyramidSink, TileRef, TileStore, ZipStore, ZoomifyLayout,
+    DziLayout, FsStore, GoogleMapsLayout, Iiif3Layout, LevelInfo, MemoryStore, PyramidWriter,
+    TileLayout, TilePyramidConfig, TilePyramidSink, TileRef, TileStore, TileWriter, ZipStore,
+    ZoomifyLayout,
 };
 use zenpipe::{PipeResult, Source, execute, format};
 
@@ -392,4 +393,50 @@ fn encode_errors_propagate_from_worker_threads() {
         TilePyramidSink::with_pyramid_writer(w, h, format::RGBA8_SRGB, cfg, writer).unwrap();
     let err = execute(src.as_mut(), &mut sink).unwrap_err();
     assert!(format!("{err}").contains("boom"), "{err}");
+}
+
+#[test]
+#[cfg(panic = "unwind")]
+fn worker_unwind_publishes_no_results_from_the_tile_row() {
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+
+    let mut writer = PyramidWriter::new(DziLayout::new("p", "raw"), MemoryStore::default(), |t| {
+        assert_ne!(t.data[0], 0, "interrupted encoder");
+        raw_encode(t)
+    })
+    .with_threads(2);
+    let format = format::RGBA8_SRGB;
+    writer
+        .begin(
+            &[LevelInfo {
+                level: 0,
+                width: 2,
+                height: 1,
+            }],
+            TilePyramidConfig::new(1, 0),
+            format,
+        )
+        .unwrap();
+    let first = TileRef {
+        level: 0,
+        col: 0,
+        row: 0,
+        width: 1,
+        height: 1,
+        format,
+        data: &[1, 2, 3, 255],
+    };
+    let mut second = TileRef {
+        col: 1,
+        data: &[0, 2, 3, 255],
+        ..first
+    };
+    assert!(catch_unwind(AssertUnwindSafe(|| writer.write_tile_row(&[first, second]))).is_err());
+    assert_eq!(writer.tiles_written(), 0);
+    assert!(writer.store().files.is_empty());
+
+    second.data = &[4, 5, 6, 255];
+    writer.write_tile_row(&[first, second]).unwrap();
+    assert_eq!(writer.tiles_written(), 2);
+    assert_eq!(writer.store().files.len(), 2);
 }

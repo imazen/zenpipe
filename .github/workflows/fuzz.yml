@@ -124,10 +124,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
-      - uses: imazen/zen-workspace/.github/actions/setup@69b7e60780bb44c41b027755565e5a7a64bbbbd1
-        with:
-          cache: 'false'
-          sibling-overrides: 'false'
+      - name: Install nasm
+        run: |
+          if ! command -v nasm >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq nasm
+          fi
       - uses: Swatinem/rust-cache@v2
         with:
           key: fuzz-regression
