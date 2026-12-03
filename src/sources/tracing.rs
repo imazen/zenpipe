@@ -3,6 +3,8 @@
 
 use alloc::boxed::Box;
 use alloc::vec::Vec;
+#[cfg(feature = "std")]
+use std::sync::PoisonError;
 
 use crate::Source;
 #[allow(unused_imports)]
@@ -150,10 +152,11 @@ impl Source for TracingSource {
                 #[cfg(feature = "std")]
                 if let (Some(timing_arc), Some(start)) = (&self.timing, start) {
                     let elapsed = start.elapsed();
-                    let bytes =
-                        self.width as u64 * rows as u64 * self.format.bytes_per_pixel() as u64;
-                    let mut t = timing_arc.lock().unwrap();
-                    t.total_duration += elapsed;
+                    let bytes = (u64::from(self.width) * u64::from(rows))
+                        .saturating_mul(self.format.bytes_per_pixel() as u64);
+                    let mut t = timing_arc.lock().unwrap_or_else(PoisonError::into_inner);
+                    // Commit the event before advancing its counters. Saturation keeps
+                    // timing arithmetic from interrupting the update.
                     if self.strip_events {
                         let strip_num = t.strip_count;
                         t.strips.push(crate::trace::StripEvent {
@@ -163,8 +166,9 @@ impl Source for TracingSource {
                             bytes,
                         });
                     }
-                    t.strip_count += 1;
-                    t.bytes_processed += bytes;
+                    t.total_duration = t.total_duration.saturating_add(elapsed);
+                    t.strip_count = t.strip_count.saturating_add(1);
+                    t.bytes_processed = t.bytes_processed.saturating_add(bytes);
                 }
 
                 // Memory timeline: charge this node's buffers on the first
@@ -174,20 +178,20 @@ impl Source for TracingSource {
                 if let Some(acct) = self.memory.as_mut()
                     && !acct.charged
                 {
-                    acct.charged = true;
-                    acct.strip_bytes =
-                        self.width as u64 * rows as u64 * self.format.bytes_per_pixel() as u64;
-                    let mut ledger = acct.ledger.lock().unwrap_or_else(|e| e.into_inner());
-                    if acct.materialize_bytes > 0 {
-                        ledger.allocate(
-                            acct.materialize_bytes,
-                            alloc::format!("+materialize {} {}", acct.label, acct.input_desc),
-                        );
+                    let strip_bytes = (u64::from(self.width) * u64::from(rows))
+                        .saturating_mul(self.format.bytes_per_pixel() as u64);
+                    let strip =
+                        alloc::format!("+strip {} {}x{} rows", acct.label, self.width, rows);
+                    let materialize = (acct.materialize_bytes > 0)
+                        .then(|| alloc::format!("+materialize {} {}", acct.label, acct.input_desc));
+                    let mut ledger = acct.ledger.lock().unwrap_or_else(PoisonError::into_inner);
+                    ledger.reserve_snapshots(1 + usize::from(materialize.is_some()));
+                    if let Some(event) = materialize {
+                        ledger.allocate(acct.materialize_bytes, event);
                     }
-                    ledger.allocate(
-                        acct.strip_bytes,
-                        alloc::format!("+strip {} {}x{} rows", acct.label, self.width, rows),
-                    );
+                    ledger.allocate(strip_bytes, strip);
+                    acct.strip_bytes = strip_bytes;
+                    acct.charged = true;
                 }
 
                 // Accumulate for dump if active.
@@ -213,8 +217,8 @@ impl Source for TracingSource {
                 // Record final timing for the EOF pull.
                 #[cfg(feature = "std")]
                 if let (Some(timing_arc), Some(start)) = (&self.timing, start) {
-                    let mut t = timing_arc.lock().unwrap();
-                    t.total_duration += start.elapsed();
+                    let mut t = timing_arc.lock().unwrap_or_else(PoisonError::into_inner);
+                    t.total_duration = t.total_duration.saturating_add(start.elapsed());
                 }
 
                 // Memory timeline: this node's buffers are done.
@@ -289,15 +293,16 @@ impl TracingSource {
         if let Some(acct) = self.memory.as_mut()
             && acct.charged
         {
-            acct.charged = false;
-            let mut ledger = acct.ledger.lock().unwrap_or_else(|e| e.into_inner());
-            ledger.release(acct.strip_bytes, alloc::format!("-strip {}", acct.label));
-            if acct.materialize_bytes > 0 {
-                ledger.release(
-                    acct.materialize_bytes,
-                    alloc::format!("-materialize {}", acct.label),
-                );
+            let strip = alloc::format!("-strip {}", acct.label);
+            let materialize =
+                (acct.materialize_bytes > 0).then(|| alloc::format!("-materialize {}", acct.label));
+            let mut ledger = acct.ledger.lock().unwrap_or_else(PoisonError::into_inner);
+            ledger.reserve_snapshots(1 + usize::from(materialize.is_some()));
+            ledger.release(acct.strip_bytes, strip);
+            if let Some(event) = materialize {
+                ledger.release(acct.materialize_bytes, event);
             }
+            acct.charged = false;
         }
     }
 }

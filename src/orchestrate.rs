@@ -40,6 +40,7 @@
 //! ```
 
 use alloc::boxed::Box;
+use std::sync::PoisonError;
 
 use crate::Source;
 use crate::bridge::{self, CompileResult, DecodeConfig, EncodeConfig, NodeConverter};
@@ -267,7 +268,10 @@ pub fn stream(
         let full_trace = crate::trace::FullPipelineTrace {
             riapi: None,
             bridge: bridge_trace,
-            graph: graph_trace.lock().unwrap().clone(),
+            graph: graph_trace
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone(),
             execution: None,
         };
         (pipeline, Some(full_trace))
@@ -386,7 +390,10 @@ pub fn process_with_sidecar(
         let full_trace = crate::trace::FullPipelineTrace {
             riapi: None,
             bridge: bridge_trace,
-            graph: graph_trace.lock().unwrap().clone(),
+            graph: graph_trace
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone(),
             execution: None,
         };
         (pipeline, Some(full_trace))
