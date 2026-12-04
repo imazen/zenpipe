@@ -208,7 +208,7 @@ serde_json.workspace = true
 codec-corpus = "1.1.0"
 imgref = "1.12.3"
 rgb = { version = "0.8.53", features = ["as-bytes"] }
-zenbench = "0.1.11"
+zenbench = "0.1.12"
 zenbitmaps = { version = "0.2.0", features = ["bmp"] }
 
 # Artifact-free 1/N downscale references from lossy corpus sources.
