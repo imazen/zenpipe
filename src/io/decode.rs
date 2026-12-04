@@ -216,14 +216,14 @@ impl DecodeRowSink for Queue {
     fn provide_next_buffer(
         &mut self,
         strip: RowStrip,
-        pixel_format: PixelFormat,
+        pixel_format: &PixelFormat,
     ) -> Result<PixelViewMut<'_>, SinkError> {
         let RowStrip { y, width, height } = strip;
         let stride = {
             let (layout, stride) = self.began.as_ref().ok_or(Refusal::MissingDescriptor)?;
             if self.finished
                 || width != layout.width
-                || pixel_format != layout.format
+                || *pixel_format != layout.format
                 || height == 0
                 || y != self.next_y
                 || y.checked_add(height).is_none_or(|end| end > layout.height)
@@ -539,13 +539,7 @@ impl<R: ReadAt, P: OperationPolicy> DecodeSource<R, P> {
     }
 
     fn decide(&mut self, boundary: DecodeBoundary) -> PipeResult<BoundaryAction> {
-        match resolve_boundary(
-            boundary,
-            &mut self.policy,
-            // No legacy preset: the policy carries its own requirements.
-            PolicySet::new(),
-            Some(self.pulse.as_pulse()),
-        ) {
+        match resolve_boundary(boundary, &mut self.policy, Some(self.pulse.as_pulse())) {
             Ok((action, record)) => {
                 self.report.record(record);
                 Ok(action)

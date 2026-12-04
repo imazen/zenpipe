@@ -21,9 +21,12 @@ use zencodec::decode::{Decode, DecodeJob as _, DecoderConfig as _};
 ///
 /// Uses `Permissive` strictness so we can extract dimensions and metadata from
 /// structurally damaged files that would fail a full decode.
-pub(crate) fn probe(data: &[u8]) -> Result<ImageInfo> {
-    let info = zenjpeg::decoder::DecodeConfig::new()
-        .permissive()
+pub(crate) fn probe_with_limits(data: &[u8], limits: Option<&Limits>) -> Result<ImageInfo> {
+    let mut config = zenjpeg::decoder::DecodeConfig::new().permissive();
+    if let Some(max_pixels) = limits.and_then(|limits| limits.max_pixels) {
+        config = config.max_pixels(max_pixels);
+    }
+    let info = config
         .read_info(data)
         .map_err(|e| at!(CodecError::from_codec(ImageFormat::Jpeg, e)))?;
     Ok(jpeg_info_to_image_info(&info))
@@ -37,7 +40,11 @@ fn jpeg_info_to_image_info(info: &zenjpeg::decoder::JpegInfo) -> ImageInfo {
         ImageFormat::Jpeg,
     )
     .with_bit_depth(info.precision)
-    .with_channel_count(info.num_components);
+    .with_channel_count(info.num_components)
+    .with_progressive(matches!(
+        info.mode,
+        zenjpeg::decoder::JpegMode::Progressive | zenjpeg::decoder::JpegMode::ArithmeticProgressive
+    ));
     if let Some(ref icc) = info.icc_profile {
         ii = ii.with_icc_profile(icc.clone());
     }
@@ -75,7 +82,7 @@ pub(crate) fn decode(
     limits: Option<&Limits>,
     pulse: SharedPulse,
     decode_policy: Option<zencodec::decode::DecodePolicy>,
-    gain_map_render: zencodec::GainMapRender,
+    gain_map_render: zencodec::gainmap::GainMapRender,
     orientation: zencodec::OrientationHint,
 ) -> Result<DecodeOutput> {
     let mut dec = zenjpeg::JpegDecoderConfig::new();
@@ -145,7 +152,7 @@ pub(crate) fn build_encoding(
     } else {
         let mut enc = zenjpeg::JpegEncoderConfig::new();
         if let Some(q) = quality {
-            enc = enc.with_generic_quality(q);
+            enc = enc.with_fidelity(zencodec::encode::Fidelity::codec_quality(q));
         }
         // Generic effort was silently dropped for JPEG before zenpipe#28;
         // zenjpeg clamps it to its 0..=2 native scale.
@@ -405,6 +412,61 @@ pub(crate) fn encode_with_precomputed_gainmap(
     Ok(EncodeOutput::new(out, ImageFormat::Jpeg))
 }
 
+#[cfg(test)]
+mod progressive_probe_tests {
+    use super::*;
+    use crate::EncodeRequest;
+    use crate::config::CodecConfig;
+    use zenjpeg::encoder::{ChromaSubsampling, EncoderConfig};
+    use zenpixels::{PixelFormat, PixelView};
+
+    fn test_rgb8(w: u32, h: u32) -> alloc::vec::Vec<u8> {
+        let mut buf = alloc::vec::Vec::with_capacity((w * h * 3) as usize);
+        for y in 0..h {
+            for x in 0..w {
+                buf.push(((x.wrapping_mul(17)) ^ (y.wrapping_mul(31))) as u8);
+                buf.push((x.wrapping_mul(7) + y.wrapping_mul(13)) as u8);
+                buf.push(((x ^ y).wrapping_mul(23)) as u8);
+            }
+        }
+        buf
+    }
+
+    #[test]
+    fn jpeg_probe_reports_baseline_vs_progressive() {
+        let (w, h) = (32u32, 32u32);
+        let raw = test_rgb8(w, h);
+        let fmt = PixelFormat::RGB8_SRGB;
+        let px = PixelView::new(&raw, w, h, w as usize * 3, &fmt).unwrap();
+
+        let baseline_cfg = CodecConfig::default().with_jpeg_encoder(
+            EncoderConfig::ycbcr(85.0, ChromaSubsampling::Quarter).force_baseline(),
+        );
+        let baseline = EncodeRequest::new(ImageFormat::Jpeg)
+            .with_codec_config(&baseline_cfg)
+            .encode(px.clone())
+            .unwrap()
+            .into_vec();
+        assert!(baseline.windows(2).any(|m| m == [0xFF, 0xC0]));
+        assert!(!probe_with_limits(&baseline, None).unwrap().is_progressive);
+        assert!(!crate::from_bytes(&baseline).unwrap().is_progressive);
+
+        let progressive = EncodeRequest::new(ImageFormat::Jpeg)
+            .with_quality(85.0)
+            .with_effort(1)
+            .encode(px)
+            .unwrap()
+            .into_vec();
+        assert!(progressive.windows(2).any(|m| m == [0xFF, 0xC2]));
+        assert!(
+            probe_with_limits(&progressive, None)
+                .unwrap()
+                .is_progressive
+        );
+        assert!(crate::from_bytes(&progressive).unwrap().is_progressive);
+    }
+}
+
 #[cfg(all(test, feature = "jpeg-ultrahdr"))]
 mod ultrahdr_gamut_tests {
     use super::*;
@@ -510,7 +572,7 @@ mod metadata_retention_tests {
                 .unwrap()
                 .into_vec();
             assert!(!output.windows(11).any(|w| w == b"PRIVATE-XMP"));
-            let info = probe(&output).unwrap();
+            let info = probe_with_limits(&output, None).unwrap();
             assert_eq!(info.orientation, Orientation::Rotate90);
             assert_eq!(
                 output.windows(13).any(|w| w == b"PUBLIC-ARTIST"),

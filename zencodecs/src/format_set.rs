@@ -297,21 +297,22 @@ mod tests {
         fn never(_: &[u8]) -> bool {
             false
         }
-        static DEF: zencodec::ImageFormatDefinition = zencodec::ImageFormatDefinition::new(
-            "test-custom",
-            None,
-            "Test Custom",
-            "tc",
-            &["tc"],
-            "image/x-test-custom",
-            &["image/x-test-custom"],
-            false,
-            false,
-            true,
-            false,
-            0,
-            never,
-        );
+        static DEF: zencodec::advanced::ImageFormatDefinition =
+            zencodec::advanced::ImageFormatDefinition::new(
+                "test-custom",
+                None,
+                "Test Custom",
+                "tc",
+                &["tc"],
+                "image/x-test-custom",
+                &["image/x-test-custom"],
+                false,
+                false,
+                true,
+                false,
+                0,
+                never,
+            );
         let custom = ImageFormat::Custom(&DEF);
         assert!(FormatSet::bit(custom).is_none());
         assert!(FormatSet::bit(ImageFormat::Unknown).is_none());

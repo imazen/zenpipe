@@ -4,9 +4,13 @@
 #![cfg(feature = "std")]
 
 use hashbrown::HashMap;
+use std::panic::catch_unwind;
+use std::sync::{Arc, Mutex, PoisonError};
 use zenpipe::graph::{EdgeKind, NodeOp, PipelineGraph};
 use zenpipe::sources::CallbackSource;
-use zenpipe::trace::{ExecutionPhase, FullPipelineTrace, PipelineTrace, TraceConfig};
+use zenpipe::trace::{
+    ExecutionPhase, FullPipelineTrace, MemoryLedger, PipelineTrace, TraceConfig, Tracer,
+};
 use zenpipe::{Source, format};
 
 fn solid_source(width: u32, height: u32, pixel: [u8; 4]) -> Box<dyn Source> {
@@ -155,6 +159,66 @@ fn finish_execution_populates_totals_phases_and_slowest_strip() {
     assert!(json.contains("\"strip_events\":["), "{json}");
     assert!(json.contains("\"execution\":{"), "{json}");
     assert!(json.contains("\"phase\":\"Execution\""), "{json}");
+}
+
+#[test]
+#[cfg(panic = "unwind")]
+fn trace_keeps_recording_after_unwind_with_consistent_state() {
+    fn poison<T: Send>(mutex: &Mutex<T>) {
+        assert!(
+            catch_unwind(|| {
+                let _guard = mutex.lock().unwrap();
+                panic!("interrupt a trace reader");
+            })
+            .is_err()
+        );
+        assert!(mutex.is_poisoned());
+    }
+
+    let memory = Arc::new(Mutex::new(MemoryLedger::new()));
+    let graph = Arc::new(Mutex::new(PipelineTrace {
+        memory: Some(memory.clone()),
+        ..Default::default()
+    }));
+    let tracer = Tracer::active(graph.clone(), true).with_strip_events(true);
+    let mut source = tracer.wrap_compiled_node(
+        solid_source(4, 20, [10, 20, 30, 255]),
+        0,
+        "Source",
+        String::new,
+        true,
+        None,
+    );
+    let timing = graph.lock().unwrap().entries[0].timing.clone().unwrap();
+    assert_eq!(source.next().unwrap().unwrap().rows(), 16);
+    poison(&graph);
+    poison(&timing);
+    poison(&memory);
+
+    tracer.appender().unwrap().add_note("kept recording".into());
+    assert_eq!(drain(source.as_mut()), 1);
+    drop(source);
+    let mut full = FullPipelineTrace {
+        graph: graph.lock().unwrap_or_else(PoisonError::into_inner).clone(),
+        ..Default::default()
+    };
+    assert_eq!(full.graph.entries[0].notes, ["kept recording"]);
+    let execution = full.finish_execution();
+    assert_eq!(execution.total_strips, 2);
+    assert_eq!(execution.peak_memory_bytes, 4 * (20 + 16) * 4);
+    let final_memory = execution.memory.last().unwrap();
+    assert_eq!(
+        (final_memory.allocated_bytes, final_memory.allocation_count),
+        (0, 0)
+    );
+    let timing = timing.lock().unwrap_or_else(PoisonError::into_inner);
+    assert_eq!(timing.bytes_processed, 4 * 20 * 4);
+    assert_eq!(timing.strips.len(), 2);
+    assert_eq!(timing.strips[1].strip_num, 1);
+    drop(timing);
+    assert!(full.to_json().contains("\"strip_events\":["));
+    assert!(full.to_text().contains("2 strips"));
+    assert!(full.strip_timing().contains("2 strips"));
 }
 
 // ─── Memory timeline (zenpipe#8) ───

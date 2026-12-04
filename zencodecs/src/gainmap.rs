@@ -40,7 +40,7 @@ pub use zenjpeg::ultrahdr::GainMapMetadata;
 pub use zenjpeg::ultrahdr::GainMap;
 
 // Re-export zencodec gain map types.
-pub use zencodec::gainmap::{GainMapChannel, GainMapParams, GainMapPresence};
+pub use zencodec::gainmap::{GainMapComponent, GainMapMetadata as GainMapParams, GainMapPresence};
 
 /// Transcode a gain-map source (Ultra-HDR JPEG) to a BT.2100 **PQ**
 /// (ST 2084) PNG carrying `cICP` + `cLLI`.
@@ -394,8 +394,8 @@ fn prepare_hdr_png(
     // (`ColorSpace.white()`), set by the reconstruction.
     // Reconstruction may change the working primaries. Use current pixels,
     // not source-file provenance, for both conversion and output tags.
-    let primaries = match pixels.format().color {
-        ColorSpace::Rgb { primaries, .. } => primaries,
+    let primaries = match pixels.format().color() {
+        ColorSpace::Rgb { primaries, .. } => *primaries,
         _ => Primaries::Unknown,
     };
     let primaries_code = primaries.to_cicp().ok_or_else(|| {
@@ -405,11 +405,17 @@ fn prepare_hdr_png(
     })?;
     let white = pixels
         .format()
-        .color
-        .white()
+        .color()
+        .diffuse_white()
         .unwrap_or(DiffuseWhite::BT2408);
-    let target = PixelFormat::RGB16_BT2100_PQ.with_primaries(primaries);
-    let policy = zenpixels_convert::ConvertPolicy::working_linear().with_sdr_white(white);
+    let target = PixelFormat::RGB16_BT2100_PQ
+        .with_primaries(primaries)
+        .map_err(|e| {
+            at!(CodecError::InvalidInput(alloc::format!(
+                "PQ target format: {e}"
+            )))
+        })?;
+    let policy = zenpixels_convert::ConvertPolicy::working_linear().with_diffuse_white(white);
     let pq = zenpixels_convert::ImagePlan::convert(&pixels, &target, &policy)
         .map_err(|e| at!(CodecError::InvalidInput(alloc::format!("PQ quantize: {e}"))))?;
 

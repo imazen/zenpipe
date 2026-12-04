@@ -43,7 +43,8 @@ struct ExpectedOutput {
     format: PixelFormat,
     resolution: Option<zencodec::Resolution>,
 }
-type Held<'a> = ControlledStepper<'a, Box<zencodec::decode::DynControlledDecoder>, Destination>;
+type Held<'a, J = Box<dyn zencodec::encode::DynEncodeJob>> =
+    ControlledStepper<'a, Box<zencodec::decode::DynControlledDecoder>, Destination<J>>;
 
 /// Stage at which a checked transcode failed. Formatting excludes metadata,
 /// input paths, profile contents and application callback error text.
@@ -401,7 +402,7 @@ fn require_primary(info: &ImageInfo) -> Result<(), Cause> {
     if s.pyramid || s.gain_map || s.depth_map || s.segmentation_mattes || s.auxiliary {
         return Err(Refusal::AuxiliaryContent.into());
     }
-    if !matches!(info.gain_map, zencodec::GainMapPresence::Absent) {
+    if !matches!(info.gain_map, zencodec::gainmap::GainMapPresence::Absent) {
         return Err(Refusal::IncompleteGainMapDiscovery.into());
     }
     Ok(())
@@ -413,7 +414,7 @@ fn output_metadata(
     policy: MetadataTransfer,
     format: ImageFormat,
 ) -> Result<Metadata, Cause> {
-    let dst_is_hdr = output_format.color.is_hdr();
+    let dst_is_hdr = output_format.color().is_hdr();
     if info.source_color.content_light_level.is_some()
         || info.source_color.mastering_display.is_some()
         || dst_is_hdr
@@ -439,7 +440,7 @@ fn output_metadata(
 }
 fn requires_alpha(format: &PixelFormat) -> bool {
     matches!(
-        format.color.alpha(),
+        format.color().alpha(),
         zenpixels::AlphaMode::Straight | zenpixels::AlphaMode::Premultiplied
     )
 }
@@ -470,7 +471,7 @@ fn verify_output(
     // PNG palette can preserve arbitrary eight-bit RGB values exactly. Inspect
     // the decoder's native sample representation, without format preferences
     // that could hide a precision loss by requesting an upconversion.
-    if decoded.native_format.layout.sample != format.layout.sample {
+    if decoded.native_format.layout().sample() != format.layout().sample() {
         return Err(Refusal::OutputPrecision.into());
     }
     let meta = actual.metadata();
@@ -479,7 +480,7 @@ fn verify_output(
     }
     let authority = actual.source_color.authoritative_origin();
     if let Some(icc) = &expected.icc_profile {
-        if authority.icc.as_ref() != Some(icc) {
+        if authority.icc() != Some(icc) {
             return Err(Refusal::OutputColor.into());
         }
     } else {
@@ -488,12 +489,12 @@ fn verify_output(
             && matches!(actual.format, ImageFormat::Jpeg | ImageFormat::Png)
             && meta.icc_profile.is_none()
             && meta.cicp.is_none();
-        if !(authority.cicp == Some(cicp) && meta.icc_profile.is_none()) && !implicit_srgb {
+        if !(authority.cicp() == Some(cicp) && meta.icc_profile.is_none()) && !implicit_srgb {
             use zenpixels_convert::icc_profiles::SynthesizedIcc;
             let equivalent = match SynthesizedIcc::for_cicp(cicp) {
                 SynthesizedIcc::Profile(bytes) => {
                     meta.icc_profile.as_deref() == Some(bytes.as_ref())
-                        && (authority.icc.is_some() || authority.cicp == Some(cicp))
+                        && (authority.icc().is_some() || authority.cicp() == Some(cicp))
                 }
                 _ => false,
             };

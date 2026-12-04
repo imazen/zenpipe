@@ -36,6 +36,30 @@ sources`.
 
 ## Known Bugs
 
+- Fixed 2026-11-08: ImageJob and DecodeRequest header probes ignored explicit
+  resource limits. A caller allowing200MP still hit JPEG's default120MP cap
+  before decode. Probes now forward the explicit JPEG pixel budget and enforce
+  the caller's image limits; estimation uses that same probe. Free-function
+  defaults and tighter/disabled-format rejection remain unchanged. Header
+  regressions and a real160,707,647-pixel owned preview pass; see
+  benchmarks/jpeg_probe_limits_2026-11-08.md.
+
+- Fixed 2026-11-07: heatmap-only crop placement could discard a dominant
+  subject to include distant weak speckles in the bounding box. The user
+  identified stretch 00084919 / canvas-1x8-p0 / 9:16, y=637. Both modes now
+  maximize retained squared heatmap mass at their existing crop dimensions.
+  The candidate grid includes all integer maxima of the piecewise box integral;
+  a source-pixel exhaustive oracle checks fractional cell boundaries. Equal
+  mass preserves previous composition; explicit focus-region behavior stays
+  separate. Scratch is linear in map dimensions, with no 2D integral table.
+
+- Fixed 2026-11-07: independently rounded Maximal smart-crop origins/extents
+  could exceed the source by one pixel (400x300, x=38, width=363). Constrain
+  the integer origin while retaining the rounded extent. A transposed-pair
+  regression preserves the original 363-pixel extent and requires in-bounds
+  rectangles. Found by the zensally aspect/refinement evaluation.
+
+
 - Fixed in the optional Pulse candidate (2026-10-29): pipeline execution pulled
   a source before checking cancellation and could finish a sink after a cancelled
   empty pull. New effect controls require zero source reads for pre-cancellation

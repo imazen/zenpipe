@@ -19,6 +19,10 @@ static NEXT_ENGINE_ID: AtomicUsize = AtomicUsize::new(1);
 
 use enough::StopReason;
 use whereat::{At, at};
+use zencodec::advanced::{
+    FactoryRole, ImageDecodeRole, ImageEncodeFactory, ImageEncodeRole, MetadataFields,
+    RegistrationId,
+};
 use zencodec::decode::{DecodeOutput, DynDecoderConfig};
 use zencodec::encode::{EncodeOutput, Fidelity};
 use zencodec::operation::{OperationReport, PolicySet};
@@ -26,9 +30,77 @@ use zencodec::source::NativeBound;
 use zencodec::storage::StorageBudget;
 use zencodec::time::FrameDuration;
 use zencodec::{
-    CodecSet, ColorEmitPolicy, EncodedTransformRole, ImageDecodeRole, ImageEncodeRole, ImageFormat,
-    ImageInfo, JobResources, Metadata, MetadataFields, RegistrationId, ResourceLimits, SharedPulse,
+    CodecSet, ColorEmitPolicy, ImageFormat, ImageInfo, Metadata, ResourceLimits, SharedPulse,
 };
+
+#[cfg(feature = "media")]
+pub use zencodec_media::resources::JobResources;
+
+/// Shared per-run resource admission for still-only builds (when `media` is disabled).
+#[cfg(not(feature = "media"))]
+#[derive(Clone, Debug)]
+pub struct JobResources {
+    limits: ResourceLimits,
+    storage: StorageBudget,
+    pulse: SharedPulse,
+}
+
+#[cfg(not(feature = "media"))]
+impl JobResources {
+    /// Create a shared resource handle for one run.
+    #[must_use]
+    pub fn new(limits: ResourceLimits, storage: StorageBudget, pulse: SharedPulse) -> Self {
+        Self {
+            limits,
+            storage,
+            pulse,
+        }
+    }
+
+    /// Resource limits bound to this run.
+    #[must_use]
+    pub const fn limits(&self) -> &ResourceLimits {
+        &self.limits
+    }
+
+    /// Storage budget bound to this run.
+    #[must_use]
+    pub const fn storage(&self) -> &StorageBudget {
+        &self.storage
+    }
+
+    /// Cancellation / progress pulse bound to this run.
+    #[must_use]
+    pub const fn pulse(&self) -> &SharedPulse {
+        &self.pulse
+    }
+
+    /// Check cooperative cancellation.
+    pub fn check_stop(&self) -> Result<(), StopReason> {
+        use enough::Stop as _;
+        self.pulse.check()
+    }
+}
+
+/// Provider contract for lossless/encoded-domain transforms between `(source_format, target_format)`.
+pub trait EncodedTransformFactory: Send + Sync {
+    /// Human-readable transform capability summary.
+    fn describe(&self) -> &'static str;
+
+    /// Apply a lossless encoded-domain byte transform when supported.
+    fn transform_bytes(
+        &self,
+        input: &[u8],
+        pulse: Option<&dyn zencodec::Pulse>,
+    ) -> Result<Vec<u8>, zencodec::encode::BoxedError>;
+}
+
+/// Typed role for encoded-domain transforms keyed by `(source_format, target_format)`.
+pub enum EncodedTransformRole {}
+impl FactoryRole for EncodedTransformRole {
+    type Key = (ImageFormat, ImageFormat);
+    type Factory = dyn EncodedTransformFactory;
+}
 use zenpixels::{
     AlphaMode, BitPacking, ColorSpace, DiffuseWhite, HlgRendering, Nits, Orientation, PeakSource,
     PixelBuf, PixelFormat, PixelView, Primaries, SampleLayout, SignalRange, Transfer,
@@ -2147,7 +2219,7 @@ pub struct EncodeOffer {
     id: RegistrationId,
     revision: &'static str,
     format: ImageFormat,
-    factory: Arc<dyn zencodec::ImageEncodeFactory>,
+    factory: Arc<dyn ImageEncodeFactory>,
     workspace: NativeBound<u64>,
 }
 
@@ -3371,7 +3443,10 @@ impl Engine {
                     MetadataPolicy::Preserve | MetadataPolicy::PreserveBytes => false,
                     MetadataPolicy::Custom(fields) => {
                         let orig = Metadata::from(i);
-                        let filt = orig.filtered(&zencodec::MetadataPolicy::Custom(fields));
+                        let filt = zenmeta::metadata::filter(
+                            &orig,
+                            &zencodec::MetadataPolicy::Custom(fields),
+                        );
                         orig.exif != filt.exif
                             || orig.xmp != filt.xmp
                             || orig.icc_profile != filt.icc_profile
@@ -3589,7 +3664,7 @@ impl Engine {
         job.set_limits(*eff.resources.limits());
         job.set_pulse(eff.resources.pulse().clone());
 
-        let filtered_meta = metadata.filtered(&intent.metadata.to_zencodec());
+        let filtered_meta = zenmeta::metadata::filter(metadata, &intent.metadata.to_zencodec());
         job.set_unfiltered_metadata(filtered_meta);
 
         let encoder = job.into_encoder().map_err(|e| {
@@ -4954,14 +5029,14 @@ fn validate_sdr_verify_interpretation(fmt: &PixelFormat, role: &str) -> EngineRe
             transfer,
             range,
             alpha,
-            white,
+            diffuse_white: white,
             ..
         }
         | ColorSpace::RgbCustom {
             transfer,
             range,
             alpha,
-            white,
+            diffuse_white: white,
             ..
         } => {
             if fmt.color().primaries() == Some(zenpixels::Primaries::Unknown) {
@@ -5014,7 +5089,7 @@ fn validate_sdr_verify_interpretation(fmt: &PixelFormat, role: &str) -> EngineRe
             transfer,
             range,
             alpha,
-            white,
+            diffuse_white: white,
         } => {
             if *transfer == Transfer::Unknown {
                 return Err(at!(EngineError::simple(

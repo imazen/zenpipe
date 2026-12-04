@@ -3,14 +3,16 @@ use super::*;
 use zencodec::encode::{EncodeDeclaration, EncodePlanError, InputRequirement};
 
 pub(super) trait PreparedJob: Sized {
+    type Job: sink::PendingJob;
     fn prepare(
         request: &operation::EncodeOptions,
         codecs: &CodecSet,
     ) -> Result<Vec<Self>, At<operation::OperationError>>;
     fn offer(&self) -> operation::EncodeOffer;
-    fn into_job(self) -> Box<dyn zencodec::encode::DynEncodeJob>;
+    fn into_job(self) -> Self::Job;
 }
 impl PreparedJob for operation::PreparedEncode {
+    type Job = Box<dyn zencodec::encode::DynEncodeJob>;
     fn prepare(
         request: &operation::EncodeOptions,
         codecs: &CodecSet,
@@ -20,12 +22,13 @@ impl PreparedJob for operation::PreparedEncode {
     fn offer(&self) -> operation::EncodeOffer {
         self.offer()
     }
-    fn into_job(self) -> Box<dyn zencodec::encode::DynEncodeJob> {
+    fn into_job(self) -> Self::Job {
         self.into_job()
     }
 }
 #[cfg(feature = "checked-transcode-async")]
 impl PreparedJob for operation::PreparedSendEncode {
+    type Job = Box<dyn zencodec::encode::DynEncodeJob + Send>;
     fn prepare(
         request: &operation::EncodeOptions,
         codecs: &CodecSet,
@@ -35,7 +38,7 @@ impl PreparedJob for operation::PreparedSendEncode {
     fn offer(&self) -> operation::EncodeOffer {
         self.offer()
     }
-    fn into_job(self) -> Box<dyn zencodec::encode::DynEncodeJob> {
+    fn into_job(self) -> Self::Job {
         self.into_job()
     }
 }
@@ -125,7 +128,7 @@ impl<'request, J: PreparedJob> Execution<'request, J> {
     }
     pub(super) fn advance<R: OperationPolicy + ?Sized>(
         &mut self,
-        held: &mut Held<'_>,
+        held: &mut Held<'_, J::Job>,
         event: Yield<ControlledEvent>,
         resolver: &mut R,
     ) -> Result<bool, Cause> {
@@ -137,15 +140,11 @@ impl<'request, J: PreparedJob> Execution<'request, J> {
                         return Err(Refusal::RepeatedInterpretation.into());
                     }
                     self.stage = Stage::Policy;
-                    let (action, record) = operation::resolve_boundary(
-                        boundary,
-                        resolver,
-                        self.request.preset,
-                        Some(self.codecs.pulse()),
-                    )
-                    .inspect_err(|e| {
-                        self.report.record(e.error().record());
-                    })?;
+                    let (action, record) =
+                        operation::resolve_boundary(boundary, resolver, Some(self.codecs.pulse()))
+                            .inspect_err(|e| {
+                                self.report.record(e.error().record());
+                            })?;
                     self.report.record(record);
                     held.resume(boundary_id, action, Some(self.codecs.pulse()))?;
                     return Ok(false);
@@ -173,12 +172,12 @@ impl<'request, J: PreparedJob> Execution<'request, J> {
                     .clone()
                     .ok_or(Refusal::MissingDescriptor)?;
                 let source_format = zencodec::helpers::pixel_format_for_decoded_pixels(
-                    decoded_format.layout,
+                    decoded_format.layout(),
                     &info.source_color,
-                    Some(&decoded_format.color),
+                    Some(decoded_format.color()),
                 )?;
-                if decoded_format.color.is_hdr()
-                    || source_format.color.is_hdr()
+                if decoded_format.color().is_hdr()
+                    || source_format.color().is_hdr()
                     || info
                         .source_color
                         .cicp
@@ -204,7 +203,7 @@ impl<'request, J: PreparedJob> Execution<'request, J> {
                             self.request
                                 .signaling
                                 .clone()
-                                .unwrap_or(OutputSignaling::SameAsOrigin),
+                                .unwrap_or(OutputSignaling::PreserveOrigin),
                         )
                     };
                 if policy.cms.is_none()
@@ -224,7 +223,7 @@ impl<'request, J: PreparedJob> Execution<'request, J> {
                 let output_format = output_plan.destination_format().clone();
                 let declaration =
                     EncodeDeclaration::new(info.width, info.height, output_format.clone());
-                if !output_format.layout.sample.is_integer() {
+                if !output_format.layout().sample().is_integer() {
                     return Err(Refusal::UnqualifiedSampleType.into());
                 }
                 if requires_alpha(&output_format)
@@ -258,9 +257,10 @@ impl<'request, J: PreparedJob> Execution<'request, J> {
                     let mut job = prepared.into_job();
                     // Retention is an explicit request choice. Bind the
                     // actual carriers before the joint resolver runs.
-                    job.set_unfiltered_metadata(metadata.clone());
+                    use sink::PendingJob as _;
+                    job.as_job_mut().set_unfiltered_metadata(metadata.clone());
                     if let Some(resolution) = resolution {
-                        if let Err(cause) = job.try_set_resolution(resolution) {
+                        if let Err(cause) = job.as_job_mut().try_set_resolution(resolution) {
                             rejections.push(operation::RouteRejection {
                                 preference_index: offer.preference_index,
                                 fidelity: offer.fidelity,
@@ -274,7 +274,7 @@ impl<'request, J: PreparedJob> Execution<'request, J> {
                     // the joint question: a route that cannot accept one
                     // ordered row pass, or refuses this color, is excluded
                     // here with its native cause instead of after selection.
-                    let plan = match job.plan_encode(&declaration) {
+                    let plan = match job.as_job().plan_encode(&declaration) {
                         Ok(plan) => plan,
                         Err(cause) => {
                             rejections.push(operation::RouteRejection {
@@ -347,7 +347,6 @@ impl<'request, J: PreparedJob> Execution<'request, J> {
                     boundary,
                     &offers,
                     resolver,
-                    self.request.preset,
                     Some(self.codecs.pulse()),
                 )
                 .inspect_err(|e| {
@@ -364,8 +363,7 @@ impl<'request, J: PreparedJob> Execution<'request, J> {
                     format: output_format,
                     resolution,
                 };
-                let encoder = job.into_encoder()?;
-                held.sink_mut().install(rows, encoder, plan)?;
+                held.sink_mut().install(rows, job, plan)?;
                 held.resume(
                     boundary_id,
                     BoundaryAction::AdoptInterpretation,
@@ -390,13 +388,16 @@ impl<'request, J: PreparedJob> Execution<'request, J> {
         }
         Ok(false)
     }
-    fn revalidate(&self, held: &Held<'_>) -> Result<(), Cause> {
+    fn revalidate(&self, held: &Held<'_, J::Job>) -> Result<(), Cause> {
         let Phase::Selected { source, .. } = &self.phase else {
             return Err(Refusal::MissingRoute.into());
         };
         source.check(held.info().ok_or(Refusal::MissingImageInfo)?)
     }
-    pub(super) fn finish(&mut self, destination: Destination) -> Result<EncodeOutput, Cause> {
+    pub(super) fn finish(
+        &mut self,
+        destination: Destination<J::Job>,
+    ) -> Result<EncodeOutput, Cause> {
         let Phase::Selected { expected, .. } =
             core::mem::replace(&mut self.phase, Phase::Verifying)
         else {
@@ -460,6 +461,7 @@ mod tests {
     static PREPARATIONS: AtomicUsize = AtomicUsize::new(0);
     struct RecordingJob;
     impl PreparedJob for RecordingJob {
+        type Job = Box<dyn zencodec::encode::DynEncodeJob>;
         fn prepare(
             _: &operation::EncodeOptions,
             _: &CodecSet,
@@ -470,7 +472,7 @@ mod tests {
         fn offer(&self) -> operation::EncodeOffer {
             unreachable!("workspace refuses before offers")
         }
-        fn into_job(self) -> Box<dyn zencodec::encode::DynEncodeJob> {
+        fn into_job(self) -> Self::Job {
             unreachable!("workspace refuses before jobs")
         }
     }
@@ -550,7 +552,7 @@ mod tests {
     #[test]
     fn selected_route_rejects_late_metadata_and_unannounced_done_drift() {
         let mut original = ImageInfo::new(1, 1, ImageFormat::Png);
-        original.gain_map = zencodec::GainMapPresence::Absent;
+        original.gain_map = zencodec::gainmap::GainMapPresence::Absent;
         let changes: &[fn(&mut ImageInfo)] = &[
             |i| i.source_color.icc_profile = Some(Arc::from(&b"late ICC"[..])),
             |i| i.embedded_metadata.exif = Some(Arc::from(&b"late EXIF"[..])),

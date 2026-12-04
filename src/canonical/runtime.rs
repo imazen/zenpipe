@@ -24,11 +24,12 @@ use alloc::vec::Vec;
 use core::num::NonZeroU32;
 
 use whereat::at;
+use zencodec::advanced::{ImageDecodeRole, ImageEncodeRole};
 use zencodec::encode::Fidelity;
 #[cfg(feature = "media")]
 use zencodec::time::Timestamp;
 use zencodec::time::{FrameDuration, TimeBase};
-use zencodec::{ImageEncodeRole, ImageFormat, Metadata, ResourceLimits, SharedPulse};
+use zencodec::{ImageFormat, Metadata, ResourceLimits, SharedPulse};
 use zencodecs::Stop;
 #[cfg(feature = "media")]
 use zencodecs::engine::TargetFormat;
@@ -1650,7 +1651,8 @@ impl<'io> PreparedJob<'io> {
             LoopCount::Unspecified | _ => None,
         };
         job.set_loop_count(loop_u32);
-        let filtered_meta = metadata.filtered(&enc.intent.metadata.to_zencodec());
+        let filtered_meta =
+            zencodecs::filter_metadata(metadata, &enc.intent.metadata.to_zencodec());
         job.set_unfiltered_metadata(filtered_meta);
 
         let mut anim_enc = job.into_animation_frame_encoder().map_err(|e| {
@@ -1670,7 +1672,7 @@ impl<'io> PreparedJob<'io> {
             })?;
             if *buf.format() == PixelFormat::RGBA8_SRGB {
                 let _ = anim_enc
-                    .push_frame_timed(buf.as_view(), dur, Some(eff.resources.pulse()))
+                    .push_frame(buf.as_view(), dur, Some(eff.resources.pulse()))
                     .map_err(|e| at!(PipeError::Op(format!("animation push_frame failed: {e}"))))?;
             } else {
                 let rgba = convert_pixel_buf(
@@ -1685,7 +1687,7 @@ impl<'io> PreparedJob<'io> {
                 let rgba_sz =
                     (rgba.as_view().row_bytes() as u64).saturating_mul(u64::from(rgba.height()));
                 let push_res = anim_enc
-                    .push_frame_timed(rgba.as_view(), dur, Some(eff.resources.pulse()))
+                    .push_frame(rgba.as_view(), dur, Some(eff.resources.pulse()))
                     .map_err(|e| at!(PipeError::Op(format!("animation push_frame failed: {e}"))));
                 drop(rgba);
                 mem.release(rgba_sz);
@@ -2055,7 +2057,7 @@ fn decode_encoded_animation(
     }
     let entry = match engine
         .codecs()
-        .factories::<zencodec::ImageDecodeRole>(&fmt)
+        .factories::<ImageDecodeRole>(&fmt)
         .find(|e| e.id == *offer.id())
     {
         Some(e) => e,
@@ -3304,7 +3306,7 @@ fn exec_filter<'io>(
             let (primaries, white, has_alpha) = match *src_fmt.color() {
                 ColorSpace::Rgb {
                     primaries,
-                    white,
+                    diffuse_white: white,
                     alpha,
                     ..
                 } => (
@@ -3325,7 +3327,7 @@ fn exec_filter<'io>(
                     primaries,
                     transfer: Transfer::Linear,
                     range: SignalRange::Full,
-                    white: Some(white),
+                    diffuse_white: Some(white),
                     alpha: if has_alpha {
                         AlphaMode::Straight
                     } else {

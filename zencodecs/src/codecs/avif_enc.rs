@@ -151,9 +151,12 @@ pub(crate) fn encode_with_precomputed_gainmap(
 
     // Step 4: Encode the base image through the normal trait path
     use zencodec::encode::{EncodeJob as _, Encoder as _};
-    let mut job = enc.job().with_unfiltered_metadata(
-        source_metadata.filtered(&zencodec::MetadataPolicy::PreserveExact),
-    );
+    let mut job = enc
+        .job()
+        .with_unfiltered_metadata(zenmeta::metadata::filter(
+            &source_metadata,
+            &zencodec::MetadataPolicy::PreserveExact,
+        ));
     if let Some(lim) = limits {
         job = job.with_limits(crate::limits::to_resource_limits(lim));
     }
@@ -210,6 +213,7 @@ fn extract_av1_from_avif(avif_data: &[u8]) -> crate::error::Result<alloc::vec::V
 #[cfg(all(test, feature = "avif-decode", feature = "jpeg-ultrahdr"))]
 mod pulse_tests {
     use super::*;
+    use alloc::{vec, vec::Vec};
     use zencodec::enough::{Stop, StopReason};
     use zencodec::how_far::{Child, Execution, PhaseSpec, PlanError, Pulse, Report};
 

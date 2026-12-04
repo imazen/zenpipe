@@ -11,7 +11,8 @@
 
 #[cfg(feature = "media")]
 use alloc::sync::Arc;
-use zencodec::{CodecSet, RegistrationError, RegistrationId};
+use zencodec::CodecSet;
+use zencodec::advanced::{RegistrationError, RegistrationId};
 
 /// Standard reverse-DNS registration identifiers for built-in zen providers.
 pub mod ids {

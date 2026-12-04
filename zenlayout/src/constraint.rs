@@ -367,7 +367,10 @@ impl Rect {
     /// and `[y, y + height) ⊆ [0, bounds.height)` without `u32` overflow.
     #[inline]
     pub const fn checked_within(self, bounds: Size) -> bool {
-        match (self.x.checked_add(self.width), self.y.checked_add(self.height)) {
+        match (
+            self.x.checked_add(self.width),
+            self.y.checked_add(self.height),
+        ) {
             (Some(x_end), Some(y_end)) => x_end <= bounds.width && y_end <= bounds.height,
             _ => false,
         }
@@ -398,12 +401,7 @@ impl Rect {
     /// clamped cleanly to `[0, bounds.width) × [0, bounds.height)`.
     ///
     /// Returns `None` if `self` is not strictly within `bounds` (or overflows `u32`).
-    pub const fn checked_expand_halo(
-        self,
-        bounds: Size,
-        halo_x: u32,
-        halo_y: u32,
-    ) -> Option<Self> {
+    pub const fn checked_expand_halo(self, bounds: Size, halo_x: u32, halo_y: u32) -> Option<Self> {
         if !self.checked_within(bounds) {
             return None;
         }

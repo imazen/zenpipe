@@ -101,6 +101,8 @@ use alloc::collections::VecDeque;
 use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
+#[cfg(feature = "std")]
+use std::sync::PoisonError;
 
 use crate::error::{PipeError, PipeResult};
 use crate::format::PixelFormat;
@@ -1677,6 +1679,8 @@ impl<L: TileLayout, S: TileStore> TileWriter for PyramidWriter<L, S> {
         }
         // Parallel encode: `threads` workers pull tiles by index; results
         // land in a per-tile slot so store writes stay in raster order.
+        // Encoders run outside the locks. Each slot receives one complete
+        // result, and a worker panic unwinds the scope before store writes.
         let workers = self.threads.min(keep.len());
         let next = core::sync::atomic::AtomicUsize::new(0);
         let slots: Vec<std::sync::Mutex<Option<PipeResult<Vec<u8>>>>> = (0..keep.len())
@@ -1692,14 +1696,14 @@ impl<L: TileLayout, S: TileStore> TileWriter for PyramidWriter<L, S> {
                             break;
                         }
                         let r = encode(keep[i].clone());
-                        *slots[i].lock().unwrap_or_else(|e| e.into_inner()) = Some(r);
+                        *slots[i].lock().unwrap_or_else(PoisonError::into_inner) = Some(r);
                     }
                 });
             }
         });
         let results = slots
             .into_iter()
-            .map(|m| m.into_inner().unwrap_or_else(|e| e.into_inner()));
+            .map(|m| m.into_inner().unwrap_or_else(PoisonError::into_inner));
         for (t, r) in keep.iter().zip(results) {
             let bytes = r.ok_or_else(|| {
                 at!(PipeError::Op(String::from(

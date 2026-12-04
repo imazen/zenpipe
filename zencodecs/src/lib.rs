@@ -189,6 +189,7 @@ pub use codec_id::CodecId;
 pub use codecs::jpeg::codec_config_for_preset as jpeg_codec_config_for_preset;
 pub use decision::FormatDecision;
 pub use decode::{DecodeOutput, DecodeRequest};
+pub use dispatch::DynStreamingEncoder;
 pub use dispatch::{AnyEncoder, ConfiguredJob, StreamingEncoder};
 pub use encode::{EncodeOutput, EncodeRequest};
 pub use engine::{
@@ -237,6 +238,13 @@ pub use transcode::{
 };
 pub use zencodec::ImageFormat;
 pub use zencodec::Metadata;
+
+/// Apply a retention [`MetadataPolicy`] to extracted [`Metadata`] and reconcile
+/// its embedded EXIF orientation tag against `metadata.orientation`.
+#[must_use]
+pub fn filter_metadata(metadata: &Metadata, policy: &MetadataPolicy) -> Metadata {
+    zenmeta::metadata::filter(metadata, policy)
+}
 pub use zencodec::decode::SourceColor;
 /// New in zencodec 0.1.21: field-level metadata retention ([`MetadataPolicy`])
 /// and color-carrier emission ([`ColorEmitPolicy`]). Set them on an
@@ -263,22 +271,48 @@ pub use gainmap::decode_gain_map_source;
 pub use gainmap::transcode_to_hdr_pq_png;
 #[cfg(feature = "jpeg-ultrahdr")]
 pub use gainmap::{DecodedGainMap, GainMap, GainMapMetadata, GainMapSource};
+pub use zencodec::decode::GainMapRender;
 pub use zencodec::gainmap::{
-    GainMapDirection, GainMapInfo, GainMapParams, GainMapPresence, GainMapRender,
+    GainMapDirection, GainMapInfo, GainMapMetadata as GainMapParams, GainMapPresence,
 };
 
 // zencodec trait re-exports
 pub use zencodec::decode::{
-    DecodeJob, DecodePolicy, DecodeRowSink, DecoderConfig, DynAnimationFrameDecoder,
-    DynStreamingDecoder, OutputInfo,
+    AnimationFrame, DecodeJob, DecodePolicy, DecodeRowSink, DecoderConfig,
+    DynAnimationFrameDecoder, DynStreamingDecoder, OutputInfo, OwnedAnimationFrame,
 };
 pub use zencodec::encode::{
-    DynAnimationFrameEncoder, DynEncoder, EncodeJob, EncodePolicy, EncoderConfig,
+    DynAnimationFrameEncoder, DynEncoder, DynRowEncoder, EncodeJob, EncodePolicy, EncoderConfig,
 };
-pub use zencodec::{AnimationFrame, OwnedAnimationFrame};
 
-// Pixel conversion helpers (zenpixels-convert 0.5 free functions)
-pub use zenpixels_convert::{to_bgra8, to_gray8_if_opaque, to_rgb8_if_opaque, to_rgba8};
+// Pixel conversion helpers (delegating to zenpixels-convert 0.5 ImagePlan)
+/// Convert pixels to RGB8 sRGB if opaque, or RGBA8 sRGB if translucent.
+pub fn to_rgb8_if_opaque<S: zenpixels_convert::PixelSource + ?Sized>(
+    src: &S,
+) -> core::result::Result<zenpixels::PixelBuf, whereat::At<zenpixels_convert::ConvertError>> {
+    zenpixels_convert::ImagePlan::to_rgb8_if_opaque(src)
+}
+
+/// Convert pixels to RGBA8 sRGB.
+pub fn to_rgba8<S: zenpixels_convert::PixelSource + ?Sized>(
+    src: &S,
+) -> core::result::Result<zenpixels::PixelBuf, whereat::At<zenpixels_convert::ConvertError>> {
+    zenpixels_convert::ImagePlan::to_rgba8(src)
+}
+
+/// Convert pixels to BGRA8 sRGB.
+pub fn to_bgra8<S: zenpixels_convert::PixelSource + ?Sized>(
+    src: &S,
+) -> core::result::Result<zenpixels::PixelBuf, whereat::At<zenpixels_convert::ConvertError>> {
+    zenpixels_convert::ImagePlan::to_bgra8(src)
+}
+
+/// Convert pixels to Gray8 sRGB if opaque, or RGBA8 sRGB if translucent.
+pub fn to_gray8_if_opaque<S: zenpixels_convert::PixelSource + ?Sized>(
+    src: &S,
+) -> core::result::Result<zenpixels::PixelBuf, whereat::At<zenpixels_convert::ConvertError>> {
+    zenpixels_convert::ImagePlan::to_gray8_if_opaque(src)
+}
 
 #[cfg(feature = "png")]
 pub use zenpng::{PngDecodeJob, PngDecoderConfig, PngEncodeJob, PngEncoderConfig};

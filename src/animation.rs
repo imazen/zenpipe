@@ -368,7 +368,7 @@ impl FrameSink {
         })?;
 
         let _ = encoder
-            .push_frame_timed(pixels, duration, pulse)
+            .push_frame(pixels, duration, pulse)
             .map_err(codec_failure)?;
 
         self.rows_accumulated = 0;

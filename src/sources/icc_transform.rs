@@ -14,6 +14,7 @@
 //! ```
 
 use alloc::boxed::Box;
+use alloc::string::ToString as _;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
@@ -99,7 +100,7 @@ impl IccTransformSource {
         .map_err(|error| at!(PipeError::Op(error.to_string())))?;
 
         let transform = cms
-            .build_transform(&src_fmt, &dst_fmt)
+            .build_transform(&src_fmt, &dst_fmt, None)
             .map_err(|e| at!(PipeError::Op(alloc::format!("ICC transform failed: {e:?}"))))?;
 
         Ok(Self {

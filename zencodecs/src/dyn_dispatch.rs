@@ -662,8 +662,8 @@ pub(crate) fn dyn_animation_frame_encoder(
                 job = job.with_limits(to_resource_limits(lim));
             }
             if let Some(meta) = _params.metadata {
-                let filtered =
-                    crate::color_fit::exif_color_space(meta).filtered(&_params.metadata_policy);
+                let meta = crate::color_fit::exif_color_space(meta);
+                let filtered = zenmeta::metadata::filter(&meta, &_params.metadata_policy);
                 job = job.with_unfiltered_metadata(filtered);
             }
             if let Some(mode) = _params.orientation_mode {

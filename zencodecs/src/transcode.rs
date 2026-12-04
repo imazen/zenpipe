@@ -22,10 +22,11 @@
 use alloc::boxed::Box;
 use alloc::vec::Vec;
 
+use crate::dispatch::DynStreamingEncoder;
 use enough::Stop as _;
 use zencodec::MetadataPolicy;
 use zencodec::decode::{DecodeRowSink, RowStrip, SinkError};
-use zencodec::encode::{DynEncoder, EncodeOutput};
+use zencodec::encode::EncodeOutput;
 use zenpixels::{PixelFormat, PixelView, PixelViewMut};
 
 use crate::decision::FormatDecision;
@@ -1039,7 +1040,7 @@ pub fn reconstruct_jpeg_from_jxl(jxl: &[u8]) -> Result<Option<Vec<u8>>> {
 /// let output = sink.finish_encode()?;
 /// ```
 pub struct TranscodeSink<'a> {
-    encoder: Option<Box<dyn DynEncoder + 'a>>,
+    encoder: Option<Box<dyn DynStreamingEncoder + 'a>>,
     supported: &'static [PixelFormat],
     /// What the encoder's `begin` reported (set when the decoder declared
     /// the image).
@@ -1073,7 +1074,10 @@ impl<'a> TranscodeSink<'a> {
     /// `encoder` — the `DynEncoder` to push strips into.
     /// `supported` — the encoder's supported pixel formats
     ///   (from `EncoderConfig::supported_pixel_formats()`).
-    pub fn new(encoder: Box<dyn DynEncoder + 'a>, supported: &'static [PixelFormat]) -> Self {
+    pub fn new(
+        encoder: Box<dyn DynStreamingEncoder + 'a>,
+        supported: &'static [PixelFormat],
+    ) -> Self {
         Self {
             encoder: Some(encoder),
             supported,
@@ -1274,7 +1278,7 @@ impl DecodeRowSink for TranscodeSink<'_> {
     fn provide_next_buffer(
         &mut self,
         strip: RowStrip,
-        pixel_format: PixelFormat,
+        pixel_format: &PixelFormat,
     ) -> core::result::Result<PixelViewMut<'_>, SinkError> {
         // The previous buffer (if any) has been fully written by the decoder.
         // Forward it to the encoder before providing the next buffer.
@@ -1294,7 +1298,7 @@ impl DecodeRowSink for TranscodeSink<'_> {
         let pending = self.pending.insert(PendingStrip {
             width,
             height,
-            format: pixel_format,
+            format: pixel_format.clone(),
         });
 
         PixelViewMut::new(

@@ -108,7 +108,7 @@ impl<S: Source> PipelineRows<S> {
     ) -> PipeResult<()> {
         if first != self.next_y
             || rows.width() != self.description.width
-            || rows.format() != &self.description.descriptor
+            || rows.format() != &self.description.pixel_format
         {
             return Err(refused(Refusal::RowOrder));
         }
@@ -136,7 +136,7 @@ impl<S: Source> PipelineRows<S> {
             };
             let available = strip.height();
             if strip.width() != self.description.width
-                || strip.format() != &self.description.descriptor
+                || strip.format() != &self.description.pixel_format
                 || available == 0
             {
                 return Err(refused(Refusal::SourceChanged));

@@ -22,13 +22,13 @@
 //! // svg is a complete SVG document string
 //! ```
 
+use crate::orientation::OrientationExt;
 #[cfg(not(feature = "std"))]
 use alloc::format;
 #[cfg(not(feature = "std"))]
 use alloc::string::String;
 #[cfg(not(feature = "std"))]
 use alloc::vec::Vec;
-use crate::orientation::OrientationExt;
 
 use crate::constraint::Size;
 use crate::plan::{IdealLayout, LayoutPlan};

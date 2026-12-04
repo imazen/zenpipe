@@ -488,7 +488,7 @@ fn jpeg_controlled_strips_equal_the_one_shot_decode() {
         .unwrap();
         let file = config.job().encode(pixels).unwrap().into_vec();
         let one_shot = CodecDecodeOptions::new().decode(&codecs, &file).unwrap();
-        let reference_pixels = one_shot.output().pixels();
+        let reference_pixels = one_shot.pixels();
         let mut reference = Vec::new();
         for r in 0..reference_pixels.height() {
             reference.extend_from_slice(reference_pixels.row(r));

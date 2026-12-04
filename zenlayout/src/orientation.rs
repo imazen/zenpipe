@@ -149,14 +149,38 @@ mod tests {
 
     #[test]
     fn transform_dimensions_all() {
-        assert_eq!(Orientation::Identity.transform_dimensions(100, 200), Size::new(100, 200));
-        assert_eq!(Orientation::FlipH.transform_dimensions(100, 200), Size::new(100, 200));
-        assert_eq!(Orientation::Rotate180.transform_dimensions(100, 200), Size::new(100, 200));
-        assert_eq!(Orientation::FlipV.transform_dimensions(100, 200), Size::new(100, 200));
-        assert_eq!(Orientation::Transpose.transform_dimensions(100, 200), Size::new(200, 100));
-        assert_eq!(Orientation::Rotate90.transform_dimensions(100, 200), Size::new(200, 100));
-        assert_eq!(Orientation::Transverse.transform_dimensions(100, 200), Size::new(200, 100));
-        assert_eq!(Orientation::Rotate270.transform_dimensions(100, 200), Size::new(200, 100));
+        assert_eq!(
+            Orientation::Identity.transform_dimensions(100, 200),
+            Size::new(100, 200)
+        );
+        assert_eq!(
+            Orientation::FlipH.transform_dimensions(100, 200),
+            Size::new(100, 200)
+        );
+        assert_eq!(
+            Orientation::Rotate180.transform_dimensions(100, 200),
+            Size::new(100, 200)
+        );
+        assert_eq!(
+            Orientation::FlipV.transform_dimensions(100, 200),
+            Size::new(100, 200)
+        );
+        assert_eq!(
+            Orientation::Transpose.transform_dimensions(100, 200),
+            Size::new(200, 100)
+        );
+        assert_eq!(
+            Orientation::Rotate90.transform_dimensions(100, 200),
+            Size::new(200, 100)
+        );
+        assert_eq!(
+            Orientation::Transverse.transform_dimensions(100, 200),
+            Size::new(200, 100)
+        );
+        assert_eq!(
+            Orientation::Rotate270.transform_dimensions(100, 200),
+            Size::new(200, 100)
+        );
     }
 
     #[test]

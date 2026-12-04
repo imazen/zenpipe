@@ -154,7 +154,7 @@ fn oriented_png_input(o: zencodec::Orientation) -> (Vec<u8>, Vec<u8>) {
             samples.extend_from_slice(&[(x * 2) as u8, (y * 3) as u8, ((x * 7) ^ (y * 5)) as u8]);
         }
     }
-    let mut exif = zencodec::exif::Exif::new(zencodec::exif::TextEncoding::Ascii);
+    let mut exif = zenmeta::exif::Exif::new(zenmeta::exif::TextEncoding::Ascii);
     exif.set_orientation(o);
     #[allow(deprecated)] // compatibility writer; authoring a fixture
     let exif = exif.to_bytes();
@@ -200,7 +200,7 @@ fn displayed(bytes: &[u8]) -> (u32, u32, Vec<u8>) {
         .info()
         .exif_metadata
         .as_deref()
-        .and_then(zencodec::exif::Exif::parse)
+        .and_then(zenmeta::exif::Exif::parse)
         .and_then(|e| e.orientation())
         .unwrap_or(zencodec::Orientation::Identity);
     let o = zenlayout::Orientation::from_exif(orientation.to_exif()).unwrap();

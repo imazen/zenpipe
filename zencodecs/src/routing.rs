@@ -9,7 +9,8 @@ use alloc::collections::BTreeSet;
 use alloc::vec::Vec;
 use core::fmt;
 
-use zencodec::{ImageFormat, RegistrationId};
+use zencodec::ImageFormat;
+use zencodec::advanced::RegistrationId;
 
 #[cfg(feature = "media")]
 use zencodec_media::registry::ContainerId;

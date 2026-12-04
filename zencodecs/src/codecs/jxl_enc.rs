@@ -128,9 +128,12 @@ pub(crate) fn encode_with_precomputed_gainmap(
 
     // 6. Encode the base image through the normal trait-based path
     use zencodec::encode::{EncodeJob, Encoder, EncoderConfig};
-    let job = enc.job().with_unfiltered_metadata(
-        source_metadata.filtered(&zencodec::MetadataPolicy::PreserveExact),
-    );
+    let job = enc
+        .job()
+        .with_unfiltered_metadata(zenmeta::metadata::filter(
+            &source_metadata,
+            &zencodec::MetadataPolicy::PreserveExact,
+        ));
     let encoder = job
         .encoder()
         .map_err(|e| at!(crate::CodecError::from_codec(ImageFormat::Jxl, e)))?;

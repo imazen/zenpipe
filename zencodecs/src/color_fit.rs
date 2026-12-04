@@ -239,7 +239,7 @@ fn source_format(
                         transfer,
                         range,
                         alpha,
-                        white: fmt.color().white(),
+                        diffuse_white: fmt.color().diffuse_white(),
                     },
                 )
             } else {
@@ -253,7 +253,7 @@ fn source_format(
                         transfer,
                         range,
                         alpha,
-                        white: fmt.color().white(),
+                        diffuse_white: fmt.color().diffuse_white(),
                     },
                 )
             }
@@ -302,7 +302,7 @@ fn target_format_for_cicp(
                 transfer,
                 range,
                 alpha,
-                white: None,
+                diffuse_white: None,
             },
         )
     } else {
@@ -314,7 +314,7 @@ fn target_format_for_cicp(
                 transfer,
                 range,
                 alpha,
-                white: None,
+                diffuse_white: None,
             },
         )
     }
@@ -421,10 +421,10 @@ pub(crate) fn fit_to_supported(
         return Ok(None);
     };
     let target = negotiated.format();
-    if primaries_and_transfer(&target) == primaries_and_transfer(desc) {
+    if primaries_and_transfer(target) == primaries_and_transfer(desc) {
         return Ok(None);
     }
-    let Some((target_p, target_t)) = primaries_and_transfer(&target) else {
+    let Some((target_p, target_t)) = primaries_and_transfer(target) else {
         return Ok(None);
     };
     let (Some(p), Some(t)) = (target_p.to_cicp(), target_t.to_cicp()) else {
@@ -437,7 +437,7 @@ pub(crate) fn fit_to_supported(
     if matches!(source, Source::Icc(_)) {
         return Ok(None);
     }
-    let converted = convert_to(pixels, &source, target_cicp, &target)?;
+    let converted = convert_to(pixels, &source, target_cicp, target)?;
     let mut out = meta.clone();
     out.icc_profile = None;
     out.cicp = Some(target_cicp);

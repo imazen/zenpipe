@@ -24,7 +24,7 @@ pub const RGBAF32_LINEAR_PREMUL: PixelFormat = PixelFormat::new_const(
         primaries: Primaries::Bt709,
         transfer: Transfer::Linear,
         range: SignalRange::Full,
-        white: None,
+        diffuse_white: None,
         alpha: AlphaMode::Premultiplied,
     },
 );
@@ -45,7 +45,7 @@ pub const RGBA8_LINEAR: PixelFormat = PixelFormat::new_const(
         primaries: Primaries::Bt709,
         transfer: Transfer::Linear,
         range: SignalRange::Full,
-        white: None,
+        diffuse_white: None,
         alpha: AlphaMode::Straight,
     },
 );
@@ -58,7 +58,7 @@ pub const RGBAF32_SRGB: PixelFormat = PixelFormat::new_const(
         primaries: Primaries::Bt709,
         transfer: Transfer::Srgb,
         range: SignalRange::Full,
-        white: None,
+        diffuse_white: None,
         alpha: AlphaMode::Straight,
     },
 );

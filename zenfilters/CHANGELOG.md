@@ -56,7 +56,7 @@
     (perceptual OKLab, dither disabled), which gives a more faithful flat than the
     built-in OKLab k-means. `Describe` schema + 7 tests.
   - `examples/clipart_flatten_demo.rs`: red diff heatmaps + zensim-scored
-    before/after/diff over a clipart dir, with a `--cartoon` knob. (f45ca9b, 8aea1c5)
+    before/after/diff over a clipart dir, with a `--cartoon` knob. (9169f05, a0aa8a0)
 - `BackgroundFlatten` filter: conservative, automated white-background flattening
   for e-commerce product photos. Estimates the border background and skips
   non-white-background shots (with a central-subject gate that rejects bright
@@ -66,15 +66,15 @@
   flatten uniformly; eases the background to pure white with a shadow-preserving
   soft knee and a max-lift cap; neutralizes background color cast; and removes
   halos/fringes in the silhouette-side band (guided-filter smoothing + overshoot
-  clamp + chroma decontamination). `Describe` schema included. (3646257, 87f0201, 6a78411, d3ab689)
+  clamp + chroma decontamination). `Describe` schema included. (85b0ff9, 87f0201, 6a78411, 58d5304)
 - `metric_gate` module: `MetricGated<M>` wraps any filter with a perceptual
   quality gate — apply, score the change with a pluggable `QualityMetric`, then
   binary-search the edit strength back under a just-noticeable threshold (or skip).
   Any `Fn(&OklabPlanes, &OklabPlanes) -> f32` is a metric, so zensim et al. plug
-  in without new dependencies; `OklabDeltaMetric` is a zero-dep default. (e9019c5)
+  in without new dependencies; `OklabDeltaMetric` is a zero-dep default. (d01526a)
 - `whitebg_corpus` example (experimental): runs `BackgroundFlatten` over synthetic
   white-bg scenes + CID22 safety samples + a `--input` dir, scores with zensim,
-  scales back / skips, and writes before/after/diff images + a CSV report. (d3ab689)
+  scales back / skips, and writes before/after/diff images + a CSV report. (58d5304)
 
 ## 0.1.0 — 2026-04-01
 

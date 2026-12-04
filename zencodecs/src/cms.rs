@@ -345,7 +345,7 @@ pub fn srgb_transform_icc(
     let dst_icc = srgb_icc_profile();
 
     // 0. CICP declared authoritative over an ICC that is also present.
-    if source_color.color_authority == zencodec::ColorAuthority::Cicp
+    if source_color.color_authority == zencodec::decode::ColorAuthority::Cicp
         && let Some(cicp_val) = source_color.cicp
     {
         if cicp_val.color_primaries == 1 && cicp_val.transfer_characteristics == 13 {
@@ -454,7 +454,8 @@ mod tests {
     /// the colour authority; with ICC authority the ICC is used.
     #[test]
     fn cicp_authority_outranks_a_disagreeing_icc() {
-        use zencodec::{Cicp, ColorAuthority};
+        use zencodec::Cicp;
+        use zencodec::decode::ColorAuthority;
         let adobe = zenpixels_convert::icc_profiles::ADOBE_RGB.to_vec();
         let both = zencodec::decode::SourceColor::default()
             .with_cicp(Cicp::DISPLAY_P3)

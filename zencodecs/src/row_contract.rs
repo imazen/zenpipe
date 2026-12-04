@@ -1,9 +1,10 @@
 //! Enforce the shared row protocol around dispatched codec implementations.
 
+use crate::dispatch::DynStreamingEncoder;
 use crate::{ImageFormat, Limits};
 use alloc::boxed::Box;
 use alloc::vec::Vec;
-use zencodec::encode::{BoxedError, DynEncoder, EncodeOutput, OutputTiming};
+use zencodec::encode::{BoxedError, EncodeOutput, OutputTiming};
 use zenpixels::{PixelFormat, PixelView, PixelViewMut};
 
 /// Empty inputs accepted by the bitmap encoders stay accepted.
@@ -27,7 +28,7 @@ pub(crate) fn check_dimensions(
 }
 
 pub(crate) struct RowEncoder {
-    inner: Box<dyn DynEncoder + Send>,
+    inner: Box<dyn DynStreamingEncoder + Send>,
     format: ImageFormat,
     limits: Limits,
     orientation: zencodec::Orientation,
@@ -43,7 +44,7 @@ pub(crate) struct RowEncoder {
 
 impl RowEncoder {
     pub(crate) fn new(
-        inner: Box<dyn DynEncoder + Send>,
+        inner: Box<dyn DynStreamingEncoder + Send>,
         format: ImageFormat,
         limits: Limits,
         orientation: zencodec::Orientation,
@@ -89,7 +90,7 @@ impl RowEncoder {
     }
 }
 
-impl DynEncoder for RowEncoder {
+impl DynStreamingEncoder for RowEncoder {
     fn preferred_strip_height(&self) -> u32 {
         self.inner.preferred_strip_height()
     }
@@ -269,17 +270,6 @@ impl DynEncoder for RowEncoder {
             .checked_add(output.len() as u64)
             .ok_or("encoded byte count overflow")?;
         limits.check_output_size(total)?;
-        Ok(output)
-    }
-
-    fn encode_from(
-        self: Box<Self>,
-        source: &mut dyn FnMut(u32, PixelViewMut<'_>) -> usize,
-    ) -> core::result::Result<EncodeOutput, BoxedError> {
-        self.one_shot()?;
-        let limits = self.limits;
-        let output = self.inner.encode_from(source)?;
-        limits.check_output_size(output.len() as u64)?;
         Ok(output)
     }
 }

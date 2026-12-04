@@ -18,7 +18,7 @@ use crate::format::PixelFormat;
 use crate::graph::{EdgeKind, NodeOp, PipelineGraph};
 use crate::sources::MaterializedSource;
 
-use zencodec::GainMapParams;
+use zencodec::gainmap::GainMapMetadata as GainMapParams;
 use zenlayout::{DecoderOffer, DecoderRequest, IdealLayout, LayoutPlan, Orientation, Size};
 use zenresize::Filter;
 
@@ -501,7 +501,7 @@ mod tests {
         );
 
         let kind = SidecarKind::GainMap {
-            params: GainMapParams::default(),
+            params: GainMapParams::sdr_to_hdr_stops(2.0).unwrap(),
         };
 
         let source = SolidSource::new(1000, 750);

@@ -16,13 +16,15 @@
 //! let config = TraceConfig::metadata_only();
 //! let (source, trace) = graph.compile_traced(sources, &config)?;
 //! // drain pipeline...
-//! let trace = trace.lock().unwrap();
+//! let trace = trace.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 //! println!("{}", trace.to_text());
 //! ```
 
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
+#[cfg(feature = "std")]
+use std::sync::PoisonError;
 
 use crate::format::PixelFormat;
 
@@ -495,26 +497,37 @@ impl MemoryLedger {
 
     /// Charge `bytes` for one buffer described by `event`.
     pub fn allocate(&mut self, bytes: u64, event: String) {
-        self.allocated = self.allocated.saturating_add(bytes);
-        self.count = self.count.saturating_add(1);
+        self.record(
+            self.allocated.saturating_add(bytes),
+            self.count.saturating_add(1),
+            event,
+        );
         self.peak = self.peak.max(self.allocated);
-        self.snapshot(event);
     }
 
     /// Release `bytes` of one buffer described by `event`.
     pub fn release(&mut self, bytes: u64, event: String) {
-        self.allocated = self.allocated.saturating_sub(bytes);
-        self.count = self.count.saturating_sub(1);
-        self.snapshot(event);
+        self.record(
+            self.allocated.saturating_sub(bytes),
+            self.count.saturating_sub(1),
+            event,
+        );
     }
 
-    fn snapshot(&mut self, event: String) {
+    pub(crate) fn reserve_snapshots(&mut self, additional: usize) {
+        self.snapshots.reserve(additional);
+    }
+
+    fn record(&mut self, allocated: u64, count: u32, event: String) {
+        // Append the snapshot before publishing the corresponding counters.
         self.snapshots.push(MemorySnapshot {
-            allocated_bytes: self.allocated,
-            allocation_count: self.count,
+            allocated_bytes: allocated,
+            allocation_count: count,
             timestamp: self.start.elapsed(),
             event,
         });
+        self.allocated = allocated;
+        self.count = count;
     }
 
     /// Every snapshot, in event order.
@@ -569,7 +582,7 @@ impl ExecutionTrace {
             exec.phases.push((ExecutionPhase::Compilation, d));
         }
         if let Some(m) = graph.memory.as_ref() {
-            let m = m.lock().unwrap_or_else(|e| e.into_inner());
+            let m = m.lock().unwrap_or_else(PoisonError::into_inner);
             exec.peak_memory_bytes = m.peak_bytes();
             exec.memory = m.snapshots().to_vec();
         }
@@ -582,14 +595,19 @@ impl ExecutionTrace {
             .filter(|e| e.timing.is_some())
             .max_by_key(|e| e.trace_order)
         {
-            let t = out.timing.as_ref().unwrap().lock().unwrap();
+            let t = out
+                .timing
+                .as_ref()
+                .unwrap()
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
             exec.total_duration = t.total_duration;
             exec.total_strips = t.strip_count;
         }
         let mut slowest: Option<SlowestStrip> = None;
         for e in &graph.entries {
             let Some(t) = e.timing.as_ref() else { continue };
-            let t = t.lock().unwrap();
+            let t = t.lock().unwrap_or_else(PoisonError::into_inner);
             for ev in &t.strips {
                 if slowest
                     .as_ref()
@@ -634,7 +652,7 @@ impl TraceAppender {
 
     /// Push a trace entry for a runtime-created node.
     pub fn push_entry(&self, mut entry: TraceEntry) {
-        let mut t = self.trace.lock().unwrap();
+        let mut t = self.trace.lock().unwrap_or_else(PoisonError::into_inner);
         entry.trace_order = t.len();
         t.push(entry);
     }
@@ -644,7 +662,7 @@ impl TraceAppender {
     /// Used by content-adaptive nodes to record detection results
     /// (e.g., "detected 10px border left, reference=#FFFFFF").
     pub fn add_note(&self, note: String) {
-        let mut t = self.trace.lock().unwrap();
+        let mut t = self.trace.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(last) = t.entries.last_mut() {
             last.notes.push(note);
         }
@@ -769,10 +787,9 @@ impl Tracer {
             None
         };
 
-        let trace_order = trace_arc.lock().unwrap().len();
-        let entry = TraceEntry {
+        let mut entry = TraceEntry {
             index: node_id,
-            trace_order,
+            trace_order: 0,
             name: alloc::string::String::from(op_name),
             description: op_desc_fn(), // only called when active
             origin: None,
@@ -790,7 +807,8 @@ impl Tracer {
             timing: timing_arc.clone(),
         };
         let memory = {
-            let mut t = trace_arc.lock().unwrap();
+            let mut t = trace_arc.lock().unwrap_or_else(PoisonError::into_inner);
+            entry.trace_order = t.len();
             t.push(entry.clone());
             t.memory.clone()
         };
@@ -804,13 +822,14 @@ impl Tracer {
             // A materializing node drains its whole input into one frame;
             // charge that frame from its first pull to its EOF pull.
             let frame = if materializes {
-                in_w as u64 * in_h as u64 * in_fmt.layout().bytes_per_pixel() as u64
+                (u64::from(in_w) * u64::from(in_h))
+                    .saturating_mul(in_fmt.layout().bytes_per_pixel() as u64)
             } else {
                 0
             };
             wrapped = wrapped.with_memory(
                 ledger,
-                alloc::format!("[{trace_order}] {op_name}"),
+                alloc::format!("[{}] {op_name}", entry.trace_order),
                 frame,
                 alloc::format!("{in_w}x{in_h} {}", format_short(&in_fmt)),
             );
@@ -857,7 +876,7 @@ impl Tracer {
 
         // Record implicit conversion — only allocates when active.
         if let Some(trace_arc) = &self.inner {
-            let mut trace = trace_arc.lock().unwrap();
+            let mut trace = trace_arc.lock().unwrap_or_else(PoisonError::into_inner);
             let trace_order = trace.len();
             let (effort, loss) = cost.map_or((0, 0), |c| (c.effort, c.loss_rank));
             trace.push(TraceEntry {
@@ -913,7 +932,7 @@ impl Tracer {
         let Some(trace_arc) = &self.inner else {
             return;
         };
-        let mut trace = trace_arc.lock().unwrap();
+        let mut trace = trace_arc.lock().unwrap_or_else(PoisonError::into_inner);
         let trace_order = trace.len();
         trace.push(TraceEntry {
             index: usize::MAX,
@@ -1284,8 +1303,12 @@ impl PipelineTrace {
             }
         } else {
             // Fallback: draw linear edges between adjacent entries.
-            for i in 0..self.entries.len().saturating_sub(1) {
-                let e = &self.entries[i];
+            for (i, e) in self
+                .entries
+                .iter()
+                .take(self.entries.len().saturating_sub(1))
+                .enumerate()
+            {
                 let x1 = margin + i as u32 * (node_w + gap) + node_w;
                 let x2 = margin + (i as u32 + 1) * (node_w + gap);
                 let cy = margin + node_h / 2;
@@ -1481,7 +1504,7 @@ impl FullPipelineTrace {
                 .iter()
                 .filter_map(|e| {
                     e.timing.as_ref().map(|t| {
-                        let t = t.lock().unwrap();
+                        let t = t.lock().unwrap_or_else(PoisonError::into_inner);
                         (e.name.clone(), e.trace_order, t.clone())
                     })
                 })
@@ -1559,7 +1582,7 @@ impl FullPipelineTrace {
             .filter_map(|e| e.timing.as_ref())
             .flat_map(|t| {
                 t.lock()
-                    .unwrap()
+                    .unwrap_or_else(PoisonError::into_inner)
                     .strips
                     .iter()
                     .map(|s| s.duration)
@@ -1573,7 +1596,7 @@ impl FullPipelineTrace {
         const WIDTH: u32 = 40;
         for e in &self.graph.entries {
             let Some(t) = e.timing.as_ref() else { continue };
-            let t = t.lock().unwrap();
+            let t = t.lock().unwrap_or_else(PoisonError::into_inner);
             if t.strips.is_empty() {
                 continue;
             }
@@ -1665,7 +1688,7 @@ impl FullPipelineTrace {
                 json_string(&mut s, &e.description);
             }
             if let Some(t) = e.timing.as_ref() {
-                let t = t.lock().unwrap();
+                let t = t.lock().unwrap_or_else(PoisonError::into_inner);
                 let _ = write!(
                     s,
                     ",\"timing\":{{\"total_us\":{},\"strips\":{},\"bytes\":{}}}",

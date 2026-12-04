@@ -66,7 +66,7 @@ fn run(
         let out = zenpng::PngEncoderConfig::new()
             .with_generic_effort(effort)
             .job()
-            .encode(decoded.output().pixels())?
+            .encode(decoded.pixels())?
             .into_vec();
         std::fs::write(output, &out)?;
         println!("effort {effort} oneshot: emitted {} B", out.len());

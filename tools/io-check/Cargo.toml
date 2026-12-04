@@ -14,7 +14,7 @@ publish = false
 [dependencies]
 zenpipe = { path = "../..", default-features = false, features = ["io", "io-tokio"] }
 zencodec.workspace = true
-zencodec-io = { version = "0.2.0", features = ["std", "tokio"] }
+zencodec-io = { version = "0.1.0", features = ["std", "tokio"] }
 zenpixels.workspace = true
 zenresize = { version = "0.3.1", default-features = false }
 # Orientation reference tests use zenlayout's Orientation enum.
@@ -39,10 +39,11 @@ required-features = ["job"]
 [dev-dependencies]
 # `PipelineGraph::compile` takes its source map as this type (zenpipe's version).
 hashbrown = "0.16.1"
-tokio = { version = "1.53.3", features = ["rt-multi-thread", "macros", "time", "sync", "io-util", "fs"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "time", "sync", "io-util", "fs"] }
 # Independent PNG reader: a test oracle only.
 png = "0.18"
 # Independent JPEG reader: a test oracle only.
 jpeg-decoder = "0.3.2"
 # Bundled profiles for color-carriage tests.
 zenpixels-convert = { workspace = true, features = ["icc-db"] }
+zenmeta = { version = "0.1.0", default-features = false }

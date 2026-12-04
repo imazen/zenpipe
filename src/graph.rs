@@ -44,6 +44,8 @@
 use alloc::boxed::Box;
 use alloc::string::ToString;
 use alloc::vec::Vec;
+#[cfg(feature = "std")]
+use std::sync::PoisonError;
 
 use crate::Source;
 #[allow(unused_imports)]
@@ -1189,9 +1191,9 @@ impl PipelineGraph {
         if config.memory_timeline {
             // The ledger's clock starts here so analysis-time
             // materializations share the execution axis (zenpipe#8).
-            trace.lock().unwrap().memory = Some(alloc::sync::Arc::new(std::sync::Mutex::new(
-                crate::trace::MemoryLedger::new(),
-            )));
+            trace.lock().unwrap_or_else(PoisonError::into_inner).memory = Some(
+                alloc::sync::Arc::new(std::sync::Mutex::new(crate::trace::MemoryLedger::new())),
+            );
         }
 
         // Capture graph edges into the trace.
@@ -1208,7 +1210,7 @@ impl PipelineGraph {
                     },
                 })
                 .collect();
-            trace.lock().unwrap().edges = edge_traces;
+            trace.lock().unwrap_or_else(PoisonError::into_inner).edges = edge_traces;
         }
 
         self.tracer = crate::trace::Tracer::active(trace.clone(), config.timing)
@@ -1221,7 +1223,10 @@ impl PipelineGraph {
             .unwrap();
 
         let source = self.compile_node(output_id, &mut sources, 0)?;
-        trace.lock().unwrap().compile_duration = Some(compile_start.elapsed());
+        trace
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .compile_duration = Some(compile_start.elapsed());
         Ok((source, trace))
     }
 

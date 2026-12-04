@@ -196,24 +196,12 @@ impl zencodec::encode::DynAnimationFrameEncoder for OrientedAnimationEncoder {
     fn push_frame(
         &mut self,
         pixels: PixelView<'_>,
-        duration_ms: u32,
-        pulse: Option<&dyn zencodec::Pulse>,
-    ) -> Result<(), BoxedError> {
-        match self.frame(&pixels, pulse)? {
-            Some(b) => self.inner.push_frame(b.as_view(), duration_ms, pulse),
-            None => self.inner.push_frame(pixels, duration_ms, pulse),
-        }
-    }
-
-    fn push_frame_timed(
-        &mut self,
-        pixels: PixelView<'_>,
         duration: zencodec::animation::FrameDuration,
         pulse: Option<&dyn zencodec::Pulse>,
     ) -> Result<zencodec::animation::FrameDuration, BoxedError> {
         match self.frame(&pixels, pulse)? {
-            Some(b) => self.inner.push_frame_timed(b.as_view(), duration, pulse),
-            None => self.inner.push_frame_timed(pixels, duration, pulse),
+            Some(b) => self.inner.push_frame(b.as_view(), duration, pulse),
+            None => self.inner.push_frame(pixels, duration, pulse),
         }
     }
 
@@ -293,15 +281,15 @@ mod pulse_tests {
         fn push_frame(
             &mut self,
             pixels: PixelView<'_>,
-            _: u32,
+            duration: zencodec::time::FrameDuration,
             pulse: Option<&dyn zencodec::Pulse>,
-        ) -> Result<(), BoxedError> {
+        ) -> Result<zencodec::time::FrameDuration, BoxedError> {
             assert_eq!(
                 pulse.map(|p| p as *const dyn zencodec::Pulse as *const () as usize),
                 self.expected
             );
             assert_eq!((pixels.width(), pixels.height()), (2, 1));
-            Ok(())
+            Ok(duration)
         }
         fn finish(
             self: Box<Self>,
@@ -346,7 +334,13 @@ mod pulse_tests {
                 }),
                 orientation: Orientation::Rotate90,
             };
-            encoder.push_frame(pixels.clone(), 10, pulse).unwrap();
+            encoder
+                .push_frame(
+                    pixels.clone(),
+                    zencodec::time::FrameDuration::from_millis(10),
+                    pulse,
+                )
+                .unwrap();
             assert!(
                 Box::new(encoder)
                     .finish(pulse)
@@ -368,7 +362,11 @@ mod pulse_tests {
                 orientation,
             };
             let error = encoder
-                .push_frame(pixels.clone(), 10, Some(&TimedOut))
+                .push_frame(
+                    pixels.clone(),
+                    zencodec::time::FrameDuration::from_millis(10),
+                    Some(&TimedOut),
+                )
                 .unwrap_err();
             assert_eq!(
                 error

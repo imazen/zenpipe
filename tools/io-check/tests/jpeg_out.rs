@@ -6,11 +6,11 @@ use std::io::Cursor;
 use std::sync::Arc;
 
 use zencodec::encode::{EncodeJob, EncoderConfig};
-use zencodec::exif::{Exif, TextEncoding};
 use zencodec::operation::{OutputSchedule, PolicySet};
 use zencodec::storage::StorageBudget;
 use zencodec::{Cicp, Metadata, MetadataPolicy, NoPulse, Orientation};
 use zencodec_io::row_encode::{self, Options, Stage};
+use zenmeta::exif::{Exif, TextEncoding};
 use zenpipe::io::PipelineRows;
 use zenpipe::sources::MaterializedSource;
 use zenpixels::{ColorOrigin, PixelFormat, PixelView};

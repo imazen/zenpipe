@@ -68,7 +68,7 @@ impl RowConverterOp {
         to: PixelFormat,
         white: zenpixels::DiffuseWhite,
     ) -> Option<Self> {
-        let policy = zenpixels_convert::ConvertPolicy::permissive().with_sdr_white(white);
+        let policy = zenpixels_convert::ConvertPolicy::permissive().with_diffuse_white(white);
         let plan = zenpixels_convert::RowPlan::build(&from, &to, &policy, None).ok()?;
         Some(Self { plan, from, to })
     }

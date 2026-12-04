@@ -108,7 +108,7 @@ const fn streaming_input(index: usize) -> PixelFormat {
             transfer: transfers[(index / primaries.len()) % transfers.len()],
             range: SignalRange::Full,
             alpha,
-            white: None,
+            diffuse_white: None,
         },
     )
 }

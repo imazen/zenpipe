@@ -7,11 +7,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use zencodec::encode::{EncodeJob, EncoderConfig};
-use zencodec::exif::{Exif, TextEncoding};
 use zencodec::operation::{DecodeOptions as CodecDecodeOptions, PolicySet};
-use zencodec::storage::{StorageBudget, StorageError};
+use zencodec::storage::{BudgetError as StorageError, StorageBudget};
 use zencodec::{CodecSet, Metadata, MetadataPolicy, NoPulse, Orientation};
 use zencodec_io::row_encode::{self, Options};
+use zenlayout::OrientationExt;
+use zenmeta::exif::{Exif, TextEncoding};
 use zenpipe::io::{DecodeSource, OrientationCost, PipelineRows, SourceOptions, render_orientation};
 use zenpipe::sources::MaterializedSource;
 use zenpipe::{PipeResult, Source, Strip};
@@ -314,7 +315,7 @@ fn rendered_output_is_upright_and_clears_orientation() {
         .unwrap_or(Orientation::Identity);
     assert_eq!(orientation, Orientation::Identity, "double rotation");
     let decoded = CodecDecodeOptions::new().decode(&codecs, &out).unwrap();
-    assert_eq!(decoded.output().info().orientation, Orientation::Identity);
+    assert_eq!(decoded.info().orientation, Orientation::Identity);
 }
 
 /// The APP1 `Exif` payload of a baseline JPEG, read by walking its markers.
@@ -345,7 +346,7 @@ fn a_direct_job_carries_orientation_without_a_source_exif_blob() {
     let meta = Metadata::none().with_orientation(Orientation::Rotate90);
     // 1. Retention keeps the authoritative field (what `try_with_metadata_policy`
     //    hands the codec).
-    let filtered = meta.filtered(&MetadataPolicy::PreserveExact);
+    let filtered = zenmeta::metadata::filter(&meta, &MetadataPolicy::PreserveExact);
     assert_eq!(
         filtered.orientation,
         Orientation::Rotate90,
@@ -395,7 +396,7 @@ fn a_direct_job_carries_orientation_without_a_source_exif_blob() {
         }
         // 3. What a reader of the output sees.
         let decoded = CodecDecodeOptions::new().decode(&codecs, file).unwrap();
-        let seen = decoded.output().info().orientation;
+        let seen = decoded.info().orientation;
         if seen != Orientation::Rotate90 {
             lost.push(format!("{name}: decoded orientation {seen:?}"));
         }

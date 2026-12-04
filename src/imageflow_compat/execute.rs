@@ -381,7 +381,7 @@ fn execute_steps_with_overrides(
             }
             if has_encode {
                 let encode_io_id = pipeline.encode_io_id.unwrap();
-                let stride = w as usize * fmt.layout.bytes_per_pixel();
+                let stride = w as usize * fmt.layout().bytes_per_pixel();
                 let ps = zenpixels::PixelView::new(&data, w, h, stride, &fmt)
                     .map_err(|e| ZenError::Codec(format!("pixel slice: {e}")))?;
                 let registry = AllowedFormats::all();
@@ -558,7 +558,7 @@ fn execute_steps_with_overrides(
         }
 
         // One-shot encode from materialized data.
-        let stride = w as usize * fmt.layout.bytes_per_pixel();
+        let stride = w as usize * fmt.layout().bytes_per_pixel();
         let pixel_slice = zenpixels::PixelView::new(&data, w, h, stride, &fmt)
             .map_err(|e| ZenError::Codec(format!("pixel slice: {e}")))?;
 
@@ -1278,7 +1278,7 @@ fn stream_encode(
             .build_streaming_encoder(out_w, out_h)
             .map_err(|e| ZenError::Codec(format!("encoder: {e}")))?;
 
-        let mut sink = crate::codec::EncoderSink::new(streaming_enc.encoder, out_format);
+        let mut sink = crate::codec::EncoderSink::from_streaming(streaming_enc.encoder, out_format);
         crate::execute(source.as_mut(), &mut sink)?;
         sink.take_output()
             .ok_or_else(|| ZenError::Codec("encoder produced no output".into()))?
@@ -1289,7 +1289,7 @@ fn stream_encode(
         let h = mat.height();
         let fmt = mat.format();
         let data = mat.data();
-        let stride = w as usize * fmt.layout.bytes_per_pixel();
+        let stride = w as usize * fmt.layout().bytes_per_pixel();
         let pixel_slice = zenpixels::PixelView::new(data, w, h, stride, &fmt)
             .map_err(|e| ZenError::Codec(format!("pixel slice: {e}")))?;
 

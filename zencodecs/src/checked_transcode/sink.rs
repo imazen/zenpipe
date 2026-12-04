@@ -1,9 +1,49 @@
 //! Fixed admitted row storage; no size growth after the route is selected.
 use super::*;
 use zencodec::decode::{DecodeRowSink, RowStrip, SinkError};
-use zencodec::encode::{DynEncoder, EncodeDeclaration, EncodePlan};
+use zencodec::encode::{BoxedError, DynEncodeJob, DynRowEncoder, EncodeDeclaration, EncodePlan};
 use zencodec::storage::OwnedStorage;
 use zenpixels::{PixelView, PixelViewMut};
+
+pub(super) trait PendingJob {
+    fn as_job(&self) -> &dyn DynEncodeJob;
+    fn as_job_mut(&mut self) -> &mut dyn DynEncodeJob;
+    fn into_row_encoder(
+        self,
+        declaration: &EncodeDeclaration,
+    ) -> Result<Box<dyn DynRowEncoder>, BoxedError>;
+}
+
+impl PendingJob for Box<dyn DynEncodeJob> {
+    fn as_job(&self) -> &dyn DynEncodeJob {
+        self.as_ref()
+    }
+    fn as_job_mut(&mut self) -> &mut dyn DynEncodeJob {
+        self.as_mut()
+    }
+    fn into_row_encoder(
+        self,
+        declaration: &EncodeDeclaration,
+    ) -> Result<Box<dyn DynRowEncoder>, BoxedError> {
+        DynEncodeJob::into_row_encoder(self, declaration)
+    }
+}
+
+impl PendingJob for Box<dyn DynEncodeJob + Send> {
+    fn as_job(&self) -> &dyn DynEncodeJob {
+        self.as_ref()
+    }
+    fn as_job_mut(&mut self) -> &mut dyn DynEncodeJob {
+        self.as_mut()
+    }
+    fn into_row_encoder(
+        self,
+        declaration: &EncodeDeclaration,
+    ) -> Result<Box<dyn DynRowEncoder>, BoxedError> {
+        let job: Box<dyn DynEncodeJob> = self;
+        job.into_row_encoder(declaration)
+    }
+}
 
 pub(super) struct PreparedRows {
     width: u32,
@@ -26,10 +66,10 @@ impl PreparedRows {
     ) -> Result<Self, Cause> {
         let max_rows = max_rows.min(info.height);
         let source_stride = (info.width as usize)
-            .checked_mul(source.layout.bytes_per_pixel())
+            .checked_mul(source.layout().bytes_per_pixel())
             .ok_or(Refusal::SizeOverflow)?;
         let output_stride = (info.width as usize)
-            .checked_mul(row_plan.destination_format().layout.bytes_per_pixel())
+            .checked_mul(row_plan.destination_format().layout().bytes_per_pixel())
             .ok_or(Refusal::SizeOverflow)?;
         let input = budget.bytes(
             source_stride
@@ -75,9 +115,13 @@ impl PreparedRows {
         self.input.as_slice().len() + self.output.as_slice().len()
     }
 }
-struct Running {
+enum EncoderState<J> {
+    Pending(J),
+    Started(Box<dyn DynRowEncoder>),
+}
+struct Running<J> {
     rows: PreparedRows,
-    encoder: Box<dyn DynEncoder>,
+    encoder: Option<EncoderState<J>>,
     /// Admitted plan for the declared output format.
     plan: EncodePlan,
     pending: u32,
@@ -85,7 +129,7 @@ struct Running {
     begun: bool,
     finished: bool,
 }
-impl Running {
+impl<J> Running<J> {
     fn flush(&mut self) -> Result<(), Cause> {
         if self.pending == 0 {
             return Ok(());
@@ -110,27 +154,29 @@ impl Running {
             rows.output_stride,
             rows.row_plan.destination_format(),
         )?;
-        self.encoder.push_rows(converted)?;
+        let Some(EncoderState::Started(encoder)) = self.encoder.as_mut() else {
+            return Err(Refusal::MissingRoute.into());
+        };
+        encoder.push_rows(converted)?;
         self.pushed += self.pending;
         self.pending = 0;
         Ok(())
     }
 }
-#[derive(Default)]
-pub(super) struct Destination(Option<Running>);
-impl Destination {
-    pub fn install(
-        &mut self,
-        rows: PreparedRows,
-        encoder: Box<dyn DynEncoder>,
-        plan: EncodePlan,
-    ) -> Result<(), Cause> {
+pub(super) struct Destination<J = Box<dyn DynEncodeJob>>(Option<Running<J>>);
+impl<J> Default for Destination<J> {
+    fn default() -> Self {
+        Self(None)
+    }
+}
+impl<J> Destination<J> {
+    pub fn install(&mut self, rows: PreparedRows, job: J, plan: EncodePlan) -> Result<(), Cause> {
         if self.0.is_some() {
             return Err(Refusal::RepeatedDestination.into());
         }
         self.0 = Some(Running {
             rows,
-            encoder,
+            encoder: Some(EncoderState::Pending(job)),
             plan,
             pending: 0,
             pushed: 0,
@@ -146,10 +192,13 @@ impl Destination {
         }
         let Running { rows, encoder, .. } = running;
         drop(rows);
+        let Some(EncoderState::Started(encoder)) = encoder else {
+            return Err(Refusal::MissingEncoderFinish.into());
+        };
         encoder.finish()
     }
 }
-impl DecodeRowSink for Destination {
+impl<J: PendingJob> DecodeRowSink for Destination<J> {
     fn max_buffer_rows(&self) -> core::num::NonZeroU32 {
         self.0
             .as_ref()
@@ -173,15 +222,19 @@ impl DecodeRowSink for Destination {
         // Start exactly the admitted plan, with the rows' color declared
         // before the header exists; a changed startup refuses before output.
         let declaration = EncodeDeclaration::new(width, height, run.rows.output_format().clone());
-        let observed = run.encoder.begin_declared(&declaration)?;
-        run.plan.validate_started(&observed)?;
+        let Some(EncoderState::Pending(job)) = run.encoder.take() else {
+            return Err(Refusal::GeometryOrOrientation.into());
+        };
+        let row_encoder = job.into_row_encoder(&declaration)?;
+        run.plan.validate_started(row_encoder.plan())?;
+        run.encoder = Some(EncoderState::Started(row_encoder));
         run.begun = true;
         Ok(())
     }
     fn provide_next_buffer(
         &mut self,
         strip: RowStrip,
-        pixel_format: PixelFormat,
+        pixel_format: &PixelFormat,
     ) -> Result<PixelViewMut<'_>, SinkError> {
         let run = self.0.as_mut().ok_or(Refusal::DecoderBeforeSelection)?;
         let (y, width, height) = (strip.y, strip.width, strip.height);
@@ -190,7 +243,7 @@ impl DecodeRowSink for Destination {
             || height == 0
             || height > run.rows.max_rows
             || width != run.rows.width
-            || pixel_format != run.rows.source
+            || *pixel_format != run.rows.source
             || y != run.pushed + run.pending
             || y.checked_add(height)
                 .is_none_or(|end| end > run.rows.height)
