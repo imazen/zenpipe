@@ -684,16 +684,14 @@ fn finish_streaming_encoder(
     // collected and its one-shot encode runs at `finish`, so a streaming
     // transcode gives the same bytes as the one-shot one.
     // An orientation to apply needs the whole image, so it buffers too.
+    let limits = limits.unwrap_or_else(crate::limits::server_limits);
     let encoder: Box<dyn zencodec::encode::DynEncoder + Send> =
         if plan.orientation != zencodec::Orientation::Identity {
-            Box::new(
-                BufferedRowEncoder::new(encoder, limits.unwrap_or_default())
-                    .with_orientation(plan.orientation),
-            )
+            Box::new(BufferedRowEncoder::new(encoder, limits).with_orientation(plan.orientation))
         } else if capabilities.push_rows() {
             encoder
         } else {
-            Box::new(BufferedRowEncoder::new(encoder, limits.unwrap_or_default()))
+            Box::new(BufferedRowEncoder::new(encoder, limits))
         };
     #[cfg(feature = "tonemap")]
     let supported = if plan.tone_map.is_some() {
@@ -715,7 +713,7 @@ fn finish_streaming_encoder(
     let encoder = Box::new(crate::row_contract::RowEncoder::new(
         encoder,
         format,
-        limits.unwrap_or_else(Limits::none),
+        limits,
         plan.orientation,
     ));
     StreamingEncoder {
