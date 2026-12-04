@@ -1260,6 +1260,8 @@ version = "0.17.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
 dependencies = [
+ "allocator-api2",
+ "equivalent",
  "foldhash",
 ]
 
@@ -1798,7 +1800,7 @@ dependencies = [
  "imgref",
  "jxl-encoder-macros",
  "jxl-encoder-simd",
- "moxcms 0.9.0",
+ "moxcms 0.9.0 (git+https://github.com/imazen/moxcms?rev=0425eb09570496c439462a334f116666cb9f39c9)",
  "once_cell",
  "rgb",
  "thiserror 2.0.21",
@@ -2286,6 +2288,16 @@ name = "moxcms"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bb85c154ba489f01b25c0d36ae69a87e4a1c73a72631fc6c0eb6dde34a73e44b"
+dependencies = [
+ "num-traits",
+ "pxfm",
+]
+
+[[package]]
+name = "moxcms"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aee701c0ffba6cc991c0fefda5ff5fca1bd2f2f4a928ffba9f825b9afceedbc3"
 dependencies = [
  "num-traits",
  "pxfm",
@@ -5021,7 +5033,7 @@ dependencies = [
  "heic",
  "imgref",
  "linear-srgb",
- "moxcms 0.8.1",
+ "moxcms 0.9.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "png",
  "rayon",
  "rgb",
@@ -5345,7 +5357,7 @@ dependencies = [
  "imageflow_types",
  "imgref",
  "linear-srgb",
- "moxcms 0.8.1",
+ "moxcms 0.9.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "rgb",
  "serde_json",
  "tokio",
@@ -5392,7 +5404,7 @@ name = "zenpipe-io-check"
 version = "0.0.0"
 dependencies = [
  "enough",
- "hashbrown 0.16.1",
+ "hashbrown 0.17.2",
  "jpeg-decoder",
  "png",
  "tokio",
