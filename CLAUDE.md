@@ -36,6 +36,8 @@ sources`.
 
 ## Known Bugs
 
+- The 0.6 candidate CI could not start because its external reusable workflow was unavailable to the public PR. Repository-owned Rust gates now retain the five-platform test/Clippy matrix, formatting, MSRV and every additional command; setup uses the committed graph without sibling overrides. This fixes workflow admission, not the unresolved adapter compilation failures.
+
 - The 0.6 integration candidate is not yet qualified for the full root workspace: the pinned zengif adapter still carries 0.5 pixel types (26 compilation errors in the root test graph), and zenresize still exposes 0.5 PixelFormat (four root-library type errors). The selected zencodecs `std,cms,jpeg,png,checked-transcode-async` profile and metadata-services tests pass. Keep the full gates intact until compatible dependencies are available; optional JXL also needs a compatible encoder cohort.
 
 - Fixed in the 0.6 integration: invariant pixel views require explicit reborrows across temporary conversion buffers, JPEG header fields use accessors, and pending dynamic encode jobs must accept non-static object lifetimes for async Send. The checked-transcode and output-contract assertions are unchanged (`3b4ed7de`, `714f1a09`).

@@ -1,0 +1,88 @@
+name: Repository Rust gates
+
+on:
+  workflow_call:
+    inputs:
+      platforms:
+        description: JSON array of native test and lint runners
+        required: true
+        type: string
+      test_extra_runs:
+        description: Additional test commands, one per line
+        default: ''
+        type: string
+      clippy_extra_runs:
+        description: Additional lint commands, one per line
+        default: ''
+        type: string
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  fmt:
+    name: Format
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-rust
+        with:
+          components: rustfmt
+      - name: Check formatting of repository packages
+        shell: bash
+        run: cargo fmt $(cargo metadata --no-deps --format-version 1 | jq -r '.packages[].name' | sed 's/^/-p /') -- --check
+
+  clippy:
+    name: Clippy (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.platforms) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-rust
+        with:
+          components: clippy
+      - run: cargo clippy --all-targets -- -D warnings
+      - name: Additional lint commands
+        if: inputs.clippy_extra_runs != ''
+        shell: bash
+        env:
+          EXTRA_COMMANDS: ${{ inputs.clippy_extra_runs }}
+        run: |
+          while IFS= read -r command; do
+            [ -z "$command" ] && continue
+            $command
+          done <<< "$EXTRA_COMMANDS"
+
+  test:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.platforms) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-rust
+      - run: cargo test --all-targets
+      - name: Additional test commands
+        if: inputs.test_extra_runs != ''
+        shell: bash
+        env:
+          EXTRA_COMMANDS: ${{ inputs.test_extra_runs }}
+        run: |
+          while IFS= read -r command; do
+            [ -z "$command" ] && continue
+            $command
+          done <<< "$EXTRA_COMMANDS"
+
+  msrv:
+    name: MSRV
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-rust
+      - uses: taiki-e/install-action@cargo-hack
+      - run: cargo hack check --rust-version
