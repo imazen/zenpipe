@@ -26,7 +26,7 @@ const H: u32 = 3;
 /// at the buffer's own sample type (CMS steps don't change depth), then
 /// rounds to 8 bits.
 fn as_srgb8(buf: PixelBuf, origin: ColorOrigin) -> Vec<u8> {
-    let ty = buf.format().layout().sample;
+    let ty = buf.format().layout().sample();
     let dst = match ty {
         SampleType::U8 => PixelFormat::RGB8_SRGB,
         SampleType::U16 => PixelFormat::RGB16_SRGB,
@@ -91,9 +91,9 @@ fn declared_and_labelled(d: zencodecs::DecodeOutput) -> (PixelBuf, ColorOrigin) 
     {
         let icc_cs = ColorSpace::Icc {
             profile: icc.clone(),
-            color_channels: (fmt.layout().order.channels()
+            color_channels: (fmt.layout().order().channels()
                 - usize::from(
-                    fmt.layout().order.has_alpha_slot() || fmt.layout().order.has_padding_slot(),
+                    fmt.layout().order().has_alpha_slot() || fmt.layout().order().has_padding_slot(),
                 )) as u8,
             alpha,
             intent: RenderingIntent::Perceptual,
@@ -130,7 +130,7 @@ fn declared_and_labelled(d: zencodecs::DecodeOutput) -> (PixelBuf, ColorOrigin) 
         return (buf, ColorOrigin::from_cicp(rgb_cicp));
     }
 
-    if fmt.layout().sample == SampleType::F32 {
+    if fmt.layout().sample() == SampleType::F32 {
         (buf, ColorOrigin::from_cicp(Cicp::LINEAR_SRGB))
     } else {
         (buf, ColorOrigin::from_cicp(Cicp::SRGB))
