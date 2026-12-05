@@ -86,6 +86,7 @@ jobs:
         cargo test -p zencodecs --no-default-features --features std,cms,jpeg,png,checked-transcode-async --lib checked_transcode --locked
         cargo test -p zencodecs --no-default-features --features std,cms,jpeg,png,checked-transcode-async --test checked_transcode --locked
         cargo test -p zencodecs --no-default-features --features std,cms,jpeg,png,webp,gif-zenquant,bitmaps-bmp,bitmaps-qoi,bitmaps-tga,bitmaps-hdr,jxl-encode,jxl-decode,avif-encode,avif-decode --test operation_matrix
+        cargo test -p zencodecs --no-default-features --features std,jpeg,png,webp,jxl-encode,avif-encode --test auto_format_effort
         cargo test --all-targets --no-default-features
         cargo test --features zennode
         cargo test --features zennode,json-schema

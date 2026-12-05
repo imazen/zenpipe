@@ -1484,6 +1484,14 @@ None.
 
 ## zencodecs
 
+### [Unreleased]
+
+#### Changed
+- `TargetFormat::Auto` now resolves its candidates through `FormatPreferences::resolve_for`, the first consumer of `OutputIntent.effort`. At `Effort::Fast`, encoders the caller allows that are cheap (JPEG, WebP, PNG, GIF) come before slow ones (AVIF, JXL, HEIC). At `Balanced` and `Thorough`, the caller's order stands. At every effort, formats that cannot carry translucent alpha (under `AlphaPolicy::Preserve`), animation or `Coding::Lossless` move to the end of the list instead of being tried first. `TargetFormat::Exact` and `Keep` ignore effort. `Engine::encode_pixels` scans an alpha channel for translucency only for `Auto` targets, so opaque RGBA can still resolve to JPEG.
+
+#### Added
+- `FormatPreferences::resolve_for` and `engine::is_slow_still_encoder`.
+
 ### zencodec 0.2 Pulse family pin (2026-10-27)
 
 #### QUEUED BREAKING CHANGES
