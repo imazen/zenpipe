@@ -35,26 +35,26 @@ pub(crate) fn probe_with_limits(data: &[u8], limits: Option<&Limits>) -> Result<
 /// Convert zenjpeg's `JpegInfo` to zencodec `ImageInfo`.
 fn jpeg_info_to_image_info(info: &zenjpeg::decoder::JpegInfo) -> ImageInfo {
     let mut ii = ImageInfo::new(
-        info.dimensions.width,
-        info.dimensions.height,
+        info.dimensions().width,
+        info.dimensions().height,
         ImageFormat::Jpeg,
     )
-    .with_bit_depth(info.precision)
-    .with_channel_count(info.num_components)
+    .with_bit_depth(info.precision())
+    .with_channel_count(info.num_components())
     .with_progressive(matches!(
-        info.mode,
+        info.mode(),
         zenjpeg::decoder::JpegMode::Progressive | zenjpeg::decoder::JpegMode::ArithmeticProgressive
     ));
-    if let Some(ref icc) = info.icc_profile {
-        ii = ii.with_icc_profile(icc.clone());
+    if let Some(icc) = info.icc_profile() {
+        ii = ii.with_icc_profile(icc.to_vec());
     }
-    if let Some(ref exif) = info.exif {
+    if let Some(exif) = info.exif() {
         if let Some(orient) = zencodec::helpers::parse_exif_orientation(exif) {
             ii = ii.with_orientation(orient);
         }
-        ii = ii.with_exif(exif.clone());
+        ii = ii.with_exif(exif.to_vec());
     }
-    if let Some(ref xmp) = info.xmp {
+    if let Some(xmp) = info.xmp() {
         ii = ii.with_xmp(xmp.as_bytes().to_vec());
     }
 
@@ -62,7 +62,7 @@ fn jpeg_info_to_image_info(info: &zenjpeg::decoder::JpegInfo) -> ImageInfo {
     // Gain map image dimensions are 0 because they can't be determined at
     // probe time (the gain map is in an MPF secondary image).
     #[cfg(feature = "jpeg-ultrahdr")]
-    if let Some(ref xmp) = info.xmp
+    if let Some(xmp) = info.xmp()
         && let Ok((metadata, _item_len)) = zenjpeg::ultrahdr::parse_xmp(xmp)
     {
         // `GainMapMetadata` is an alias for `GainMapParams` (ultrahdr-core 0.5).

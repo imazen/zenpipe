@@ -3135,12 +3135,12 @@ impl Engine {
                 .saturating_mul(u64::from(dh))
                 .saturating_mul(pixels.format().layout().bytes_per_pixel() as u64);
             check_pre_alloc(&mut live_pre_bytes, bake_bytes, &eff)?;
-            let b = bake_orientation_pixels(pixels, metadata.orientation, &eff)?;
+            let b = bake_orientation_pixels(pixels.as_view(), metadata.orientation, &eff)?;
             effective_meta.orientation = Orientation::Identity;
             baked_buf = Some(b);
             baked_buf.as_ref().expect("just set").as_view()
         } else {
-            pixels
+            pixels.as_view()
         };
 
         let meta_has_color_signal = |m: &Metadata| -> bool {
@@ -3159,9 +3159,9 @@ impl Engine {
         // Prepare color conversion if explicit target format requested.
         let converted_buf: Option<PixelBuf>;
         let (colored_view, colored_eff_fmt): (PixelView<'_>, PixelFormat) = match &intent.color {
-            ColorTarget::Preserve => (oriented_view, oriented_eff_fmt),
+            ColorTarget::Preserve => (oriented_view.as_view(), oriented_eff_fmt),
             ColorTarget::ConvertTo(target_fmt) if *target_fmt == oriented_eff_fmt => {
-                (oriented_view, oriented_eff_fmt)
+                (oriented_view.as_view(), oriented_eff_fmt)
             }
             ColorTarget::ConvertTo(target_fmt) => {
                 if intent.metadata.requires_byte_exact_payloads()
@@ -3197,7 +3197,7 @@ impl Engine {
         // Enforce explicit AlphaPolicy (`RequireOpaque` or `FlattenSrgb` in linear light).
         let flattened_buf: Option<PixelBuf>;
         let encode_view: PixelView<'_> = match intent.alpha {
-            AlphaPolicy::Preserve => colored_view,
+            AlphaPolicy::Preserve => colored_view.as_view(),
             AlphaPolicy::RequireOpaque => {
                 if pixel_view_has_translucent_alpha(&colored_view, &eff)? {
                     return Err(at!(EngineError::simple(
@@ -3206,7 +3206,7 @@ impl Engine {
                         "AlphaPolicy::RequireOpaque refused input with non-opaque alpha",
                     )));
                 }
-                colored_view
+                colored_view.as_view()
             }
             AlphaPolicy::FlattenSrgb(matte) => {
                 if matches!(
@@ -3250,7 +3250,7 @@ impl Engine {
                     flattened_buf = Some(b);
                     flattened_buf.as_ref().expect("just set").as_view()
                 } else {
-                    colored_view
+                    colored_view.as_view()
                 }
             }
         };
@@ -4053,18 +4053,18 @@ impl Engine {
             //    (with cooperative cancellation polling inside the orientation loop).
             let upright_buf: Option<PixelBuf>;
             let upright_ref: PixelView<'_> = if needs_upright_bake {
-                let b = bake_orientation_pixels(pixels.clone(), metadata.orientation, &eff)?;
+                let b = bake_orientation_pixels(pixels.as_view(), metadata.orientation, &eff)?;
                 upright_buf = Some(b);
                 upright_buf.as_ref().expect("just set").as_view()
             } else {
-                pixels.clone()
+                pixels.as_view()
             };
 
             // 5. Normalize reference raster once (honoring authoritative ICC if present) and prepare
             //    reusable metric reference once with remaining memory budget.
             let ref_buf: Option<PixelBuf>;
             let ref_view = if ref_src_fmt == cmp_fmt {
-                upright_ref
+                upright_ref.as_view()
             } else {
                 let b = convert_pixel_view_with_src_format(
                     upright_ref,
@@ -5234,7 +5234,7 @@ fn flatten_alpha_onto_srgb_matte(
 ) -> EngineResult<PixelBuf> {
     let rgba_buf: Option<PixelBuf>;
     let rgba_view = if *src_fmt == PixelFormat::RGBA8_SRGB {
-        src
+        src.as_view()
     } else {
         let b =
             convert_pixel_view_with_src_format(src, src_fmt, PixelFormat::RGBA8_SRGB, eff, report)?;
