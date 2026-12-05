@@ -93,7 +93,8 @@ fn declared_and_labelled(d: zencodecs::DecodeOutput) -> (PixelBuf, ColorOrigin) 
             profile: icc.clone(),
             color_channels: (fmt.layout().order().channels()
                 - usize::from(
-                    fmt.layout().order().has_alpha_slot() || fmt.layout().order().has_padding_slot(),
+                    fmt.layout().order().has_alpha_slot()
+                        || fmt.layout().order().has_padding_slot(),
                 )) as u8,
             alpha,
             intent: RenderingIntent::Perceptual,
