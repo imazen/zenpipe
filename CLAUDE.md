@@ -36,6 +36,8 @@ sources`.
 
 ## Known Bugs
 
+- Fixed in the 0.6 integration: invariant pixel views require explicit reborrows across temporary conversion buffers, JPEG header fields use accessors, and pending dynamic encode jobs must accept non-static object lifetimes for async Send. The checked-transcode and output-contract assertions are unchanged (`3b4ed7de`, `714f1a09`).
+
 - Fixed 2026-11-08: ImageJob and DecodeRequest header probes ignored explicit
   resource limits. A caller allowing200MP still hit JPEG's default120MP cap
   before decode. Probes now forward the explicit JPEG pixel budget and enforce

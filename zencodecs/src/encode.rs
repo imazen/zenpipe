@@ -329,19 +329,19 @@ impl<'a> EncodeRequest<'a> {
         self
     }
 
-    /// Set encode security policy.
+    /// Set encode color-emission and strictness policy.
     ///
-    /// Controls which metadata the encoder embeds in the output.
+    /// Metadata retention is controlled by [`Self::with_metadata_policy`].
     /// See [`EncodePolicy`] for details.
     ///
     /// # Example
     ///
     /// ```
     /// use zencodecs::{EncodeRequest, ImageFormat};
-    /// use zencodec::encode::EncodePolicy;
+    /// use zencodec::{ColorEmitPolicy, encode::EncodePolicy};
     ///
     /// let request = EncodeRequest::new(ImageFormat::Jpeg)
-    ///     .with_encode_policy(EncodePolicy::strip_all().with_embed_icc(true));
+    ///     .with_encode_policy(EncodePolicy::none().with_color(ColorEmitPolicy::Compatibility));
     /// ```
     pub fn with_encode_policy(mut self, policy: EncodePolicy) -> Self {
         self.encode_policy = Some(policy);

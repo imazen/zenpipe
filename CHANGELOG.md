@@ -72,6 +72,8 @@ All notable changes to the zenpipe workspace are documented here, per crate.
 
 #### QUEUED BREAKING CHANGES
 
+- zencodecs: adopt zenpixels 0.6 checked descriptors and the paired streaming framework (`a43a0969`). JPEG metadata getters and allocation-free view reborrows preserve native row data (`3b4ed7de`); borrowed pending jobs retain async `Send` support (`714f1a09`).
+
 - zencodecs: HDR pixels for a target with neither HDR nor CICP now tone-map by default, and the `tonemap` feature is on by default. `ToneMapPolicy::Preserve` keeps the old refusal, and strict encode policy still refuses. Jobs always have it.
 - `PipelineRows` follows the core row-source trait's optional borrowed Pulse
   input, and core row-driver calls now take `None` or `Some(pulse)`
