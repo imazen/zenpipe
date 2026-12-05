@@ -37,9 +37,9 @@ fn failed_push_after_header_prevents_finish_encode() {
         out.lock().unwrap().extend_from_slice(b);
         Ok(())
     });
-    sink.begin(1, 1, RGB[0].clone()).unwrap();
+    sink.begin(1, 1, &RGB[0]).unwrap();
     assert_eq!(*bytes.lock().unwrap(), b"H");
-    sink.provide_next_buffer(RowStrip::new(0, 1, 1), RGB[0].clone())
+    sink.provide_next_buffer(RowStrip::new(0, 1, 1), &RGB[0])
         .unwrap()
         .row_mut(0)
         .copy_from_slice(&[1, 2, 3]);
@@ -60,9 +60,9 @@ fn partially_failed_header_write_cannot_complete() {
         out.lock().unwrap().push(b[0]);
         Err("injected partial write failure".into())
     });
-    assert!(sink.begin(1, 1, RGB[0].clone()).is_err());
+    assert!(sink.begin(1, 1, &RGB[0]).is_err());
     assert!(
-        sink.provide_next_buffer(RowStrip::new(0, 1, 1), RGB[0].clone())
+        sink.provide_next_buffer(RowStrip::new(0, 1, 1), &RGB[0])
             .is_err()
     );
     assert!(sink.finish_encode().is_err());
@@ -84,8 +84,8 @@ fn finish_failure_leaves_only_an_incomplete_prefix() {
         out.lock().unwrap().extend_from_slice(b);
         Ok(())
     });
-    sink.begin(1, 1, RGB[0].clone()).unwrap();
-    sink.provide_next_buffer(RowStrip::new(0, 1, 1), RGB[0].clone())
+    sink.begin(1, 1, &RGB[0]).unwrap();
+    sink.provide_next_buffer(RowStrip::new(0, 1, 1), &RGB[0])
         .unwrap()
         .row_mut(0)
         .copy_from_slice(&[1, 2, 3]);
@@ -97,12 +97,12 @@ fn finish_failure_leaves_only_an_incomplete_prefix() {
 #[test]
 fn second_begin_preserves_the_pending_decoded_strip() {
     let mut sink = TranscodeSink::new(Box::<TestEncoder>::default(), RGB);
-    sink.begin(1, 1, RGB[0].clone()).unwrap();
-    sink.provide_next_buffer(RowStrip::new(0, 1, 1), RGB[0].clone())
+    sink.begin(1, 1, &RGB[0]).unwrap();
+    sink.provide_next_buffer(RowStrip::new(0, 1, 1), &RGB[0])
         .unwrap()
         .row_mut(0)
         .copy_from_slice(&[1, 2, 3]);
-    assert!(sink.begin(2, 2, RGB[0].clone()).is_err());
+    assert!(sink.begin(2, 2, &RGB[0]).is_err());
     sink.finish().unwrap();
     assert_eq!(sink.finish_encode().unwrap().data(), &[b'H', 1, 2, 3, b'F']);
 }

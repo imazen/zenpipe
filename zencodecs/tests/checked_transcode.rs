@@ -49,7 +49,7 @@ fn fixture_oriented(progressive: bool, orientation: zencodec::Orientation) -> Ve
             ]);
         }
     }
-    let mut exif = zencodec::exif::Exif::new(zencodec::exif::TextEncoding::Ascii);
+    let mut exif = zenmeta::exif::Exif::new(zenmeta::exif::TextEncoding::Ascii);
     exif.set_artist(SECRET);
     exif.set_orientation(orientation);
     let metadata = Metadata::none()
@@ -58,7 +58,10 @@ fn fixture_oriented(progressive: bool, orientation: zencodec::Orientation) -> Ve
         .with_xmp(format!("<malformed-private>{SECRET}").into_bytes());
     jpeg_config(progressive)
         .job()
-        .with_unfiltered_metadata(metadata.filtered(&MetadataPolicy::PreserveExact))
+        .with_unfiltered_metadata(zenmeta::metadata::filter(
+            &metadata,
+            &MetadataPolicy::PreserveExact,
+        ))
         .encoder()
         .unwrap()
         .encode(
@@ -113,9 +116,10 @@ fn native_jpeg_to_png_matches_separate_cms_and_png_oracles() {
                 alpha: AlphaMode::None,
                 intent: RenderingIntent::RelativeColorimetric,
             },
-        );
+        )
+        .unwrap();
         let cms = MoxCms
-            .build_transform(&src_fmt, &zenpixels::formats::RGB8_SRGB)
+            .build_transform(&src_fmt, &zenpixels::formats::RGB8_SRGB, None)
             .unwrap();
         let mut expected = vec![0; WIDTH as usize * HEIGHT as usize * 3];
         for y in 0..HEIGHT {
@@ -299,6 +303,7 @@ impl<C: EncoderConfig> EncoderConfig for IgnoresMetadata<C> {
 impl<J: EncodeJob> EncodeJob for IgnoresMetadataJob<J> {
     type Error = J::Error;
     type Enc = J::Enc;
+    type RowEnc = J::RowEnc;
     type AnimationFrameEnc = J::AnimationFrameEnc;
     fn with_pulse(self, pulse: SharedPulse) -> Self {
         Self(self.0.with_pulse(pulse))
@@ -328,6 +333,12 @@ impl<J: EncodeJob> EncodeJob for IgnoresMetadataJob<J> {
     fn encoder(self) -> Result<Self::Enc, Self::Error> {
         self.0.encoder()
     }
+    fn row_encoder(
+        self,
+        declaration: &zencodec::encode::EncodeDeclaration,
+    ) -> Result<Self::RowEnc, Self::Error> {
+        self.0.row_encoder(declaration)
+    }
     fn animation_frame_encoder(self) -> Result<Self::AnimationFrameEnc, Self::Error> {
         self.0.animation_frame_encoder()
     }
@@ -355,6 +366,7 @@ impl<C: EncoderConfig> EncoderConfig for CannotPlan<C> {
 impl<J: EncodeJob> EncodeJob for CannotPlanJob<J> {
     type Error = J::Error;
     type Enc = J::Enc;
+    type RowEnc = J::RowEnc;
     type AnimationFrameEnc = J::AnimationFrameEnc;
     fn with_pulse(self, pulse: SharedPulse) -> Self {
         Self(self.0.with_pulse(pulse))
@@ -373,6 +385,12 @@ impl<J: EncodeJob> EncodeJob for CannotPlanJob<J> {
     }
     fn encoder(self) -> Result<Self::Enc, Self::Error> {
         self.0.encoder()
+    }
+    fn row_encoder(
+        self,
+        declaration: &zencodec::encode::EncodeDeclaration,
+    ) -> Result<Self::RowEnc, Self::Error> {
+        self.0.row_encoder(declaration)
     }
     fn animation_frame_encoder(self) -> Result<Self::AnimationFrameEnc, Self::Error> {
         self.0.animation_frame_encoder()
@@ -622,8 +640,8 @@ fn reported_physical_resolution_cannot_silently_disappear() {
     // encoder or policy callback can run, and retains the precise native cause.
     assert_eq!(error.error().stage(), Stage::Plan, "{}", explain(&error));
     assert_eq!(
-        zencodec::find_cause::<zencodec::ResolutionError>(&error),
-        Some(&zencodec::ResolutionError::NotRepresentable)
+        zencodec::find_cause::<zencodec::errors::ResolutionError>(&error),
+        Some(&zencodec::errors::ResolutionError::NotRepresentable)
     );
     // Dropping descriptive metadata is an explicit separate request.
     request(StorageBudget::new(512 * 1024, 16))
@@ -637,19 +655,19 @@ mod asynchronous;
 
 #[test]
 fn default_p3_preservation_keeps_authority_and_required_policies_still_win() {
+    use zencodec::color::ColorAuthority;
     use zencodec::decode::{DecodeJob, DecoderConfig};
-    use zencodec::{ColorAuthority, UnsupportedOperation, encode::EncodePolicy};
+    use zencodec::{UnsupportedOperation, encode::EncodePolicy};
     use zenpixels_convert::icc_profiles::DISPLAY_P3_V4;
     let bytes = [19, 31, 63].repeat(17 * 9);
     let codecs = codecs();
     for progressive in [false, true] {
         let input = jpeg_config(progressive)
             .job()
-            .with_unfiltered_metadata(
-                Metadata::none()
-                    .with_icc(DISPLAY_P3_V4)
-                    .filtered(&MetadataPolicy::PreserveExact),
-            )
+            .with_unfiltered_metadata(zenmeta::metadata::filter(
+                &Metadata::none().with_icc(DISPLAY_P3_V4),
+                &MetadataPolicy::PreserveExact,
+            ))
             .encoder()
             .unwrap()
             .encode(PixelView::new(&bytes, 17, 9, 51, &zenpixels::formats::RGB8_SRGB).unwrap())

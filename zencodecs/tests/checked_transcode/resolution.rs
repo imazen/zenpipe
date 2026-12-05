@@ -10,7 +10,10 @@ fn png_source(resolution: Resolution, metadata: Metadata) -> Vec<u8> {
     let pixels = PixelView::new(&bytes, 2, 9, 9, &zenpixels::formats::RGB8_SRGB).unwrap();
     zenpng::PngEncoderConfig::new()
         .job()
-        .with_unfiltered_metadata(metadata.filtered(&MetadataPolicy::PreserveExact))
+        .with_unfiltered_metadata(zenmeta::metadata::filter(
+            &metadata,
+            &MetadataPolicy::PreserveExact,
+        ))
         .try_with_resolution(resolution)
         .unwrap()
         .encoder()
@@ -153,7 +156,7 @@ fn unqualified_duplicate_density_refuses_before_joint_policy_and_explicit_discar
     let required = density(10000.0, 5000.0, ResolutionUnit::Meter);
     #[allow(deprecated)]
     let exif = {
-        let mut exif = zencodec::exif::Exif::new(zencodec::exif::TextEncoding::Ascii);
+        let mut exif = zenmeta::exif::Exif::new(zenmeta::exif::TextEncoding::Ascii);
         exif.set_artist(SECRET);
         exif.to_bytes()
     };
