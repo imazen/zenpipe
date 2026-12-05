@@ -64,7 +64,7 @@ zenresize = { git = "https://github.com/imazen/zenresize", rev = "2186dfeef3d56b
 zenflate = { git = "https://github.com/imazen/zenflate", rev = "7270e38faca9cdbae793938fa229d40ac4fe4c39" }
 tiff = { git = "https://github.com/lilith/image-tiff", rev = "10a3b6b2fa88eb5943525066a989ea9e64e644d5" }
 hayro-syntax = { git = "https://github.com/lilith/hayro", rev = "2ce50d0164878b8505e118f81dcb1d0367b26957" }
-zenjpeg = { git = "https://github.com/imazen/zenjpeg", rev = "885b5bfcb32c1ec967c60ff876010995586c4554" }
+zenjpeg = { git = "https://github.com/imazen/zenjpeg", rev = "4c91b637cd5d83ef5d752ee36802a3468a41b2cf" }
 heic = { git = "https://github.com/imazen/heic", rev = "1e3a2965db7ceb33df84d7b45a7cde1271e28817" }
 zentiff = { git = "https://github.com/imazen/zenextras", rev = "d046a011d29ea1e8db2d95620844117ae35e2ace" }
 zenpdf = { git = "https://github.com/imazen/zenextras", rev = "d046a011d29ea1e8db2d95620844117ae35e2ace" }
