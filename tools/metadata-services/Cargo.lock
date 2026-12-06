@@ -880,7 +880,7 @@ source = "git+https://github.com/imazen/zencodec?rev=c01e2aa8b7ed53c1b4cc0c198f1
 [[patch.unused]]
 name = "zengif"
 version = "0.8.0"
-source = "git+https://github.com/imazen/zengif?rev=a8612ccafcee4e545be664122ac1884a2bff15f2#a8612ccafcee4e545be664122ac1884a2bff15f2"
+source = "git+https://github.com/imazen/zengif?rev=b98d36cfc254eb3884d3b2754376c4ebb6e72c20#b98d36cfc254eb3884d3b2754376c4ebb6e72c20"
 
 [[patch.unused]]
 name = "zenjxl-decoder"
@@ -915,7 +915,7 @@ source = "git+https://github.com/imazen/zenraw?rev=8152273b23c86699731446170d636
 [[patch.unused]]
 name = "zenresize"
 version = "0.3.1"
-source = "git+https://github.com/imazen/zenresize?rev=2186dfeef3d56b49e3ec2f9e686c09def482e935#2186dfeef3d56b49e3ec2f9e686c09def482e935"
+source = "git+https://github.com/imazen/zenresize?rev=766718c658d1fde9ec2ffdc622e2bd62011a6c94#766718c658d1fde9ec2ffdc622e2bd62011a6c94"
 
 [[patch.unused]]
 name = "zensally"

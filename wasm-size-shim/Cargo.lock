@@ -520,7 +520,7 @@ dependencies = [
 [[package]]
 name = "zengif"
 version = "0.8.0"
-source = "git+https://github.com/imazen/zengif?rev=a8612ccafcee4e545be664122ac1884a2bff15f2#a8612ccafcee4e545be664122ac1884a2bff15f2"
+source = "git+https://github.com/imazen/zengif?rev=b98d36cfc254eb3884d3b2754376c4ebb6e72c20#b98d36cfc254eb3884d3b2754376c4ebb6e72c20"
 dependencies = [
  "bytemuck",
  "enough",
@@ -533,7 +533,7 @@ dependencies = [
  "whereat",
  "zencodec",
  "zenmeta",
- "zenpixels 0.5.0",
+ "zenpixels 0.6.0",
 ]
 
 [[package]]
@@ -707,7 +707,7 @@ dependencies = [
 [[package]]
 name = "zenresize"
 version = "0.3.1"
-source = "git+https://github.com/imazen/zenresize?rev=2186dfeef3d56b49e3ec2f9e686c09def482e935#2186dfeef3d56b49e3ec2f9e686c09def482e935"
+source = "git+https://github.com/imazen/zenresize?rev=766718c658d1fde9ec2ffdc622e2bd62011a6c94#766718c658d1fde9ec2ffdc622e2bd62011a6c94"
 dependencies = [
  "archmage",
  "imgref",
@@ -718,7 +718,7 @@ dependencies = [
  "safe_unaligned_simd",
  "whereat",
  "zenblend",
- "zenpixels 0.5.0",
+ "zenpixels 0.6.0",
 ]
 
 [[package]]
