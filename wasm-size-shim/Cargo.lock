@@ -795,12 +795,12 @@ source = "git+https://github.com/imazen/zenanalyze?rev=6bbcacb11313923ded6e5eeeb
 [[patch.unused]]
 name = "zenavif"
 version = "0.2.0"
-source = "git+https://github.com/imazen/zenavif?rev=865f7529285de339f0c08e1b7b9f52e1fb0dbb88#865f7529285de339f0c08e1b7b9f52e1fb0dbb88"
+source = "git+https://github.com/imazen/zenavif?rev=f56eb5f25f9720e73032ccdf2940b99fbdbb3041#f56eb5f25f9720e73032ccdf2940b99fbdbb3041"
 
 [[patch.unused]]
 name = "zenavif-serialize"
 version = "0.2.0"
-source = "git+https://github.com/imazen/zenavif?rev=865f7529285de339f0c08e1b7b9f52e1fb0dbb88#865f7529285de339f0c08e1b7b9f52e1fb0dbb88"
+source = "git+https://github.com/imazen/zenavif?rev=f56eb5f25f9720e73032ccdf2940b99fbdbb3041#f56eb5f25f9720e73032ccdf2940b99fbdbb3041"
 
 [[patch.unused]]
 name = "zenbitmaps"

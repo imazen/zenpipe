@@ -1553,7 +1553,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 [[package]]
 name = "zenavif"
 version = "0.2.0"
-source = "git+https://github.com/imazen/zenavif?rev=865f7529285de339f0c08e1b7b9f52e1fb0dbb88#865f7529285de339f0c08e1b7b9f52e1fb0dbb88"
+source = "git+https://github.com/imazen/zenavif?rev=f56eb5f25f9720e73032ccdf2940b99fbdbb3041#f56eb5f25f9720e73032ccdf2940b99fbdbb3041"
 dependencies = [
  "almost-enough",
  "archmage",
@@ -1580,7 +1580,7 @@ dependencies = [
 [[package]]
 name = "zenavif-parse"
 version = "0.7.0"
-source = "git+https://github.com/imazen/zenavif?rev=865f7529285de339f0c08e1b7b9f52e1fb0dbb88#865f7529285de339f0c08e1b7b9f52e1fb0dbb88"
+source = "git+https://github.com/imazen/zenavif?rev=f56eb5f25f9720e73032ccdf2940b99fbdbb3041#f56eb5f25f9720e73032ccdf2940b99fbdbb3041"
 dependencies = [
  "arrayvec",
  "bitreader",
@@ -1596,7 +1596,7 @@ dependencies = [
 [[package]]
 name = "zenavif-serialize"
 version = "0.2.0"
-source = "git+https://github.com/imazen/zenavif?rev=865f7529285de339f0c08e1b7b9f52e1fb0dbb88#865f7529285de339f0c08e1b7b9f52e1fb0dbb88"
+source = "git+https://github.com/imazen/zenavif?rev=f56eb5f25f9720e73032ccdf2940b99fbdbb3041#f56eb5f25f9720e73032ccdf2940b99fbdbb3041"
 dependencies = [
  "arrayvec",
  "whereat",

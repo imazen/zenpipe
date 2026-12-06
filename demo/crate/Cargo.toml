@@ -61,8 +61,8 @@ zenwebp = { git = "https://github.com/imazen/zenwebp", rev = "11e963ad82cfbabf91
 zenpng = { git = "https://github.com/imazen/zenpng", rev = "792bff84e145c1ac0fabad50d9605c139865f883" }
 zenbitmaps = { git = "https://github.com/imazen/zenbitmaps", rev = "6e500d2df4707debee2337c27cf4d18f37d67946" }
 zengif = { git = "https://github.com/imazen/zengif", rev = "b98d36cfc254eb3884d3b2754376c4ebb6e72c20" }
-zenavif = { git = "https://github.com/imazen/zenavif", rev = "865f7529285de339f0c08e1b7b9f52e1fb0dbb88" }
-zenavif-serialize = { git = "https://github.com/imazen/zenavif", rev = "865f7529285de339f0c08e1b7b9f52e1fb0dbb88" }
+zenavif = { git = "https://github.com/imazen/zenavif", rev = "f56eb5f25f9720e73032ccdf2940b99fbdbb3041" }
+zenavif-serialize = { git = "https://github.com/imazen/zenavif", rev = "f56eb5f25f9720e73032ccdf2940b99fbdbb3041" }
 zenraw = { git = "https://github.com/imazen/zenraw", rev = "95cc457c414a86dbb379fcc0429fc95938edf0b4" }
 zensim = { git = "https://github.com/imazen/zensim", rev = "f6ce89fd6d2675fc124eea7a124417235701c58e" }
 zensim-regress = { git = "https://github.com/imazen/zensim", rev = "f6ce89fd6d2675fc124eea7a124417235701c58e" }
