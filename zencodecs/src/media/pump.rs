@@ -34,7 +34,6 @@ use zencodec_render::media::{VideoCapturePlan, VideoRenderPlan};
 use zenpixels::sample::{ChromaSiting, ChromaSubsampling};
 use zenpixels::{
     Cicp, PixelBuf, PixelFormat, PixelView, PixelViewMut, PlaneFormat, SampleType, StorageSample,
-    TypedElement,
 };
 use zenpixels_convert::PlanarReconstructionOptions;
 
@@ -54,6 +53,9 @@ use crate::media::select::{
 use crate::media::timeline::{
     MappedPresentation, TimelineBridge, normalize_loop_for_target, quantize_endpoints,
 };
+
+#[cfg(test)]
+mod repack_tests;
 
 static NEXT_PUMP_ID: AtomicUsize = AtomicUsize::new(1);
 
@@ -2063,8 +2065,7 @@ fn repack_frame_tight(
     let interp = Arc::clone(frame.interpretation());
     let timing = frame.timing();
     let pres = frame.presentation();
-    let specs = interp.layout.planes();
-    let mapped = frame.picture().map().map_err(|e| {
+    let mapped = frame.map().map_err(|e| {
         at!(EngineError::simple(
             Stage::Execute,
             Failure::BackendFailure,
@@ -2072,8 +2073,8 @@ fn repack_frame_tight(
         )
         .with_cause(e))
     })?;
-    let mut planes = Vec::with_capacity(specs.len());
-    for (idx, spec) in specs.iter().enumerate() {
+    let mut planes = Vec::with_capacity(mapped.plane_count());
+    for idx in 0..mapped.plane_count() {
         let plane = mapped.plane(idx).ok_or_else(|| {
             at!(EngineError::simple(
                 Stage::Execute,
@@ -2081,10 +2082,10 @@ fn repack_frame_tight(
                 "decoded frame missing declared plane",
             ))
         })?;
-        let owned = match plane.layout().sample() {
-            SampleType::U8 => repack_plane::<u8>(&plane, *spec, storage),
-            SampleType::U16 => repack_plane::<u16>(&plane, *spec, storage),
-            SampleType::F32 => repack_plane::<f32>(&plane, *spec, storage),
+        let owned = match plane.format().sample() {
+            SampleType::U8 => repack_plane::<u8>(&plane, storage),
+            SampleType::U16 => repack_plane::<u16>(&plane, storage),
+            SampleType::F32 => repack_plane::<f32>(&plane, storage),
             _ => Err(at!(EngineError::simple(
                 Stage::Execute,
                 Failure::UnsupportedEffect,
@@ -2101,13 +2102,12 @@ fn repack_frame_tight(
     ))
 }
 
-fn repack_plane<S: StorageSample + TypedElement>(
+fn repack_plane<S: StorageSample>(
     plane: &PlaneView<'_>,
-    format: PlaneFormat,
     storage: &zencodec::storage::StorageBudget,
 ) -> EngineResult<PlaneBuf> {
     let (width, height) = (plane.width(), plane.height());
-    let row_samples = width as usize;
+    let format = plane.format();
     let overflow = || {
         at!(EngineError::simple(
             Stage::Execute,
@@ -2115,29 +2115,27 @@ fn repack_plane<S: StorageSample + TypedElement>(
             "decoded plane size overflow",
         ))
     };
-    let stride_bytes = row_samples
-        .checked_mul(core::mem::size_of::<S>())
+    let stride_bytes = (width as usize)
+        .checked_mul(format.bytes_per_element())
         .ok_or_else(overflow)?;
-    let total = row_samples
+    let total_bytes = stride_bytes
         .checked_mul(height as usize)
         .ok_or_else(overflow)?;
-    let mut buf = storage.filled(total, S::default()).map_err(|e| {
-        at!(EngineError::simple(
-            Stage::Execute,
-            Failure::ResourceLimit,
-            "storage budget exhausted repacking plane",
-        )
-        .with_cause(e))
-    })?;
-    if format.sample() != S::SAMPLE_TYPE {
-        return Err(at!(EngineError::simple(
-            Stage::Execute,
-            Failure::BackendFailure,
-            "decoded plane samples do not match declared format",
-        )));
-    }
+    // The selected sample type fixes the word size, including within interleaved elements.
+    let word_bytes = core::mem::size_of::<S>();
+    let row_words = stride_bytes / word_bytes;
+    let mut buf = storage
+        .filled(total_bytes / word_bytes, S::default())
+        .map_err(|e| {
+            at!(EngineError::simple(
+                Stage::Execute,
+                Failure::ResourceLimit,
+                "storage budget exhausted repacking plane",
+            )
+            .with_cause(e))
+        })?;
     for y in 0..height {
-        let row = plane.row_as::<S>(y).map_err(|e| {
+        let row = plane.row_raw_words::<S>(y).map_err(|e| {
             at!(EngineError::simple(
                 Stage::Execute,
                 Failure::BackendFailure,
@@ -2145,15 +2143,15 @@ fn repack_plane<S: StorageSample + TypedElement>(
             )
             .with_cause(e))
         })?;
-        if row.len() != row_samples {
+        if row.len() != row_words {
             return Err(at!(EngineError::simple(
                 Stage::Execute,
                 Failure::BackendFailure,
                 "decoded plane row does not match declared width",
             )));
         }
-        let offset = y as usize * row_samples;
-        buf.as_mut_slice()[offset..offset + row_samples].copy_from_slice(row);
+        let offset = y as usize * row_words;
+        buf.as_mut_slice()[offset..offset + row_words].copy_from_slice(row);
     }
     PlaneBuf::from_external(buf.freeze(), width, height, stride_bytes, format).map_err(|(e, _)| {
         at!(EngineError::simple(
