@@ -412,6 +412,7 @@ mod inner {
                 converters: config.converters,
                 hdr_mode: config.hdr_mode,
                 source_info: info,
+                #[cfg(feature = "std")]
                 trace_config: config.trace_config,
                 limits: config.limits,
             }

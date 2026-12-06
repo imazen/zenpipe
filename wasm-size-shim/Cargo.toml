@@ -73,7 +73,7 @@ fast-ssim2 = { git = "https://github.com/imazen/fast-ssim2", rev = "838f9b51ca28
 zenjxl = { git = "https://github.com/imazen/zenjxl", rev = "8b348c199aebd4b2d8952a2b8ac7fb4344218344" }
 jxl-encoder = { git = "https://github.com/imazen/jxl-encoder", rev = "04e5b9b2c5aa625b7cdd526632454a7c03eff1ee" }
 zenjxl-decoder = { git = "https://github.com/imazen/zenjxl-decoder", rev = "33a8f828e00461a7e2bf8fee9d5ead989eed2fb7" }
-zenwebp = { git = "https://github.com/imazen/zenwebp", rev = "d605a0e67be2e7b218ae6b223efabe016311c20a" }
+zenwebp = { git = "https://github.com/imazen/zenwebp", rev = "11e963ad82cfbabf91444c3a288a8fe7ad98e4b1" }
 zenpng = { git = "https://github.com/imazen/zenpng", rev = "792bff84e145c1ac0fabad50d9605c139865f883" }
 zenbitmaps = { git = "https://github.com/imazen/zenbitmaps", rev = "db163d9036bb6afb001dc172ad0dd942517f170c" }
 zengif = { git = "https://github.com/imazen/zengif", rev = "b98d36cfc254eb3884d3b2754376c4ebb6e72c20" }

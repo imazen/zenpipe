@@ -1,5 +1,6 @@
 //! Node-to-NodeOp conversion: coalescing, step conversion, and built-in converters.
 
+use alloc::string::ToString;
 use alloc::vec::Vec;
 
 use zennode::NodeInstance;
@@ -490,7 +491,7 @@ pub(crate) fn convert_smart_crop_analyze(node: &dyn NodeInstance) -> crate::Pipe
     #[cfg(feature = "std")]
     let builder: crate::graph::AnalyzeBuilder = Box::new(move |mat, _tracer| analyze_inner(mat));
     #[cfg(not(feature = "std"))]
-    let builder: crate::graph::AnalyzeBuilder = Box::new(move |mat| analyze_inner(mat));
+    let builder: crate::graph::AnalyzeBuilder = Box::new(analyze_inner);
 
     Ok(NodeOp::Analyze(builder))
 }

@@ -169,7 +169,15 @@ fn autodeskew_querystring_straightens_through_the_bridge() {
         "autodeskew key must create the node"
     );
     zenpipe::riapi::riapi_order(&mut nodes);
-    let compiled = zenpipe::bridge::compile_nodes(&nodes, &[], w, h, None).unwrap();
+    let compiled = zenpipe::bridge::compile_nodes(
+        &nodes,
+        &[],
+        w,
+        h,
+        #[cfg(feature = "std")]
+        None,
+    )
+    .unwrap();
 
     // Before execution the plan only knows the barrier's input dims: the
     // constraint was computed on 320×240, so the placeholder plan says

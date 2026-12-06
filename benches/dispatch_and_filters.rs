@@ -2,9 +2,9 @@ use zenbench::prelude::*;
 use zencodecs::{EncodeRequest, ImageFormat};
 use zenfilters::filters::FusedAdjust;
 use zenfilters::{__bench_kernels as k, Filter, FilterContext, OklabPlanes};
-use zenpixels::{PixelBuffer, PixelDescriptor};
+use zenpixels::{PixelBuf, PixelFormat};
 
-fn make_textured_rgb8(w: u32, h: u32) -> PixelBuffer {
+fn make_textured_rgb8(w: u32, h: u32) -> PixelBuf {
     let mut data = Vec::with_capacity(w as usize * h as usize * 3);
     for y in 0..h {
         for x in 0..w {
@@ -19,7 +19,7 @@ fn make_textured_rgb8(w: u32, h: u32) -> PixelBuffer {
             data.extend_from_slice(&[r, g, b]);
         }
     }
-    PixelBuffer::from_vec(data, w, h, PixelDescriptor::RGB8_SRGB).unwrap()
+    PixelBuf::from_bytes(data, w, h, PixelFormat::RGB8_SRGB).unwrap()
 }
 
 fn make_odd_planes(w: u32, h: u32) -> OklabPlanes {
@@ -93,7 +93,7 @@ fn bench_dispatch_and_filters(suite: &mut Suite) {
     });
 
     let (ew, eh) = (128u32, 96u32);
-    let img: &'static PixelBuffer = Box::leak(Box::new(make_textured_rgb8(ew, eh)));
+    let img: &'static PixelBuf = Box::leak(Box::new(make_textured_rgb8(ew, eh)));
 
     suite.group("zencodecs_dispatch_128x96", |g| {
         g.throughput(Throughput::Elements((ew * eh) as u64));
@@ -111,7 +111,7 @@ fn bench_dispatch_and_filters(suite: &mut Suite) {
                     if let Some(q) = q {
                         req = req.with_quality(q);
                     }
-                    zenbench::black_box(req.encode(img.as_slice(), false).unwrap().into_vec())
+                    zenbench::black_box(req.encode(img.as_view()).unwrap().into_vec())
                 })
             });
         }
@@ -129,7 +129,7 @@ fn bench_dispatch_and_filters(suite: &mut Suite) {
                         req = req.with_quality(q);
                     }
                     let mut se = req.build_streaming_encoder(ew, eh).unwrap();
-                    se.encoder.push_rows(img.as_slice()).unwrap();
+                    se.encoder.push_rows(img.as_view()).unwrap();
                     zenbench::black_box(se.encoder.finish().unwrap().into_vec())
                 })
             });

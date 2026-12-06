@@ -2,6 +2,7 @@
 //! `NodeOp::Layout` (or `NodeOp::ResizeAdvanced` when resize-time extras like
 //! sharpening or kernel shaping are requested) using `zenlayout::Pipeline`.
 
+use alloc::string::ToString;
 use zennode::NodeInstance;
 
 #[allow(unused_imports)]

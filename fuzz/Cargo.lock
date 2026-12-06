@@ -549,7 +549,7 @@ dependencies = [
  "how-far",
  "spin",
  "whereat",
- "zenpixels 0.6.0",
+ "zenpixels",
 ]
 
 [[package]]
@@ -569,8 +569,8 @@ dependencies = [
  "zenjpeg",
  "zenmeta",
  "zennode",
- "zenpixels 0.6.0",
- "zenpixels-convert 0.6.0",
+ "zenpixels",
+ "zenpixels-convert",
  "zenpng",
  "zentone",
  "zenwebp",
@@ -587,8 +587,8 @@ dependencies = [
  "linear-srgb",
  "magetypes",
  "whereat",
- "zenpixels 0.6.0",
- "zenpixels-convert 0.6.0",
+ "zenpixels",
+ "zenpixels-convert",
 ]
 
 [[package]]
@@ -615,7 +615,7 @@ dependencies = [
  "whereat",
  "zencodec",
  "zenmeta",
- "zenpixels 0.6.0",
+ "zenpixels",
  "zenquant 0.1.4",
 ]
 
@@ -641,8 +641,8 @@ dependencies = [
  "whereat",
  "zencodec",
  "zenmeta",
- "zenpixels 0.6.0",
- "zenpixels-convert 0.6.0",
+ "zenpixels",
+ "zenpixels-convert",
  "zenyuv 0.1.3 (git+https://github.com/imazen/zenjpeg?rev=8d38e78263ef7c65aa06b490c14fb552ea5d56a0)",
 ]
 
@@ -652,7 +652,7 @@ version = "0.2.2"
 dependencies = [
  "num-traits",
  "whereat",
- "zenpixels 0.6.0",
+ "zenpixels",
 ]
 
 [[package]]
@@ -662,7 +662,7 @@ source = "git+https://github.com/imazen/zencodec?rev=c01e2aa8b7ed53c1b4cc0c198f1
 dependencies = [
  "roxmltree",
  "zencodec",
- "zenpixels 0.6.0",
+ "zenpixels",
 ]
 
 [[package]]
@@ -701,8 +701,8 @@ dependencies = [
  "zenjpeg",
  "zenlayout",
  "zennode",
- "zenpixels 0.6.0",
- "zenpixels-convert 0.6.0",
+ "zenpixels",
+ "zenpixels-convert",
  "zenpng",
  "zenresize",
  "zenwebp",
@@ -720,16 +720,6 @@ dependencies = [
 
 [[package]]
 name = "zenpixels"
-version = "0.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f5805966a788263fabc9324acc8512472b281959206770bb739b3f8da2426590"
-dependencies = [
- "bytemuck",
- "whereat",
-]
-
-[[package]]
-name = "zenpixels"
 version = "0.6.0"
 source = "git+https://github.com/imazen/zenpixels?rev=15c63d8191fb44dbbdceb780bff405e540d08ab0#15c63d8191fb44dbbdceb780bff405e540d08ab0"
 dependencies = [
@@ -737,26 +727,6 @@ dependencies = [
  "imgref",
  "rgb",
  "whereat",
-]
-
-[[package]]
-name = "zenpixels-convert"
-version = "0.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "304315f1682ef6523add82edec938c582f0076b74a8a7e2fb1e781c95a39808c"
-dependencies = [
- "archmage",
- "bytemuck",
- "enough",
- "garb",
- "how-far",
- "libm",
- "linear-srgb",
- "magemath",
- "magetypes",
- "once_cell",
- "whereat",
- "zenpixels 0.5.0",
 ]
 
 [[package]]
@@ -777,7 +747,7 @@ dependencies = [
  "moxcms",
  "once_cell",
  "whereat",
- "zenpixels 0.6.0",
+ "zenpixels",
 ]
 
 [[package]]
@@ -802,8 +772,8 @@ dependencies = [
  "zencodec",
  "zenflate",
  "zenmeta",
- "zenpixels 0.6.0",
- "zenpixels-convert 0.6.0",
+ "zenpixels",
+ "zenpixels-convert",
  "zenquant 0.1.3",
 ]
 
@@ -851,7 +821,7 @@ dependencies = [
  "safe_unaligned_simd",
  "whereat",
  "zenblend",
- "zenpixels 0.6.0",
+ "zenpixels",
 ]
 
 [[package]]
@@ -869,7 +839,7 @@ dependencies = [
 [[package]]
 name = "zenwebp"
 version = "0.5.0"
-source = "git+https://github.com/imazen/zenwebp?rev=d605a0e67be2e7b218ae6b223efabe016311c20a#d605a0e67be2e7b218ae6b223efabe016311c20a"
+source = "git+https://github.com/imazen/zenwebp?rev=11e963ad82cfbabf91444c3a288a8fe7ad98e4b1#11e963ad82cfbabf91444c3a288a8fe7ad98e4b1"
 dependencies = [
  "archmage",
  "bytemuck",
@@ -886,8 +856,8 @@ dependencies = [
  "thiserror",
  "whereat",
  "zencodec",
- "zenpixels 0.5.0",
- "zenpixels-convert 0.5.0",
+ "zenpixels",
+ "zenpixels-convert",
  "zenyuv 0.1.3 (registry+https://github.com/rust-lang/crates.io-index)",
 ]
 

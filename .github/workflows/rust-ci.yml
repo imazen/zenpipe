@@ -67,11 +67,16 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-rust
       - run: cargo test --all-targets
+        env:
+          # Exercise the benchmark workloads on hosted runners without
+          # claiming performance results from verified CPU placement.
+          ZENBENCH_CPU_POLICY: unrestricted
       - name: Additional test commands
         if: inputs.test_extra_runs != ''
         shell: bash
         env:
           EXTRA_COMMANDS: ${{ inputs.test_extra_runs }}
+          ZENBENCH_CPU_POLICY: unrestricted
         run: |
           while IFS= read -r command; do
             [ -z "$command" ] && continue

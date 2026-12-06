@@ -945,4 +945,4 @@ source = "git+https://github.com/imazen/zenextras?rev=d046a011d29ea1e8db2d956208
 [[patch.unused]]
 name = "zenwebp"
 version = "0.5.0"
-source = "git+https://github.com/imazen/zenwebp?rev=d605a0e67be2e7b218ae6b223efabe016311c20a#d605a0e67be2e7b218ae6b223efabe016311c20a"
+source = "git+https://github.com/imazen/zenwebp?rev=11e963ad82cfbabf91444c3a288a8fe7ad98e4b1#11e963ad82cfbabf91444c3a288a8fe7ad98e4b1"

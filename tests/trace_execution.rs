@@ -190,7 +190,7 @@ fn trace_keeps_recording_after_unwind_with_consistent_state() {
         None,
     );
     let timing = graph.lock().unwrap().entries[0].timing.clone().unwrap();
-    assert_eq!(source.next().unwrap().unwrap().rows(), 16);
+    assert_eq!(source.next().unwrap().unwrap().height(), 16);
     poison(&graph);
     poison(&timing);
     poison(&memory);

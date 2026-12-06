@@ -175,7 +175,7 @@ fn raw_encode(t: TileRef<'_>) -> PipeResult<Vec<u8>> {
 fn jpeg_encode(t: TileRef<'_>) -> PipeResult<Vec<u8>> {
     use enough::Unstoppable;
     use zenjpeg::encoder::{ChromaSubsampling, EncoderConfig, PixelLayout};
-    let stride = t.width as usize * t.format.layout.bytes_per_pixel();
+    let stride = t.width as usize * t.format.layout().bytes_per_pixel();
     let mut enc = EncoderConfig::ycbcr(80.0, ChromaSubsampling::Quarter)
         .progressive(false)
         .optimize_huffman(false)

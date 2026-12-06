@@ -931,7 +931,15 @@ mod core_tests {
     #[test]
     fn compile_empty_nodes() {
         let nodes: Vec<Box<dyn NodeInstance>> = Vec::new();
-        let result = compile_nodes(&nodes, &[], 0, 0, None).unwrap();
+        let result = compile_nodes(
+            &nodes,
+            &[],
+            0,
+            0,
+            #[cfg(feature = "std")]
+            None,
+        )
+        .unwrap();
         assert!(result.encode_nodes.is_empty());
         assert!(result.decode_nodes.is_empty());
     }
@@ -939,7 +947,15 @@ mod core_tests {
     #[test]
     fn compile_single_crop_node() {
         let nodes: Vec<Box<dyn NodeInstance>> = vec![crop_node(10, 20, 100, 80)];
-        let result = compile_nodes(&nodes, &[], 0, 0, None).unwrap();
+        let result = compile_nodes(
+            &nodes,
+            &[],
+            0,
+            0,
+            #[cfg(feature = "std")]
+            None,
+        )
+        .unwrap();
         assert!(result.encode_nodes.is_empty());
         assert!(result.decode_nodes.is_empty());
     }
@@ -947,21 +963,45 @@ mod core_tests {
     #[test]
     fn compile_orient_node() {
         let nodes: Vec<Box<dyn NodeInstance>> = vec![orient_node(6)];
-        let result = compile_nodes(&nodes, &[], 0, 0, None).unwrap();
+        let result = compile_nodes(
+            &nodes,
+            &[],
+            0,
+            0,
+            #[cfg(feature = "std")]
+            None,
+        )
+        .unwrap();
         assert!(result.encode_nodes.is_empty());
     }
 
     #[test]
     fn compile_constrain_node() {
         let nodes: Vec<Box<dyn NodeInstance>> = vec![constrain_node(800, 600, "within", "lanczos")];
-        let result = compile_nodes(&nodes, &[], 0, 0, None).unwrap();
+        let result = compile_nodes(
+            &nodes,
+            &[],
+            0,
+            0,
+            #[cfg(feature = "std")]
+            None,
+        )
+        .unwrap();
         assert!(result.encode_nodes.is_empty());
     }
 
     #[test]
     fn decode_nodes_separated() {
         let nodes: Vec<Box<dyn NodeInstance>> = vec![decode_node()];
-        let result = compile_nodes(&nodes, &[], 0, 0, None).unwrap();
+        let result = compile_nodes(
+            &nodes,
+            &[],
+            0,
+            0,
+            #[cfg(feature = "std")]
+            None,
+        )
+        .unwrap();
         assert_eq!(result.decode_nodes.len(), 1);
     }
 
@@ -974,7 +1014,15 @@ mod core_tests {
             constrain_node(800, 600, "within", "robidoux"),
         ];
 
-        let result = compile_nodes(&nodes, &[], 4000, 3000, None).unwrap();
+        let result = compile_nodes(
+            &nodes,
+            &[],
+            4000,
+            3000,
+            #[cfg(feature = "std")]
+            None,
+        )
+        .unwrap();
         let mut sources = hashbrown::HashMap::new();
         sources.insert(
             0,
@@ -991,7 +1039,15 @@ mod core_tests {
         let nodes: Vec<Box<dyn NodeInstance>> =
             vec![orient_node(6), constrain_node(800, 600, "fit", "")];
 
-        let result = compile_nodes(&nodes, &[], 4000, 3000, None).unwrap();
+        let result = compile_nodes(
+            &nodes,
+            &[],
+            4000,
+            3000,
+            #[cfg(feature = "std")]
+            None,
+        )
+        .unwrap();
         let mut sources = hashbrown::HashMap::new();
         sources.insert(
             0,
@@ -1008,7 +1064,15 @@ mod core_tests {
         let nodes: Vec<Box<dyn NodeInstance>> =
             vec![flip_h_node(), rotate_90_node(), crop_node(0, 0, 500, 500)];
 
-        let result = compile_nodes(&nodes, &[], 1000, 800, None).unwrap();
+        let result = compile_nodes(
+            &nodes,
+            &[],
+            1000,
+            800,
+            #[cfg(feature = "std")]
+            None,
+        )
+        .unwrap();
         let mut sources = hashbrown::HashMap::new();
         sources.insert(
             0,
@@ -1024,7 +1088,15 @@ mod core_tests {
     fn geometry_fusion_single_constrain() {
         let nodes: Vec<Box<dyn NodeInstance>> = vec![constrain_node(200, 150, "fit", "lanczos")];
 
-        let result = compile_nodes(&nodes, &[], 800, 600, None).unwrap();
+        let result = compile_nodes(
+            &nodes,
+            &[],
+            800,
+            600,
+            #[cfg(feature = "std")]
+            None,
+        )
+        .unwrap();
         let mut sources = hashbrown::HashMap::new();
         sources.insert(
             0,
@@ -1043,7 +1115,15 @@ mod core_tests {
             constrain_node(50, 50, "fit", ""),
         ];
 
-        let result = compile_nodes(&nodes, &[], 0, 0, None).unwrap();
+        let result = compile_nodes(
+            &nodes,
+            &[],
+            0,
+            0,
+            #[cfg(feature = "std")]
+            None,
+        )
+        .unwrap();
         assert!(result.encode_nodes.is_empty());
     }
 
@@ -1196,7 +1276,15 @@ mod core_tests {
         let converter = TestFilterConverter;
         let converters: &[&dyn NodeConverter] = &[&converter];
 
-        let result = compile_nodes(&nodes, converters, 100, 100, None).unwrap();
+        let result = compile_nodes(
+            &nodes,
+            converters,
+            100,
+            100,
+            #[cfg(feature = "std")]
+            None,
+        )
+        .unwrap();
 
         let mut sources = hashbrown::HashMap::new();
         sources.insert(
@@ -1214,7 +1302,15 @@ mod core_tests {
         let converter = TestFilterConverter;
         let converters: &[&dyn NodeConverter] = &[&converter];
 
-        let result = compile_nodes(&nodes, converters, 100, 100, None).unwrap();
+        let result = compile_nodes(
+            &nodes,
+            converters,
+            100,
+            100,
+            #[cfg(feature = "std")]
+            None,
+        )
+        .unwrap();
         let mut sources = hashbrown::HashMap::new();
         sources.insert(
             0,
