@@ -5,8 +5,15 @@ set -euo pipefail
 
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 fixture_dir=${ZENPIPE_GAINMAP_FIXTURES:-"$root/target/test-fixtures/gainmap"}
+if [[ "$fixture_dir" != /* ]]; then
+    fixture_dir="$root/$fixture_dir"
+fi
 mkdir -p -- "$fixture_dir"
-printf '%s\n' 'Signature: 8a477f597d28d172789f06886806bc55' > "$fixture_dir/CACHEDIR.TAG"
+# An override may name a protected corpus, including a read-only directory.
+# Only our dedicated default cache is disposable.
+if [[ -z "${ZENPIPE_GAINMAP_FIXTURES:-}" ]]; then
+    printf '%s\n' 'Signature: 8a477f597d28d172789f06886806bc55' > "$fixture_dir/CACHEDIR.TAG"
+fi
 base=https://raw.githubusercontent.com/AOMediaCodec/libavif/fcb084c9387e367750f5375e462005ce298f57cc/tests/data
 
 digest() {

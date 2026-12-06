@@ -8,11 +8,13 @@
 use zencodecs::DecodeRequest;
 
 fn fixture(extension: &str) -> std::path::PathBuf {
+    let workspace = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("member crate has a workspace parent");
     let directory = std::env::var_os("ZENPIPE_GAINMAP_FIXTURES")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| {
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/test-fixtures/gainmap")
-        });
+        .filter(|directory| !directory.is_empty())
+        .map(|directory| workspace.join(directory))
+        .unwrap_or_else(|| workspace.join("target/test-fixtures/gainmap"));
     let path = directory.join(format!("seine_sdr_gainmap_srgb.{extension}"));
     assert!(
         path.is_file(),
