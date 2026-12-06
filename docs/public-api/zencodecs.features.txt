@@ -12,23 +12,23 @@
 #   pub modules                                11
 #   pub types (struct/enum/trait/alias)        12
 #   free functions                              4
-#   inherent methods                           62
-#   struct fields                              29
+#   inherent methods                           63
+#   struct fields                              30
 #   enum variants                              42
-#   re-exports                                101
+#   re-exports                                102
 #   trait roster entries (type × trait)        29
 #   auto-trait-complete types                   6
 #   auto-trait exceptions                       5
 #
 # per-module pub lines:
-#   (root)                           67
+#   (root)                           68
 #   checked_transcode                69
-#   config                           88
+#   config                           90
 #   gainmap                          16
 #   metadata                         18
 #   transcode                         3
 
-## items (258 lines)
+## items (261 lines)
 
 pub use BmpDecodeJob
 pub use BmpDecoderConfig
@@ -50,6 +50,7 @@ pub use JpegDecodeJob
 pub use JpegDecoderConfig
 pub use JpegEncodeJob
 pub use JpegEncoderConfig
+pub use JxlCodestreamLevel
 pub use JxlDecodeJob
 pub use JxlDecoderConfig
 pub use JxlEncodeJob
@@ -210,6 +211,7 @@ pub config::CodecConfig::avif_speed: core::option::Option<u8>
 pub config::CodecConfig::gif_encoder: core::option::Option<alloc::boxed::Box<zengif::encode::config::EncoderConfig>>
 pub config::CodecConfig::jpeg_decoder: core::option::Option<alloc::boxed::Box<zenjpeg::decode::config::DecodeConfig>>
 pub config::CodecConfig::jpeg_encoder: core::option::Option<alloc::boxed::Box<zenjpeg::encode::encoder_config::EncoderConfig>>
+pub config::CodecConfig::jxl_decoder: core::option::Option<alloc::boxed::Box<zenjxl::codec::decoding::JxlDecoderConfig>>
 pub config::CodecConfig::png_compression: core::option::Option<zenpng::types::Compression>
 pub config::CodecConfig::png_filter: core::option::Option<zenpng::types::Filter>
 pub config::CodecConfig::raw_decoder: core::option::Option<alloc::boxed::Box<zenraw::decode::RawDecodeConfig>>
@@ -223,6 +225,7 @@ pub fn config::CodecConfig::with_avif_speed(self, u8) -> Self
 pub fn config::CodecConfig::with_gif_encoder(self, zengif::encode::config::EncoderConfig) -> Self
 pub fn config::CodecConfig::with_jpeg_decoder(self, zenjpeg::decode::config::DecodeConfig) -> Self
 pub fn config::CodecConfig::with_jpeg_encoder(self, zenjpeg::encode::encoder_config::EncoderConfig) -> Self
+pub fn config::CodecConfig::with_jxl_decoder(self, zenjxl::codec::decoding::JxlDecoderConfig) -> Self
 pub fn config::CodecConfig::with_png_compression(self, zenpng::types::Compression) -> Self
 pub fn config::CodecConfig::with_png_filter(self, zenpng::types::Filter) -> Self
 pub fn config::CodecConfig::with_raw_decoder(self, zenraw::decode::RawDecodeConfig) -> Self

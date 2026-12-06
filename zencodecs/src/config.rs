@@ -10,6 +10,7 @@
     feature = "webp",
     feature = "gif",
     feature = "avif-decode",
+    feature = "jxl-decode",
     feature = "raw-decode"
 ))]
 use alloc::boxed::Box;
@@ -158,6 +159,11 @@ pub struct CodecConfig {
     #[cfg(feature = "avif-decode")]
     pub avif_decoder: Option<Box<avif_decode::DecoderConfig>>,
 
+    /// JPEG XL decoder configuration, including explicit still and animation admission.
+    /// Defaults to Level 5 when unset.
+    #[cfg(feature = "jxl-decode")]
+    pub jxl_decoder: Option<Box<zenjxl::JxlDecoderConfig>>,
+
     /// AVIF encode quality override (0-100).
     /// When set, overrides the generic quality on EncodeRequest.
     #[cfg(feature = "avif-encode")]
@@ -271,6 +277,13 @@ impl CodecConfig {
         self
     }
 
+    /// Set JPEG XL decoder configuration for probe, estimate and decode requests.
+    #[cfg(feature = "jxl-decode")]
+    pub fn with_jxl_decoder(mut self, config: zenjxl::JxlDecoderConfig) -> Self {
+        self.jxl_decoder = Some(Box::new(config));
+        self
+    }
+
     /// Set AVIF encode quality (0-100).
     #[cfg(feature = "avif-encode")]
     pub fn with_avif_quality(mut self, quality: f32) -> Self {
@@ -324,6 +337,8 @@ impl core::fmt::Debug for CodecConfig {
         }
         #[cfg(feature = "avif-decode")]
         d.field("avif_decoder", &self.avif_decoder.is_some());
+        #[cfg(feature = "jxl-decode")]
+        d.field("jxl_decoder", &self.jxl_decoder.is_some());
         #[cfg(feature = "avif-encode")]
         {
             d.field("avif_quality", &self.avif_quality);

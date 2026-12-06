@@ -6,7 +6,7 @@
 # impls omitted; re-export duplicates annotated `[also: path]`.
 # DO NOT EDIT BY HAND — commit regenerated changes with the code.
 #
-# files: zencodecs.txt 1743 lines (supported surface) | zencodecs.features.txt 273 added (features: all,jp2-decode,metadata,tonemap,checked-transcode-async) | zencodecs.internal.txt 71 lines (71 hidden + 0 excluded-feature)
+# files: zencodecs.txt 1743 lines (supported surface) | zencodecs.features.txt 276 added (features: all,jp2-decode,metadata,tonemap,checked-transcode-async) | zencodecs.internal.txt 71 lines (71 hidden + 0 excluded-feature)
 
 ## summary
 #

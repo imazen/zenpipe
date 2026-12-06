@@ -69,7 +69,7 @@ zentiff = { git = "https://github.com/imazen/zenextras", rev = "6c13640a35f59f82
 zenpdf = { git = "https://github.com/imazen/zenextras", rev = "6c13640a35f59f82fc772c00975ebb3876d0d1d5" }
 ultrahdr-core = { git = "https://github.com/imazen/ultrahdr", rev = "91581ee390e9fab529555a807f40386c293fec66" }
 fast-ssim2 = { git = "https://github.com/imazen/fast-ssim2", rev = "838f9b51ca28a7c1877ae887f04b783e300b0e38" }
-zenjxl = { git = "https://github.com/imazen/zenjxl", rev = "d5c61172a28f80168ba2f68d698a7e42e264db4c" }
+zenjxl = { git = "https://github.com/imazen/zenjxl", rev = "015ddce072d2e6b0d13bb93b157cf735f037be93" }
 jxl-encoder = { git = "https://github.com/imazen/jxl-encoder", rev = "6618b8e35741606e644878665b5cb112c1a6be4a" }
 zenjxl-decoder = { git = "https://github.com/imazen/zenjxl-decoder", rev = "33a8f828e00461a7e2bf8fee9d5ead989eed2fb7" }
 zenwebp = { git = "https://github.com/imazen/zenwebp", rev = "11e963ad82cfbabf91444c3a288a8fe7ad98e4b1" }

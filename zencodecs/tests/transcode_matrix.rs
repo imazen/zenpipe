@@ -233,7 +233,7 @@ fn hdr_white_to_gif_requires_explicit_clipping_in_both_paths() {
             assert_eq!(output.stdout.len(), (W * H * 3) as usize);
             assert!(output.stdout.iter().all(|&v| v == 255));
         }
-        match decoded_pixels(&bytes).unwrap() {
+        match decoded_pixels(DecodeRequest::new(&bytes)).unwrap() {
             Pixels::Int(samples) => assert!(samples.iter().all(|&v| v == 65535)),
             Pixels::Float(_) => panic!("GIF must decode to integer samples"),
         }
@@ -260,9 +260,9 @@ impl Pixels {
     }
 }
 
-fn decoded_pixels(bytes: &[u8]) -> Result<Pixels, String> {
+fn decoded_pixels(request: DecodeRequest<'_>) -> Result<Pixels, String> {
     use zenpixels::{ChannelOrder, SampleType};
-    let d = DecodeRequest::new(bytes)
+    let d = request
         .decode_full_frame()
         .map_err(|e| format!("decode: {e}"))?;
     if (d.width(), d.height()) != (W, H) {
@@ -312,6 +312,36 @@ fn decoded_pixels(bytes: &[u8]) -> Result<Pixels, String> {
     } else {
         Pixels::Int(out.into_iter().map(|v| v as u16).collect())
     })
+}
+
+fn transcode_output_pixels(
+    bytes: &[u8],
+    source: ImageFormat,
+    target: ImageFormat,
+) -> Result<Pixels, String> {
+    #[cfg(feature = "jxl-decode")]
+    if source == ImageFormat::Farbfeld && target == ImageFormat::Jxl {
+        use zencodecs::config::CodecConfig;
+        use zencodecs::{JxlCodestreamLevel, JxlDecoderConfig};
+        // Farbfeld supplies 16-bit samples. These JXL outputs declare 32-bit
+        // Modular buffers, so the readback explicitly opts into Level 10.
+        let error = DecodeRequest::new(bytes).decode_full_frame().unwrap_err();
+        let Some(zenjxl::JxlError::Decode(native)) =
+            zencodec::find_cause::<zenjxl::JxlError>(&error)
+        else {
+            panic!("missing native Level 5 refusal: {error:?}");
+        };
+        assert_eq!(
+            native.to_string(),
+            "Security limit exceeded: modular buffer bits is 32, limit is 16"
+        );
+        let config = CodecConfig::default().with_jxl_decoder(
+            JxlDecoderConfig::new().with_max_still_codestream_level(JxlCodestreamLevel::Level10),
+        );
+        return decoded_pixels(DecodeRequest::new(bytes).with_codec_config(&config));
+    }
+    let _ = (source, target);
+    decoded_pixels(DecodeRequest::new(bytes))
 }
 
 #[derive(Debug)]
@@ -371,7 +401,10 @@ fn every_decodable_format_transcodes_to_every_encodable_format_both_ways() {
                     one_shot(&src, t, input_policy),
                     streaming(&src, t, input_policy),
                 ) {
-                    (Ok(a), Ok(b)) => match (decoded_pixels(&a), decoded_pixels(&b)) {
+                    (Ok(a), Ok(b)) => match (
+                        transcode_output_pixels(&a, s, t),
+                        transcode_output_pixels(&b, s, t),
+                    ) {
                         (Ok(_), Ok(_)) if a == b => Cell::Same(a.len()),
                         (Ok(pa), Ok(pb)) if pa == pb => Cell::SamePixels {
                             one_shot: a.len(),

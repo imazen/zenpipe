@@ -436,6 +436,13 @@ impl<'a> DecodeRequest<'a> {
     /// Cheaper than `decode_full_frame()` — only parses headers.
     pub fn probe(&self) -> Result<ImageInfo> {
         let format = self.resolve_format()?;
+        #[cfg(feature = "jxl-decode")]
+        let info = if format == ImageFormat::Jxl {
+            crate::info::probe_jxl(&self.decode_params())?
+        } else {
+            crate::info::probe_format(self.data, format, self.limits.as_ref())?
+        };
+        #[cfg(not(feature = "jxl-decode"))]
         let info = crate::info::probe_format(self.data, format, self.limits.as_ref())?;
         if let Some(limits) = self.limits {
             limits
@@ -463,6 +470,31 @@ impl<'a> DecodeRequest<'a> {
         &self,
         format: ImageFormat,
     ) -> Result<(ImageCharacteristics, ResourceEstimate)> {
+        #[cfg(feature = "jxl-decode")]
+        if format == ImageFormat::Jxl {
+            use zencodec::decode::DecoderConfig as _;
+            // Keep the ImageInfo-based cumulative admission checks when set.
+            if self
+                .limits
+                .as_ref()
+                .is_some_and(|l| l.max_frames.is_some() || l.max_total_pixels.is_some())
+            {
+                self.probe()?;
+            }
+            let decoder = crate::codecs::jxl_dec::build_decoder(self.codec_config);
+            let info = crate::codecs::jxl_dec::output_info(&decoder, &self.decode_params())?;
+            // Preserve the existing RGBA8 estimate floor for narrow output.
+            // Wider native formats need their actual number of bytes per pixel.
+            let format = if info.native_format.layout().bytes_per_pixel() > 4 {
+                info.native_format
+            } else {
+                zenpixels::PixelFormat::RGBA8_SRGB
+            };
+            let image = ImageCharacteristics::new(info.width, info.height, format);
+            let estimate =
+                decoder.estimate_decode_resources(&image, &ComputeEnvironment::conservative());
+            return Ok((image, estimate));
+        }
         let info = self.probe()?;
         // The pipeline decodes to a 4-byte RGBA8/BGRA8 frame; size the estimate to
         // that intermediate (conservative for narrower native outputs).
@@ -508,6 +540,7 @@ impl<'a> DecodeRequest<'a> {
         self.check_decode_admission(format)?;
         let dp = self.decode_policy;
         let limits = self.limits.as_ref();
+        let _ = (dp, limits); // Feature subsets may dispatch only through DecodeParams.
         // ReconstructHdr returns HDR pixels only from decoders that advertise the
         // capability — JPEG UltraHDR and HEIC gain maps; every
         // other format errors here rather than silently returning an SDR buffer
@@ -550,13 +583,7 @@ impl<'a> DecodeRequest<'a> {
                 self.extract_gain_map,
                 self.orientation,
             ),
-            Jxl => "jxl-decode" => crate::codecs::jxl_dec::decode(
-                self.data,
-                limits,
-                self.pulse,
-                dp,
-                self.extract_gain_map,
-            ),
+            Jxl => "jxl-decode" => crate::codecs::jxl_dec::decode(&self.decode_params()),
             Heic => "heic-decode" => crate::codecs::heic::decode(
                 self.data,
                 limits,

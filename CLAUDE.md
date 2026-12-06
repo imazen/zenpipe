@@ -203,6 +203,10 @@ threading, hdr directives, compat security. Verified remaining:
 
 ## Known Bugs: animated routes and qualification gaps (2026-10-28)
 
+- Fixed (2026-12-06): the erased animation route copied the full input before
+  observing the byte cap or a stopped pulse. It now admits the complete input
+  before a fallible copy, then polls the same pulse during large copies. The
+  Level 10 control retains exact RGB16 pixels, timing and native header limits.
 - Fixed (`3c688575`): an animated transcode whose decoder renders frames in a
   layout other than the encoder's (zenwebp renders an opaque lossy animation as
   RGB8) panicked in `FrameSink`. Each frame now converts to the encoder's

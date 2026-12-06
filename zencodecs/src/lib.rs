@@ -330,7 +330,7 @@ pub use zenjpeg::{JpegDecodeJob, JpegDecoderConfig, JpegEncodeJob, JpegEncoderCo
 pub use zenjpeg::ultrahdr::UltraHdrExtras;
 
 #[cfg(feature = "jxl-decode")]
-pub use zenjxl::{JxlDecodeJob, JxlDecoderConfig};
+pub use zenjxl::{JxlCodestreamLevel, JxlDecodeJob, JxlDecoderConfig};
 
 #[cfg(feature = "jxl-encode")]
 pub use zenjxl::{JxlEncodeJob, JxlEncoderConfig};

@@ -835,7 +835,7 @@ source = "git+https://github.com/imazen/zencodec?rev=c01e2aa8b7ed53c1b4cc0c198f1
 [[patch.unused]]
 name = "zenjxl"
 version = "0.3.0"
-source = "git+https://github.com/imazen/zenjxl?rev=d5c61172a28f80168ba2f68d698a7e42e264db4c#d5c61172a28f80168ba2f68d698a7e42e264db4c"
+source = "git+https://github.com/imazen/zenjxl?rev=015ddce072d2e6b0d13bb93b157cf735f037be93#015ddce072d2e6b0d13bb93b157cf735f037be93"
 
 [[patch.unused]]
 name = "zenjxl-decoder"
