@@ -98,7 +98,7 @@ fn bare_zenavif_with_exif_actually_writes_exif_item() {
     let result = zenavif::encode_rgb8(
         base.as_ref(),
         &cfg,
-        zencodec::StopToken::new(zencodec::enough::Unstoppable),
+        almost_enough::StopToken::new(zencodec::enough::Unstoppable),
     )
     .expect("bare zenavif encode with EXIF");
 
@@ -156,7 +156,7 @@ fn compare_bare_vs_zencodecs_exif_byte_search() {
     let bare = zenavif::encode_rgb8(
         img.as_ref(),
         &cfg,
-        zencodec::StopToken::new(zencodec::enough::Unstoppable),
+        almost_enough::StopToken::new(zencodec::enough::Unstoppable),
     )
     .expect("bare encode");
 
@@ -270,15 +270,21 @@ fn zencodecs_encode_with_precomputed_gainmap_actually_embeds_tmap() {
         height: 16,
         channels: 3,
     };
-    let mut metadata = zencodecs::gainmap::GainMapMetadata::default();
-    metadata.channels = [zencodecs::gainmap::GainMapChannel {
-        min: -2.0,
-        max: 2.0,
-        gamma: 1.0,
-        base_offset: 0.015625,
-        alternate_offset: 0.015625,
-    }; 3];
-    metadata.alternate_hdr_headroom = 2.5;
+    let component = zenpixels::GainMapComponent::new(
+        zenpixels::SignedFraction::from_int(-2),
+        zenpixels::SignedFraction::from_int(2),
+        zenpixels::UnsignedFraction::ONE,
+        zenpixels::SignedFraction::ONE_64TH,
+        zenpixels::SignedFraction::ONE_64TH,
+    )
+    .unwrap();
+    let metadata = zencodecs::gainmap::GainMapMetadata::new(
+        zenpixels::GainMapChannels::PerChannel([component; 3]),
+        zenpixels::UnsignedFraction::ZERO,
+        zenpixels::UnsignedFraction::try_new(5, 2).unwrap(),
+        zenpixels::GainMapColorSpace::Base,
+    )
+    .unwrap();
 
     // SDR base.
     let base_pixels: Vec<Rgb<u8>> = (0..32 * 32)
@@ -338,7 +344,7 @@ fn zenavif_with_gain_map_actually_embeds_tmap_item() {
     let gm_avif = zenavif::encode_rgb8(
         gm_img.as_ref(),
         &gm_enc,
-        zencodec::StopToken::new(zencodec::enough::Unstoppable),
+        almost_enough::StopToken::new(zencodec::enough::Unstoppable),
     )
     .expect("encode gain map AVIF");
     let parser =
@@ -359,7 +365,7 @@ fn zenavif_with_gain_map_actually_embeds_tmap_item() {
     let main_avif = zenavif::encode_rgb8(
         base.as_ref(),
         &main_enc,
-        zencodec::StopToken::new(zencodec::enough::Unstoppable),
+        almost_enough::StopToken::new(zencodec::enough::Unstoppable),
     )
     .expect("encode main AVIF with gain map");
 

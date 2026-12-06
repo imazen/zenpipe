@@ -1646,6 +1646,7 @@ dependencies = [
 name = "zencodecs"
 version = "0.1.0"
 dependencies = [
+ "almost-enough",
  "bytemuck",
  "enough",
  "imgref",
