@@ -131,9 +131,9 @@ fn pq_into_bmp_is_tone_mapped_and_streaming_matches() {
         grays[5] >= 200,
         "203-nit reference white is near 255: {grays:?}"
     );
-    // The colour description is gone: the pixels are sRGB now.
+    // The BMP decoder declares the tone-mapped pixels as sRGB.
     let info = DecodeRequest::new(&bytes).decode_full_frame().unwrap();
-    assert!(info.info().source_color.cicp.is_none());
+    assert_eq!(info.info().source_color.cicp, Some(Cicp::SRGB));
 
     // Same peak (from MaxCLL) on both paths: the same file.
     assert_eq!(
