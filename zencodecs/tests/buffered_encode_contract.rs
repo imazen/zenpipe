@@ -4,7 +4,7 @@
 use zencodecs::{EncodeRequest, ImageFormat, Limits};
 use zenpixels::{PixelFormat, PixelView, PixelViewMut};
 
-fn encoder(limits: &Limits) -> Box<dyn zencodec::encode::DynEncoder> {
+fn encoder(limits: &Limits) -> Box<dyn zencodecs::DynStreamingEncoder> {
     EncodeRequest::new(ImageFormat::Bmp)
         .with_limits(*limits)
         .build_streaming_encoder(2, 2)
