@@ -1295,7 +1295,7 @@ dependencies = [
 [[package]]
 name = "zenbitmaps"
 version = "0.2.0"
-source = "git+https://github.com/imazen/zenbitmaps?rev=db163d9036bb6afb001dc172ad0dd942517f170c#db163d9036bb6afb001dc172ad0dd942517f170c"
+source = "git+https://github.com/imazen/zenbitmaps?rev=6e500d2df4707debee2337c27cf4d18f37d67946#6e500d2df4707debee2337c27cf4d18f37d67946"
 dependencies = [
  "bytemuck",
  "enough",
