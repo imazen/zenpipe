@@ -42,7 +42,9 @@ sources`.
 
 - Fixed the root GIF/resize pixel-type split with reviewed remote adapters (`96085120`), then migrated existing fixture APIs while preserving assertions (`8a4f7bf0`, `46cbbb9a`, `5f136e4b`). The dispatch/filter benchmark now uses the current pixel and encode APIs, with codec dev-dependencies for all eleven cases. The Rust CI test steps run those workloads with Zenbench's unrestricted placement policy on hosted runners. Benchmark confirmation still requires verified placement.
 
-- The filter member shares the pipeline's 0.6 pixel/converter types. Updating the WebP pin to `11e963ad` resolves the filter runtime compiler failure. The existing 545 filter tests pass, as do strict `srgb-filters,serde,zennode` library Clippy and the three `std,zennode` bridge tests. The downstream optional JXL pin is pending publication of the reviewed wrapper.
+- The filter member shares the pipeline's 0.6 pixel/converter types. Updating the WebP pin to `11e963ad` resolves the filter runtime compiler failure. The existing 545 filter tests pass, as do strict `srgb-filters,serde,zennode` library Clippy and the three `std,zennode` bridge tests.
+
+- Fixed the optional JXL integration with published zenjxl `d5c61172` and encoder 0.5.0 `6618b8e3`. The adapter uses the shared fidelity methods for calibrated quality and explicit lossless encoding. The operation catalog and byte-drain tests use the 0.6 pixel accessors and claims. Byte-drain qualification enables QOI/bitmaps to exercise incremental output alongside finish-bound encoders. The existing exact samples, output budgets and row protocol assertions are unchanged.
 
 - Fixed zennode and JSON Schema compilation without the crate's `std` feature. Schema and C# code generation import their string types explicitly. The bridge and orchestration tests supply tracing arguments and fields only when `std` exposes them. The std-only trace and tile fixtures use the current raster accessors and reuse the same tile data across the unwind and retry assertions.
 

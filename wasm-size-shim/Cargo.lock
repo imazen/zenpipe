@@ -769,8 +769,8 @@ source = "git+https://github.com/imazen/imageflow#aac50d5191988a48393c77c1938a67
 
 [[patch.unused]]
 name = "jxl-encoder"
-version = "0.4.0"
-source = "git+https://github.com/imazen/jxl-encoder?rev=04e5b9b2c5aa625b7cdd526632454a7c03eff1ee#04e5b9b2c5aa625b7cdd526632454a7c03eff1ee"
+version = "0.5.0"
+source = "git+https://github.com/imazen/jxl-encoder?rev=6618b8e35741606e644878665b5cb112c1a6be4a#6618b8e35741606e644878665b5cb112c1a6be4a"
 
 [[patch.unused]]
 name = "tiff"
@@ -835,7 +835,7 @@ source = "git+https://github.com/imazen/zencodec?rev=c01e2aa8b7ed53c1b4cc0c198f1
 [[patch.unused]]
 name = "zenjxl"
 version = "0.3.0"
-source = "git+https://github.com/imazen/zenjxl?rev=8b348c199aebd4b2d8952a2b8ac7fb4344218344#8b348c199aebd4b2d8952a2b8ac7fb4344218344"
+source = "git+https://github.com/imazen/zenjxl?rev=d5c61172a28f80168ba2f68d698a7e42e264db4c#d5c61172a28f80168ba2f68d698a7e42e264db4c"
 
 [[patch.unused]]
 name = "zenjxl-decoder"

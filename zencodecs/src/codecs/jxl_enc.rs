@@ -10,17 +10,17 @@ pub(crate) fn build_encoding(
     lossless: bool,
     _codec_config: Option<&CodecConfig>,
 ) -> zenjxl::JxlEncoderConfig {
-    use zencodec::encode::EncoderConfig;
+    use zencodec::encode::{EncoderConfig, Fidelity};
 
     let mut enc = zenjxl::JxlEncoderConfig::default();
     if let Some(q) = quality {
-        enc = enc.with_generic_quality(q);
+        enc = enc.with_fidelity(Fidelity::codec_quality(q));
     }
     if let Some(e) = effort {
         enc = enc.with_generic_effort(e as i32);
     }
     if lossless {
-        enc = enc.with_lossless(true);
+        enc = enc.with_fidelity(Fidelity::Lossless);
     }
     enc
 }
@@ -140,7 +140,7 @@ pub(crate) fn encode_with_precomputed_gainmap(
 
     // Negotiate pixel format: adapt input to what JXL encoder supports
     let stride = (width as usize)
-        .checked_mul(pixel_format.layout.bytes_per_pixel())
+        .checked_mul(pixel_format.layout().bytes_per_pixel())
         .ok_or_else(|| {
             at!(crate::CodecError::InvalidInput(
                 "pixel stride overflow".into()

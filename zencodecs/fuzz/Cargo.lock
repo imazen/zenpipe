@@ -1054,8 +1054,8 @@ dependencies = [
  "whereat",
  "zencodec",
  "zenmeta",
- "zenpixels 0.6.0",
- "zenpixels-convert 0.6.0",
+ "zenpixels",
+ "zenpixels-convert",
  "zentone",
 ]
 
@@ -1272,8 +1272,8 @@ dependencies = [
  "whereat",
  "zenavif-parse",
  "zencodec",
- "zenpixels 0.6.0",
- "zenpixels-convert 0.6.0",
+ "zenpixels",
+ "zenpixels-convert",
 ]
 
 [[package]]
@@ -1304,8 +1304,8 @@ dependencies = [
  "thiserror",
  "whereat",
  "zencodec",
- "zenpixels 0.6.0",
- "zenpixels-convert 0.6.0",
+ "zenpixels",
+ "zenpixels-convert",
 ]
 
 [[package]]
@@ -1318,7 +1318,7 @@ dependencies = [
  "how-far",
  "spin",
  "whereat",
- "zenpixels 0.6.0",
+ "zenpixels",
 ]
 
 [[package]]
@@ -1341,8 +1341,8 @@ dependencies = [
  "zenjpeg",
  "zenjxl",
  "zenmeta",
- "zenpixels 0.6.0",
- "zenpixels-convert 0.6.0",
+ "zenpixels",
+ "zenpixels-convert",
  "zenpng",
  "zenwebp",
 ]
@@ -1357,7 +1357,7 @@ dependencies = [
  "libfuzzer-sys",
  "zencodec",
  "zencodecs",
- "zenpixels 0.6.0",
+ "zenpixels",
 ]
 
 [[package]]
@@ -1384,7 +1384,7 @@ dependencies = [
  "whereat",
  "zencodec",
  "zenmeta",
- "zenpixels 0.6.0",
+ "zenpixels",
  "zenquant 0.1.4",
 ]
 
@@ -1411,8 +1411,8 @@ dependencies = [
  "whereat",
  "zencodec",
  "zenmeta",
- "zenpixels 0.6.0",
- "zenpixels-convert 0.6.0",
+ "zenpixels",
+ "zenpixels-convert",
  "zentone",
  "zenyuv 0.1.3 (git+https://github.com/imazen/zenjpeg?rev=8d38e78263ef7c65aa06b490c14fb552ea5d56a0)",
 ]
@@ -1420,7 +1420,7 @@ dependencies = [
 [[package]]
 name = "zenjxl"
 version = "0.3.0"
-source = "git+https://github.com/imazen/zenjxl?rev=8b348c199aebd4b2d8952a2b8ac7fb4344218344#8b348c199aebd4b2d8952a2b8ac7fb4344218344"
+source = "git+https://github.com/imazen/zenjxl?rev=d5c61172a28f80168ba2f68d698a7e42e264db4c#d5c61172a28f80168ba2f68d698a7e42e264db4c"
 dependencies = [
  "bytemuck",
  "enough",
@@ -1432,8 +1432,8 @@ dependencies = [
  "zencodec",
  "zenjxl-decoder",
  "zenmeta",
- "zenpixels 0.5.0",
- "zenpixels-convert 0.5.0",
+ "zenpixels",
+ "zenpixels-convert",
 ]
 
 [[package]]
@@ -1485,18 +1485,7 @@ source = "git+https://github.com/imazen/zencodec?rev=c01e2aa8b7ed53c1b4cc0c198f1
 dependencies = [
  "roxmltree",
  "zencodec",
- "zenpixels 0.6.0",
-]
-
-[[package]]
-name = "zenpixels"
-version = "0.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f5805966a788263fabc9324acc8512472b281959206770bb739b3f8da2426590"
-dependencies = [
- "bytemuck",
- "rgb",
- "whereat",
+ "zenpixels",
 ]
 
 [[package]]
@@ -1508,27 +1497,6 @@ dependencies = [
  "imgref",
  "rgb",
  "whereat",
-]
-
-[[package]]
-name = "zenpixels-convert"
-version = "0.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "304315f1682ef6523add82edec938c582f0076b74a8a7e2fb1e781c95a39808c"
-dependencies = [
- "archmage",
- "bytemuck",
- "enough",
- "garb",
- "how-far",
- "libm",
- "linear-srgb",
- "lz4_flex",
- "magemath",
- "magetypes",
- "once_cell",
- "whereat",
- "zenpixels 0.5.0",
 ]
 
 [[package]]
@@ -1549,7 +1517,7 @@ dependencies = [
  "moxcms",
  "once_cell",
  "whereat",
- "zenpixels 0.6.0",
+ "zenpixels",
 ]
 
 [[package]]
@@ -1574,8 +1542,8 @@ dependencies = [
  "zencodec",
  "zenflate",
  "zenmeta",
- "zenpixels 0.6.0",
- "zenpixels-convert 0.6.0",
+ "zenpixels",
+ "zenpixels-convert",
  "zenquant 0.1.3",
 ]
 
@@ -1641,8 +1609,8 @@ dependencies = [
  "thiserror",
  "whereat",
  "zencodec",
- "zenpixels 0.6.0",
- "zenpixels-convert 0.6.0",
+ "zenpixels",
+ "zenpixels-convert",
  "zenyuv 0.1.3 (registry+https://github.com/rust-lang/crates.io-index)",
 ]
 
@@ -1725,8 +1693,8 @@ source = "git+https://github.com/imazen/imageflow#aac50d5191988a48393c77c1938a67
 
 [[patch.unused]]
 name = "jxl-encoder"
-version = "0.4.0"
-source = "git+https://github.com/imazen/jxl-encoder?rev=04e5b9b2c5aa625b7cdd526632454a7c03eff1ee#04e5b9b2c5aa625b7cdd526632454a7c03eff1ee"
+version = "0.5.0"
+source = "git+https://github.com/imazen/jxl-encoder?rev=6618b8e35741606e644878665b5cb112c1a6be4a#6618b8e35741606e644878665b5cb112c1a6be4a"
 
 [[patch.unused]]
 name = "tiff"

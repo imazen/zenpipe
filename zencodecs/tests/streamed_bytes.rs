@@ -17,7 +17,7 @@ fn pixels(alpha: bool) -> (Vec<u8>, PixelFormat) {
     } else {
         PixelFormat::RGB8_SRGB
     };
-    let bpp = format.layout.bytes_per_pixel();
+    let bpp = format.layout().bytes_per_pixel();
     // Padding distinguishes row iteration from accidentally copying contiguous bytes.
     let stride = (W as usize + 3) * bpp;
     let mut data = vec![0xCD; stride * H as usize];
@@ -69,7 +69,7 @@ fn streamed(
     while y < H {
         let rows = [1, 7, 3, 16][index % 4].min(H - y);
         let mut next = sink
-            .provide_next_buffer(RowStrip::new(y, W, rows), pixels.format().clone())
+            .provide_next_buffer(RowStrip::new(y, W, rows), pixels.format())
             .unwrap();
         for r in 0..rows {
             next.row_mut(r).copy_from_slice(pixels.row(y + r));
@@ -122,7 +122,7 @@ fn every_dispatched_codec_keeps_bytes_across_sink_drains() {
                 continue;
             }
             let (data, desc) = pixels(alpha);
-            let stride = (W as usize + 3) * desc.layout.bytes_per_pixel();
+            let stride = (W as usize + 3) * desc.layout().bytes_per_pixel();
             let pixels = PixelView::new(&data, W, H, stride, &desc).unwrap();
             let one = EncodeRequest::new(format)
                 .with_quality(85.0)
@@ -191,7 +191,7 @@ fn independent_decoders_read_every_streamed_format() {
                 continue;
             }
             let (data, desc) = pixels(alpha);
-            let stride = (W as usize + 3) * desc.layout.bytes_per_pixel();
+            let stride = (W as usize + 3) * desc.layout().bytes_per_pixel();
             let pixels = PixelView::new(&data, W, H, stride, &desc).unwrap();
             let (encoded, _) = streamed(format, pixels, Drain::Writer);
             let (coder, bytes) = match format {
@@ -230,7 +230,7 @@ fn output_limit_includes_bytes_already_sent_for_every_codec() {
     use zencodec::encode::{BoxedError, EncodeOutput};
     for format in AllowedFormats::all().encodable_formats() {
         let (data, descriptor) = pixels(false);
-        let stride = (W as usize + 3) * descriptor.layout.bytes_per_pixel();
+        let stride = (W as usize + 3) * descriptor.layout().bytes_per_pixel();
         let pixels = PixelView::new(&data, W, H, stride, &descriptor).unwrap();
         let base = zencodecs::Limits::none();
         let want = EncodeRequest::new(format)
@@ -256,7 +256,7 @@ fn output_limit_includes_bytes_already_sent_for_every_codec() {
                 for y in (0..H).step_by(7) {
                     let rows = 7.min(H - y);
                     let mut next =
-                        sink.provide_next_buffer(RowStrip::new(y, W, rows), descriptor.clone())?;
+                        sink.provide_next_buffer(RowStrip::new(y, W, rows), &descriptor)?;
                     for r in 0..rows {
                         next.row_mut(r).copy_from_slice(pixels.row(y + r));
                     }
@@ -293,7 +293,7 @@ fn tiny_output_budgets_allow_early_refusal_without_excess_writes() {
     use zencodec::encode::{BoxedError, EncodeOutput};
     for format in AllowedFormats::all().encodable_formats() {
         let (data, descriptor) = pixels(false);
-        let stride = (W as usize + 3) * descriptor.layout.bytes_per_pixel();
+        let stride = (W as usize + 3) * descriptor.layout().bytes_per_pixel();
         let pixels = PixelView::new(&data, W, H, stride, &descriptor).unwrap();
         let full = EncodeRequest::new(format)
             .with_quality(85.0)
@@ -317,7 +317,7 @@ fn tiny_output_budgets_allow_early_refusal_without_excess_writes() {
                 for y in (0..H).step_by(7) {
                     let rows = 7.min(H - y);
                     let mut next =
-                        sink.provide_next_buffer(RowStrip::new(y, W, rows), descriptor.clone())?;
+                        sink.provide_next_buffer(RowStrip::new(y, W, rows), &descriptor)?;
                     for r in 0..rows {
                         next.row_mut(r).copy_from_slice(pixels.row(y + r));
                     }
@@ -369,7 +369,7 @@ fn empty_canvas_declaration_matches_the_native_one_shot_path() {
                 &[],
                 width,
                 height,
-                width as usize * descriptor.layout.bytes_per_pixel(),
+                width as usize * descriptor.layout().bytes_per_pixel(),
                 &descriptor,
             )
             .expect_err("zenpixels 0.5 must reject zero-dimension PixelView");
@@ -423,7 +423,7 @@ fn every_dispatched_encoder_enforces_row_protocol() {
                 .unwrap()
         };
         let (data, descriptor) = pixels(false);
-        let stride = (W as usize + 3) * descriptor.layout.bytes_per_pixel();
+        let stride = (W as usize + 3) * descriptor.layout().bytes_per_pixel();
         let supported = make().supported;
         let view = PixelView::new(&data, W, H, stride, &descriptor).unwrap();
         let (_, adapted) = OutputPlan::adapt_for_encode(
@@ -459,7 +459,7 @@ fn every_dispatched_encoder_enforces_row_protocol() {
             PixelFormat::RGB8_SRGB
         };
         for (width, descriptor) in [(W - 1, pixels.format().clone()), (W, other_descriptor)] {
-            let data = vec![0; width as usize * descriptor.layout.bytes_per_pixel()];
+            let data = vec![0; width as usize * descriptor.layout().bytes_per_pixel()];
             let wrong = PixelView::new(&data, width, 1, data.len(), &descriptor).unwrap();
             let mut enc = make().encoder;
             enc.begin(W, H, pixels.format().clone()).unwrap();

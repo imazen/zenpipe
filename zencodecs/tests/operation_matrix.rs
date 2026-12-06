@@ -76,7 +76,7 @@ fn catalog() -> Vec<Entry> {
     entries.push(entry(
         "jxl/lossless",
         true,
-        zencodecs::JxlEncoderConfig::default().with_lossless(true),
+        zencodecs::JxlEncoderConfig::default().with_fidelity(Fidelity::Lossless),
         zencodecs::JxlDecoderConfig::default(),
     ));
     #[cfg(all(feature = "avif-encode", feature = "avif-decode"))]
@@ -316,18 +316,18 @@ fn rgb_bytes(width: u32, height: u32, padding: usize) -> (Vec<u8>, usize) {
 }
 fn normalize_unknown_color<'a>(view: PixelView<'a>) -> PixelView<'a> {
     let fmt = view.format();
-    let default_tf = if fmt.layout.sample.is_float() {
+    let default_tf = if fmt.layout().sample().is_float() {
         zenpixels::Transfer::Linear
     } else {
         zenpixels::Transfer::Srgb
     };
-    let color = match &fmt.color {
+    let color = match fmt.color() {
         zenpixels::ColorSpace::Rgb {
             primaries,
             transfer,
             range,
             alpha,
-            white,
+            diffuse_white,
         } if *primaries == zenpixels::Primaries::Unknown
             || *transfer == zenpixels::Transfer::Unknown =>
         {
@@ -344,23 +344,23 @@ fn normalize_unknown_color<'a>(view: PixelView<'a>) -> PixelView<'a> {
                 },
                 range: *range,
                 alpha: *alpha,
-                white: *white,
+                diffuse_white: *diffuse_white,
             }
         }
         zenpixels::ColorSpace::Gray {
             transfer: zenpixels::Transfer::Unknown,
             range,
             alpha,
-            white,
+            diffuse_white,
         } => zenpixels::ColorSpace::Gray {
             transfer: default_tf,
             range: *range,
             alpha: *alpha,
-            white: *white,
+            diffuse_white: *diffuse_white,
         },
         _ => return view,
     };
-    let norm = PixelFormat::new(fmt.layout, color);
+    let norm = PixelFormat::new(fmt.layout(), color).expect("normalized view format");
     let mut out = PixelView::new_with_format_cow(
         view.as_strided_bytes(),
         view.width(),
@@ -369,7 +369,7 @@ fn normalize_unknown_color<'a>(view: PixelView<'a>) -> PixelView<'a> {
         zenpixels::FormatCow::from_owned(norm),
     )
     .expect("relabel view")
-    .with_assumed_facts(view.facts())
+    .with_assumed_claims(view.attached_claims())
     .with_hdr(view.hdr())
     .with_orientation(view.orientation());
     if let Some(origin) = view.origin() {

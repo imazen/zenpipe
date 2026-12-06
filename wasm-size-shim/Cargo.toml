@@ -70,8 +70,8 @@ zentiff = { git = "https://github.com/imazen/zenextras", rev = "d046a011d29ea1e8
 zenpdf = { git = "https://github.com/imazen/zenextras", rev = "d046a011d29ea1e8db2d95620844117ae35e2ace" }
 ultrahdr-core = { git = "https://github.com/imazen/ultrahdr", rev = "91581ee390e9fab529555a807f40386c293fec66" }
 fast-ssim2 = { git = "https://github.com/imazen/fast-ssim2", rev = "838f9b51ca28a7c1877ae887f04b783e300b0e38" }
-zenjxl = { git = "https://github.com/imazen/zenjxl", rev = "8b348c199aebd4b2d8952a2b8ac7fb4344218344" }
-jxl-encoder = { git = "https://github.com/imazen/jxl-encoder", rev = "04e5b9b2c5aa625b7cdd526632454a7c03eff1ee" }
+zenjxl = { git = "https://github.com/imazen/zenjxl", rev = "d5c61172a28f80168ba2f68d698a7e42e264db4c" }
+jxl-encoder = { git = "https://github.com/imazen/jxl-encoder", rev = "6618b8e35741606e644878665b5cb112c1a6be4a" }
 zenjxl-decoder = { git = "https://github.com/imazen/zenjxl-decoder", rev = "33a8f828e00461a7e2bf8fee9d5ead989eed2fb7" }
 zenwebp = { git = "https://github.com/imazen/zenwebp", rev = "11e963ad82cfbabf91444c3a288a8fe7ad98e4b1" }
 zenpng = { git = "https://github.com/imazen/zenpng", rev = "792bff84e145c1ac0fabad50d9605c139865f883" }
