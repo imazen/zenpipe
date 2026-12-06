@@ -81,7 +81,7 @@ fn transcode_sink_preserves_native_deadline_causes() {
                 let mut rows = sink
                     .provide_next_buffer(
                         zencodec::decode::RowStrip::new(0, 8, 64),
-                        PixelFormat::RGB8_SRGB,
+                        &PixelFormat::RGB8_SRGB,
                     )
                     .unwrap();
                 for y in 0..64 {
@@ -205,7 +205,13 @@ fn gif_animation_request_hands_its_pulse_to_the_codec_job() {
             .flat_map(|n| [(n * 7 + frame * 40) as u8, (frame * 60) as u8, 200, 255])
             .collect();
         let pixels = PixelView::new(&bytes, w, h, stride, &zenpixels::formats::RGBA8_SRGB).unwrap();
-        encoder.push_frame(pixels, 100, None).unwrap();
+        encoder
+            .push_frame(
+                pixels,
+                zencodec::time::FrameDuration::from_millis(100),
+                None,
+            )
+            .unwrap();
     }
     let encoded = encoder.finish(None).unwrap().into_vec();
     let mut failures = Vec::new();

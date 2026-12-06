@@ -381,7 +381,7 @@ fn jxl_gainmap_round_trip_inverse_direction() {
     // inverted (JXL convention is base_is_hdr=true). Assert we get
     // *some* consistent direction and the metadata is non-trivial.
     assert!(
-        gm_jxl.metadata.alternate_hdr_headroom > 0.0,
+        gm_jxl.metadata.alternate_hdr_headroom().to_f64() > 0.0,
         "round-tripped gain map must declare positive HDR headroom"
     );
 }

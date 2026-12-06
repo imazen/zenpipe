@@ -437,7 +437,22 @@ fn e2e_gain_map_reconstruct_hdr_roundtrip() {
 mod jxl_gainmap {
     use super::*;
     use zencodecs::GainMap;
-    use zencodecs::GainMapMetadata;
+    use zenmeta::gainmap::{IsoGainMapChannel, IsoGainMapRecord};
+
+    fn checked_fixture(record: IsoGainMapRecord) -> zencodecs::GainMapMetadata {
+        use zenmeta::gainmap::{
+            Iso21496Format, serialize_iso21496_fmt, serialize_iso21496_metadata,
+        };
+        let expected = serialize_iso21496_fmt(&record, Iso21496Format::JxlJhgm)
+            .expect("serialize original f64 fixture");
+        let metadata = record
+            .to_metadata()
+            .expect("valid forward gain-map fixture");
+        let actual = serialize_iso21496_metadata(&metadata, Iso21496Format::JxlJhgm)
+            .expect("serialize checked fixture");
+        assert_eq!(actual, expected, "fixture ISO parameter bytes changed");
+        metadata
+    }
 
     /// Encode a base image + precomputed gain map to JXL, then decode and verify
     /// that the jhgm box is present and the metadata roundtrips.
@@ -471,10 +486,10 @@ mod jxl_gainmap {
         };
 
         // Step 3: Create ISO 21496-1 metadata (log2/f64 domain).
-        // `GainMapMetadata` (= `GainMapParams`) is `#[non_exhaustive]`.
+        // Keep the f64 fixture inputs and use the checked ISO wire projection.
         let metadata = {
-            let mut m = GainMapMetadata::default();
-            m.channels = [zencodecs::gainmap::GainMapChannel {
+            let mut m = IsoGainMapRecord::default();
+            m.channels = [IsoGainMapChannel {
                 min: 0.0,
                 max: 2.0,
                 gamma: 1.0,
@@ -484,7 +499,7 @@ mod jxl_gainmap {
             m.base_hdr_headroom = 0.0;
             m.alternate_hdr_headroom = 2.0;
             m.use_base_color_space = true;
-            m
+            checked_fixture(m)
         };
 
         // Step 4: Encode to JXL with gain map
@@ -527,24 +542,24 @@ mod jxl_gainmap {
         // Step 8: Verify ISO 21496-1 metadata roundtripped (log2 domain)
         let eps = 0.01;
         assert!(
-            (gm.metadata.channels[0].max - 2.0).abs() < eps,
+            (gm.metadata.channels().channel(0).max_gain_stops().to_f64() - 2.0).abs() < eps,
             "channel max gain should be ~2.0 (log2), got {}",
-            gm.metadata.channels[0].max,
+            gm.metadata.channels().channel(0).max_gain_stops().to_f64(),
         );
         assert!(
-            (gm.metadata.channels[0].min - 0.0).abs() < eps,
+            (gm.metadata.channels().channel(0).min_gain_stops().to_f64() - 0.0).abs() < eps,
             "channel min gain should be ~0.0 (log2), got {}",
-            gm.metadata.channels[0].min,
+            gm.metadata.channels().channel(0).min_gain_stops().to_f64(),
         );
         assert!(
-            (gm.metadata.alternate_hdr_headroom - 2.0).abs() < eps,
+            (gm.metadata.alternate_hdr_headroom().to_f64() - 2.0).abs() < eps,
             "alternate_hdr_headroom should be ~2.0 (log2), got {}",
-            gm.metadata.alternate_hdr_headroom,
+            gm.metadata.alternate_hdr_headroom().to_f64(),
         );
         assert!(
-            (gm.metadata.channels[0].gamma - 1.0).abs() < eps,
+            (gm.metadata.channels().channel(0).gamma().to_f64() - 1.0).abs() < eps,
             "gamma should be ~1.0, got {}",
-            gm.metadata.channels[0].gamma,
+            gm.metadata.channels().channel(0).gamma().to_f64(),
         );
 
         // Step 9: Verify gain map pixel data roundtripped (lossless encode)
@@ -593,9 +608,9 @@ mod jxl_gainmap {
         };
 
         let metadata = {
-            let mut m = GainMapMetadata::default();
+            let mut m = IsoGainMapRecord::default();
             let maxes = [3.0f64.log2(), 3.5f64.log2(), 2.5f64.log2()];
-            m.channels = core::array::from_fn(|i| zencodecs::gainmap::GainMapChannel {
+            m.channels = core::array::from_fn(|i| IsoGainMapChannel {
                 min: 0.0,
                 max: maxes[i],
                 gamma: 1.0,
@@ -605,7 +620,7 @@ mod jxl_gainmap {
             m.base_hdr_headroom = 0.0;
             m.alternate_hdr_headroom = 3.5f64.log2();
             m.use_base_color_space = true;
-            m
+            checked_fixture(m)
         };
 
         let source = GainMapSource::Precomputed {

@@ -661,7 +661,8 @@ fn encode_animated_gif(w: u32, h: u32, frames: u32) -> Vec<u8> {
         }
         let ps = zenpixels::PixelView::new(&px, w, h, stride, &zenpixels::formats::RGBA8_SRGB)
             .expect("pixel view");
-        enc.push_frame(ps, 100, None).expect("push_frame");
+        enc.push_frame(ps, zencodec::time::FrameDuration::from_millis(100), None)
+            .expect("push_frame");
     }
     enc.finish(None).expect("finish").into_vec()
 }
@@ -719,11 +720,11 @@ impl zencodec::decode::DecodeRowSink for CollectSink {
     fn provide_next_buffer(
         &mut self,
         strip: zencodec::decode::RowStrip,
-        pixel_format: zenpixels::PixelFormat,
+        pixel_format: &zenpixels::PixelFormat,
     ) -> Result<zenpixels::PixelViewMut<'_>, zencodec::decode::SinkError> {
-        let stride = strip.width as usize * pixel_format.layout.bytes_per_pixel();
+        let stride = strip.width as usize * pixel_format.layout().bytes_per_pixel();
         self.buf.resize(stride * strip.height as usize, 0);
-        let fmt = self.pending_format.insert(pixel_format);
+        let fmt = self.pending_format.insert(pixel_format.clone());
         Ok(
             zenpixels::PixelViewMut::new(&mut self.buf, strip.width, strip.height, stride, fmt)
                 .expect("buffer sized correctly"),

@@ -50,6 +50,8 @@ jobs:
           cargo test --locked -p zencodecs --test explicit_jpeg_config
           cargo test --locked -p zencodecs --test animation_streamed_bytes
           cargo test --locked -p zencodecs --test strided_encode
+          bash scripts/setup-gainmap-fixtures.sh
+          cargo test --locked -p zencodecs --features std,cms,jpeg-ultrahdr,avif-decode --test gainmap_integration
           cargo check --locked --manifest-path fuzz/Cargo.toml
           cargo check --locked --manifest-path zencodecs/fuzz/Cargo.toml
       - name: Standalone WASM packages
