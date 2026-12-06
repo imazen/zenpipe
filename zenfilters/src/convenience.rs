@@ -9,7 +9,7 @@
 
 use alloc::borrow::Cow;
 use whereat::{At, ResultAtExt, at};
-use zenpixels::buffer::PixelBuf;
+use zenpixels::PixelBuf;
 use zenpixels::{
     AlphaMode, ChannelOrder, ColorOrigin, ColorSpace, PixelFormat, Primaries, SampleLayout,
     SampleType, SignalRange, Transfer,

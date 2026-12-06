@@ -185,7 +185,7 @@ fn apply_zenfilter(img: &RgbImage, filter: Box<dyn Filter>) -> RgbImage {
     let input_bytes: Vec<u8> = img.as_raw().clone();
 
     let desc = zenpixels::PixelFormat::RGB8_SRGB;
-    let input_buf = zenpixels::buffer::PixelBuf::from_bytes(input_bytes, w, h, desc).unwrap();
+    let input_buf = zenpixels::PixelBuf::from_bytes(input_bytes, w, h, desc).unwrap();
 
     let mut pipeline = Pipeline::new(PipelineConfig::default()).unwrap();
     pipeline.push(filter);
@@ -210,7 +210,7 @@ fn apply_zenfilter_with_config(
     let input_bytes: Vec<u8> = img.as_raw().clone();
 
     let desc = zenpixels::PixelFormat::RGB8_SRGB;
-    let input_buf = zenpixels::buffer::PixelBuf::from_bytes(input_bytes, w, h, desc).unwrap();
+    let input_buf = zenpixels::PixelBuf::from_bytes(input_bytes, w, h, desc).unwrap();
 
     let mut pipeline = Pipeline::new(config).unwrap();
     pipeline.push(filter);
@@ -1190,7 +1190,7 @@ fn fused_adjust_matches_standalone_on_real_images() {
         let (w, h) = img.dimensions();
         let input_bytes: Vec<u8> = img.as_raw().clone();
         let desc = zenpixels::PixelFormat::RGB8_SRGB;
-        let input_buf = zenpixels::buffer::PixelBuf::from_bytes(input_bytes, w, h, desc).unwrap();
+        let input_buf = zenpixels::PixelBuf::from_bytes(input_bytes, w, h, desc).unwrap();
 
         let mut pipeline = Pipeline::new(PipelineConfig::default()).unwrap();
         pipeline.push({
@@ -1920,8 +1920,7 @@ fn dt_combined_exposure_contrast() {
             let (w, h) = img.dimensions();
             let input_bytes: Vec<u8> = img.as_raw().clone();
             let desc = zenpixels::PixelFormat::RGB8_SRGB;
-            let input_buf =
-                zenpixels::buffer::PixelBuf::from_bytes(input_bytes, w, h, desc).unwrap();
+            let input_buf = zenpixels::PixelBuf::from_bytes(input_bytes, w, h, desc).unwrap();
 
             let mut pipeline = Pipeline::new(PipelineConfig::default()).unwrap();
             pipeline.push({

@@ -23,11 +23,11 @@
 use alloc::vec;
 use alloc::vec::Vec;
 use rgb::Rgba;
-use zenpixels::buffer::{PixelBuf, PixelViewMut};
 use zenpixels::{
     AlphaMode, ChannelOrder, ColorSpace, PixelFormat, SampleLayout, SampleType, SignalRange,
     Transfer,
 };
+use zenpixels::{PixelBuf, PixelViewMut};
 use zenpixels_convert::{ConvertPolicy, RowPlan};
 
 /// sRGB gamma-space color adjustments (streaming, row-by-row).
@@ -280,27 +280,27 @@ fn with_rows_rgba(slice: &mut PixelViewMut<'_>, mut f: impl FnMut(&mut [Rgba<u8>
     let height = slice.height();
     let w = width as usize;
 
-    let transfer = match &desc.color {
+    let transfer = match desc.color() {
         ColorSpace::Rgb { transfer, .. } | ColorSpace::Gray { transfer, .. } => *transfer,
         _ => Transfer::Unknown,
     };
-    let primaries = match &desc.color {
+    let primaries = match desc.color() {
         ColorSpace::Rgb { primaries, .. } => *primaries,
         _ => zenpixels::Primaries::Bt709,
     };
-    let rgba_desc = PixelFormat::new(
+    let rgba_desc = PixelFormat::new_const(
         SampleLayout::new(SampleType::U8, ChannelOrder::Rgba),
         ColorSpace::Rgb {
             primaries,
             transfer,
             alpha: AlphaMode::Straight,
             range: SignalRange::Full,
-            white: desc.color.white(),
+            diffuse_white: desc.color().diffuse_white(),
         },
     );
 
-    let is_rgba8 = desc.layout.sample == SampleType::U8
-        && desc.layout.order == ChannelOrder::Rgba
+    let is_rgba8 = desc.layout().sample() == SampleType::U8
+        && desc.layout().order() == ChannelOrder::Rgba
         && transfer != Transfer::Unknown;
 
     if is_rgba8 {
@@ -319,7 +319,7 @@ fn with_rows_rgba(slice: &mut PixelViewMut<'_>, mut f: impl FnMut(&mut [Rgba<u8>
             .expect("conversion from RGBA8 should succeed");
 
         let mut rgba_buf = vec![0u8; w * 4];
-        let mut back_buf = vec![0u8; w * desc.layout.bytes_per_pixel()];
+        let mut back_buf = vec![0u8; w * desc.layout().bytes_per_pixel()];
 
         for y in 0..height {
             // Convert to RGBA8

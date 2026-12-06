@@ -168,3 +168,7 @@ planes in `OklabPlanes`; it is independent of YUV/video sample layout.
 imports of `zenpixels::PlaneMask` with `zenfilters::PlaneMask`.
 The crate no longer enables either legacy zenpixels `planar` feature, so the
 filter API can build against the final 0.2 bridge and the 0.3 removal.
+
+## 0.6 pixel integration
+
+The member shares the root pixel/converter 0.6 pins. Buffer imports use root reexports; format accessors and `diffuse_white` preserve existing row-conversion inputs. Filter arithmetic is unchanged. Strict library Clippy with `srgb-filters,serde,zennode` and the parent's three std/zennode JPEG bridge tests pass. Full member runtime qualification is blocked by the WebP adapter's older pixel cohort; do not interpret compilation as filter-output qualification.

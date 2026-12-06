@@ -39,7 +39,7 @@ enum Mode {
 fn cartoon_flatten(img: &RgbImage, cartoon: f32, waviness: f32, flatness: f32) -> Option<RgbImage> {
     let (w, h) = img.dimensions();
     let desc = zenpixels::PixelFormat::RGB8_SRGB;
-    let input = zenpixels::buffer::PixelBuf::from_bytes(img.as_raw().clone(), w, h, desc).ok()?;
+    let input = zenpixels::PixelBuf::from_bytes(img.as_raw().clone(), w, h, desc).ok()?;
     let mut pipeline = Pipeline::new(PipelineConfig::default()).ok()?;
     let mut f = ClipartFlatten::default();
     f.cartoon = cartoon;

@@ -41,7 +41,7 @@ use zensim::{RgbSlice, Zensim, ZensimProfile};
 fn flatten(img: &RgbImage, strength: f32) -> RgbImage {
     let (w, h) = img.dimensions();
     let desc = zenpixels::PixelFormat::RGB8_SRGB;
-    let input = zenpixels::buffer::PixelBuf::from_bytes(img.as_raw().clone(), w, h, desc).unwrap();
+    let input = zenpixels::PixelBuf::from_bytes(img.as_raw().clone(), w, h, desc).unwrap();
 
     let mut pipeline = Pipeline::new(PipelineConfig::default()).unwrap();
     let mut bg = BackgroundFlatten::default();

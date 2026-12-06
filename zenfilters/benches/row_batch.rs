@@ -1,7 +1,7 @@
 use zenbench::criterion_compat::*;
 use zenbench::{criterion_group, criterion_main};
+use zenpixels::PixelBuf;
 use zenpixels::PixelFormat;
-use zenpixels::buffer::PixelBuf;
 use zenpixels_convert::{ConvertPolicy, RowPlan};
 
 use zenfilters::srgb_filters::{self, SrgbColorFilter};

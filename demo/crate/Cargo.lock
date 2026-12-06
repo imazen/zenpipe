@@ -1695,8 +1695,8 @@ dependencies = [
  "magetypes",
  "whereat",
  "zennode",
- "zenpixels 0.5.0",
- "zenpixels-convert 0.5.0",
+ "zenpixels 0.6.0",
+ "zenpixels-convert 0.6.0",
 ]
 
 [[package]]

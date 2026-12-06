@@ -38,7 +38,9 @@ sources`.
 
 - The 0.6 candidate CI could not start because its external reusable workflow was unavailable to the public PR. Repository-owned Rust gates now retain the five-platform test/Clippy matrix, formatting, MSRV and every additional command; setup uses the committed graph without sibling overrides. This fixes workflow admission, not the unresolved adapter compilation failures.
 
-- The 0.6 integration candidate is not yet qualified for the full root workspace: the pinned zengif adapter still carries 0.5 pixel types (26 compilation errors in the root test graph), and zenresize still exposes 0.5 PixelFormat (four root-library type errors). The selected zencodecs `std,cms,jpeg,png,checked-transcode-async` profile and metadata-services tests pass. Keep the full gates intact until compatible dependencies are available; optional JXL also needs a compatible encoder cohort.
+- Fixed the root GIF/resize pixel-type split with reviewed remote adapters (`96085120`), then migrated existing fixture APIs without changing assertions (`8a4f7bf0`, `46cbbb9a`, `5f136e4b`). Root tests pass 288 cases with 10 existing doctest ignores; strict library/test Clippy passes. Full all-target lint still fails in the unchanged `dispatch_and_filters` benchmark on optional imports/old pixel aliases. The `zennode` configuration without `std` still fails missing imports.
+
+- The filter member now shares 0.6 pixel/converter types with the pipeline; only bounds and API adapters changed. Its strict `srgb-filters,serde,zennode` library Clippy and the three `std,zennode` bridge tests pass. Filter runtime tests remain blocked by the pinned WebP adapter's older pixel types. Optional JXL also awaits its encoder cohort. Preserve full feature, pixel, cancellation and timing gates.
 
 - Fixed in the 0.6 integration: invariant pixel views require explicit reborrows across temporary conversion buffers, JPEG header fields use accessors, and pending dynamic encode jobs must accept non-static object lifetimes for async Send. The checked-transcode and output-contract assertions are unchanged (`3b4ed7de`, `714f1a09`).
 
