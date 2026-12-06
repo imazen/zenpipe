@@ -49,10 +49,7 @@ fn make_encoder_sink(w: u32, h: u32) -> EncoderSink<'static> {
         enc_config.job()
     };
     let enc_job = zencodec::encode::EncodeJob::with_canvas_size(enc_job, w, h);
-    let dyn_enc: Box<dyn zencodec::encode::DynEncoder + Send> = {
-        let concrete = zencodec::encode::EncodeJob::encoder(enc_job).expect("encoder");
-        Box::new(SendEncoderShim(concrete))
-    };
+    let dyn_enc = zencodec::encode::EncodeJob::into_dyn_job(enc_job);
     EncoderSink::new(dyn_enc, format::RGBA8_SRGB)
 }
 
@@ -255,84 +252,5 @@ impl zennode::NodeInstance for MockConstrainNode {
         Box::new(Self {
             params: self.params.clone(),
         })
-    }
-}
-
-// ============================================================================
-// Send shim for encoder
-// ============================================================================
-
-struct SendEncoderShim<E>(E);
-
-impl<E: zencodec::encode::Encoder + Send> zencodec::encode::DynEncoder for SendEncoderShim<E> {
-    fn preferred_strip_height(&self) -> u32 {
-        self.0.preferred_strip_height()
-    }
-
-    fn encode(
-        self: Box<Self>,
-        pixels: zenpixels::PixelView<'_>,
-    ) -> Result<zencodec::encode::EncodeOutput, zencodec::encode::BoxedError> {
-        self.0
-            .encode(pixels)
-            .map_err(|e| Box::new(e) as zencodec::encode::BoxedError)
-    }
-
-    fn encode_in_place(
-        self: Box<Self>,
-        pixels: zenpixels::PixelViewMut<'_>,
-    ) -> Result<zencodec::encode::EncodeOutput, zencodec::encode::BoxedError> {
-        self.0
-            .encode_in_place(pixels)
-            .map_err(|e| Box::new(e) as zencodec::encode::BoxedError)
-    }
-
-    fn begin(
-        &mut self,
-        width: u32,
-        height: u32,
-        descriptor: zenpixels::PixelFormat,
-    ) -> Result<zencodec::encode::OutputTiming, zencodec::encode::BoxedError> {
-        self.0
-            .begin(width, height, descriptor)
-            .map_err(|e| Box::new(e) as zencodec::encode::BoxedError)
-    }
-
-    fn pending_output(&self) -> &[u8] {
-        self.0.pending_output()
-    }
-
-    fn consume_output(&mut self, n: usize) {
-        self.0.consume_output(n)
-    }
-
-    fn take_output(&mut self, into: &mut Vec<u8>) {
-        self.0.take_output(into)
-    }
-
-    fn push_rows(
-        &mut self,
-        rows: zenpixels::PixelView<'_>,
-    ) -> Result<(), zencodec::encode::BoxedError> {
-        self.0
-            .push_rows(rows)
-            .map_err(|e| Box::new(e) as zencodec::encode::BoxedError)
-    }
-
-    fn finish(
-        self: Box<Self>,
-    ) -> Result<zencodec::encode::EncodeOutput, zencodec::encode::BoxedError> {
-        self.0
-            .finish()
-            .map_err(|e| Box::new(e) as zencodec::encode::BoxedError)
-    }
-
-    fn encode_from(
-        self: Box<Self>,
-        source: &mut dyn FnMut(u32, zenpixels::PixelViewMut<'_>) -> usize,
-    ) -> Result<zencodec::encode::EncodeOutput, zencodec::encode::BoxedError> {
-        self.0
-            .encode_from(source)
-            .map_err(|e| Box::new(e) as zencodec::encode::BoxedError)
     }
 }
