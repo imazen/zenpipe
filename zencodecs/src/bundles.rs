@@ -166,7 +166,7 @@ pub fn register_still_encoders(mut set: CodecSet) -> Result<CodecSet, Registrati
 /// Register all compiled-in media container **demuxers** (`MP4`, `WebM`, `IVF`).
 #[cfg(feature = "media")]
 pub fn register_media_demuxers(mut set: CodecSet) -> Result<CodecSet, RegistrationError> {
-    use zencodec::NamedFactory;
+    use zencodec::advanced::NamedFactory;
     use zencodec_media::registry::{ContainerId, DemuxRole};
 
     #[cfg(feature = "mp4")]
@@ -261,7 +261,7 @@ pub(crate) fn is_builtin_ivf_mux(factory: &Arc<dyn zencodec_media::registry::Mux
 #[cfg(feature = "media")]
 #[allow(unused_mut)]
 pub fn register_media_muxers(mut set: CodecSet) -> Result<CodecSet, RegistrationError> {
-    use zencodec::NamedFactory;
+    use zencodec::advanced::NamedFactory;
     use zencodec_media::registry::{ContainerId, MuxRole};
 
     #[cfg(feature = "mp4")]
@@ -310,7 +310,7 @@ pub fn register_media_muxers(mut set: CodecSet) -> Result<CodecSet, Registration
 #[cfg(feature = "media")]
 #[allow(unused_mut)]
 pub fn register_video_decoders(mut set: CodecSet) -> Result<CodecSet, RegistrationError> {
-    use zencodec::NamedFactory;
+    use zencodec::advanced::NamedFactory;
     use zencodec_media::registry::VideoDecodeRole;
     use zencodec_media::track::CodecId as MediaCodecId;
 
@@ -360,7 +360,7 @@ pub fn register_video_decoders(mut set: CodecSet) -> Result<CodecSet, Registrati
 #[cfg(feature = "media")]
 #[allow(unused_mut)]
 pub fn register_video_encoders(mut set: CodecSet) -> Result<CodecSet, RegistrationError> {
-    use zencodec::NamedFactory;
+    use zencodec::advanced::NamedFactory;
     use zencodec_media::registry::VideoEncodeRole;
     use zencodec_media::track::CodecId as MediaCodecId;
 
@@ -439,7 +439,7 @@ pub fn moxcms_color_services() -> zenpixels_convert::ColorServices {
 #[cfg(all(test, feature = "media", feature = "webm", feature = "ivf"))]
 mod builtin_mux_identity_tests {
     use super::*;
-    use zencodec::NamedFactory;
+    use zencodec::advanced::NamedFactory;
     use zencodec_media::registry::{ContainerId, MuxFactory, MuxRole};
 
     #[test]

@@ -12,7 +12,7 @@ use core::sync::atomic::{AtomicUsize, Ordering};
 use whereat::{At, at};
 use zencodec::decode::{BoxedError, Input, InputRequest};
 use zencodec::encode::Fidelity;
-use zencodec::plane::{AnyPlane, PlanarLayout, Plane, PlaneEncoding, PlaneRole, PlaneSpec};
+use zencodec::plane::{PlanarLayout, PlaneBuf, PlaneView};
 use zencodec::source::SourceAccess;
 use zencodec::time::{FrameDuration, TimeBase, Timestamp};
 use zencodec_media::adapt::{CaptureFrame, RenderFrame};
@@ -20,7 +20,7 @@ use zencodec_media::container::{
     DemuxEvent, DynDemuxer, DynMuxer, MuxFinish, MuxHint, PacketWrite,
 };
 use zencodec_media::frame::{
-    ColorClaim, Frame, FrameGeometry, FrameInterpretation, FrameTiming, OwnedPlane, OwnedPlanes,
+    ColorClaim, Frame, FrameGeometry, FrameInterpretation, FrameTiming, OwnedPlanes,
 };
 use zencodec_media::packet::Packet;
 use zencodec_media::registry::{
@@ -31,8 +31,11 @@ use zencodec_media::session::{CodecConfig, Receive, SendStatus};
 use zencodec_media::timeline::{TimingEvidence, TrimTreatment};
 use zencodec_media::track::{CodecId as MediaCodecId, TrackInfo, TrackKind, VideoTrackInfo};
 use zencodec_render::media::{VideoCapturePlan, VideoRenderPlan};
-use zenpixels::sample::{ChromaSiting, ChromaSubsampling, SampleEncoding};
-use zenpixels::{Cicp, PixelBuf, PixelFormat, PixelView, PixelViewMut, PlaneFormat, SampleType};
+use zenpixels::sample::{ChromaSiting, ChromaSubsampling};
+use zenpixels::{
+    Cicp, PixelBuf, PixelFormat, PixelView, PixelViewMut, PlaneFormat, SampleType, StorageSample,
+    TypedElement,
+};
 use zenpixels_convert::PlanarReconstructionOptions;
 
 use crate::engine::{
@@ -2069,7 +2072,7 @@ fn repack_frame_tight(
         )
         .with_cause(e))
     })?;
-    let mut encoded_planes = Vec::with_capacity(specs.len());
+    let mut planes = Vec::with_capacity(specs.len());
     for (idx, spec) in specs.iter().enumerate() {
         let plane = mapped.plane(idx).ok_or_else(|| {
             at!(EngineError::simple(
@@ -2078,140 +2081,88 @@ fn repack_frame_tight(
                 "decoded frame missing declared plane",
             ))
         })?;
-        let owned = match plane {
-            AnyPlane::U8(p) => {
-                let (w, h) = (p.width(), p.height());
-                let total = w.checked_mul(h).ok_or_else(|| {
-                    at!(EngineError::simple(
-                        Stage::Execute,
-                        Failure::ResourceLimit,
-                        "u8 plane size overflow",
-                    ))
-                })?;
-                let mut buf = storage.filled(total, 0u8).map_err(|e| {
-                    at!(EngineError::simple(
-                        Stage::Execute,
-                        Failure::ResourceLimit,
-                        "storage budget exhausted repacking u8 plane",
-                    )
-                    .with_cause(e))
-                })?;
-                let slice = buf.as_mut_slice();
-                for y in 0..h {
-                    let row = p.row(y).ok_or_else(|| {
-                        at!(EngineError::simple(
-                            Stage::Execute,
-                            Failure::BackendFailure,
-                            "decoded u8 plane row out of bounds",
-                        ))
-                    })?;
-                    slice[y * w..(y + 1) * w].copy_from_slice(row);
-                }
-                let tight = Plane::new(buf.freeze(), w, h, w).map_err(|e| {
-                    at!(EngineError::simple(
-                        Stage::Execute,
-                        Failure::BackendFailure,
-                        "failed to build tight u8 plane",
-                    )
-                    .with_cause(e))
-                })?;
-                OwnedPlane::AccountedU8(tight)
-            }
-            AnyPlane::U16(p) => {
-                let (w, h) = (p.width(), p.height());
-                let total = w.checked_mul(h).ok_or_else(|| {
-                    at!(EngineError::simple(
-                        Stage::Execute,
-                        Failure::ResourceLimit,
-                        "u16 plane size overflow",
-                    ))
-                })?;
-                let mut buf = storage.filled(total, 0u16).map_err(|e| {
-                    at!(EngineError::simple(
-                        Stage::Execute,
-                        Failure::ResourceLimit,
-                        "storage budget exhausted repacking u16 plane",
-                    )
-                    .with_cause(e))
-                })?;
-                let slice = buf.as_mut_slice();
-                for y in 0..h {
-                    let row = p.row(y).ok_or_else(|| {
-                        at!(EngineError::simple(
-                            Stage::Execute,
-                            Failure::BackendFailure,
-                            "decoded u16 plane row out of bounds",
-                        ))
-                    })?;
-                    slice[y * w..(y + 1) * w].copy_from_slice(row);
-                }
-                let tight = Plane::new(buf.freeze(), w, h, w).map_err(|e| {
-                    at!(EngineError::simple(
-                        Stage::Execute,
-                        Failure::BackendFailure,
-                        "failed to build tight u16 plane",
-                    )
-                    .with_cause(e))
-                })?;
-                OwnedPlane::AccountedU16(tight)
-            }
-            AnyPlane::F32(p) => {
-                let (w, h) = (p.width(), p.height());
-                let total = w.checked_mul(h).ok_or_else(|| {
-                    at!(EngineError::simple(
-                        Stage::Execute,
-                        Failure::ResourceLimit,
-                        "f32 plane size overflow",
-                    ))
-                })?;
-                let mut buf = storage.filled(total, 0.0f32).map_err(|e| {
-                    at!(EngineError::simple(
-                        Stage::Execute,
-                        Failure::ResourceLimit,
-                        "storage budget exhausted repacking f32 plane",
-                    )
-                    .with_cause(e))
-                })?;
-                let slice = buf.as_mut_slice();
-                for y in 0..h {
-                    let row = p.row(y).ok_or_else(|| {
-                        at!(EngineError::simple(
-                            Stage::Execute,
-                            Failure::BackendFailure,
-                            "decoded f32 plane row out of bounds",
-                        ))
-                    })?;
-                    slice[y * w..(y + 1) * w].copy_from_slice(row);
-                }
-                let tight = Plane::new(buf.freeze(), w, h, w).map_err(|e| {
-                    at!(EngineError::simple(
-                        Stage::Execute,
-                        Failure::BackendFailure,
-                        "failed to build tight f32 plane",
-                    )
-                    .with_cause(e))
-                })?;
-                OwnedPlane::AccountedF32(tight)
-            }
-            _ => {
-                return Err(at!(EngineError::simple(
-                    Stage::Execute,
-                    Failure::UnsupportedEffect,
-                    "unsupported plane sample word type in repack",
-                )));
-            }
-        };
-        encoded_planes.push((owned, spec.encoding()));
+        let owned = match plane.layout().sample() {
+            SampleType::U8 => repack_plane::<u8>(&plane, *spec, storage),
+            SampleType::U16 => repack_plane::<u16>(&plane, *spec, storage),
+            SampleType::F32 => repack_plane::<f32>(&plane, *spec, storage),
+            _ => Err(at!(EngineError::simple(
+                Stage::Execute,
+                Failure::UnsupportedEffect,
+                "unsupported plane sample word type in repack",
+            ))),
+        }?;
+        planes.push(owned);
     }
-    let pic = OwnedPlanes::from_encoded_planes(encoded_planes).map_err(|e| {
+    Ok(Frame::new(
+        Arc::new(OwnedPlanes::new(planes)),
+        interp,
+        timing,
+        pres,
+    ))
+}
+
+fn repack_plane<S: StorageSample + TypedElement>(
+    plane: &PlaneView<'_>,
+    format: PlaneFormat,
+    storage: &zencodec::storage::StorageBudget,
+) -> EngineResult<PlaneBuf> {
+    let (width, height) = (plane.width(), plane.height());
+    let row_samples = width as usize;
+    let overflow = || {
         at!(EngineError::simple(
             Stage::Execute,
-            Failure::BackendFailure,
-            "OwnedPlanes construction failed",
+            Failure::ResourceLimit,
+            "decoded plane size overflow",
+        ))
+    };
+    let stride_bytes = row_samples
+        .checked_mul(core::mem::size_of::<S>())
+        .ok_or_else(overflow)?;
+    let total = row_samples
+        .checked_mul(height as usize)
+        .ok_or_else(overflow)?;
+    let mut buf = storage.filled(total, S::default()).map_err(|e| {
+        at!(EngineError::simple(
+            Stage::Execute,
+            Failure::ResourceLimit,
+            "storage budget exhausted repacking plane",
         )
         .with_cause(e))
     })?;
-    Ok(Frame::new(Arc::new(pic), interp, timing, pres))
+    if format.sample() != S::SAMPLE_TYPE {
+        return Err(at!(EngineError::simple(
+            Stage::Execute,
+            Failure::BackendFailure,
+            "decoded plane samples do not match declared format",
+        )));
+    }
+    for y in 0..height {
+        let row = plane.row_as::<S>(y).map_err(|e| {
+            at!(EngineError::simple(
+                Stage::Execute,
+                Failure::BackendFailure,
+                "failed to borrow decoded plane row",
+            )
+            .with_cause(e))
+        })?;
+        if row.len() != row_samples {
+            return Err(at!(EngineError::simple(
+                Stage::Execute,
+                Failure::BackendFailure,
+                "decoded plane row does not match declared width",
+            )));
+        }
+        let offset = y as usize * row_samples;
+        buf.as_mut_slice()[offset..offset + row_samples].copy_from_slice(row);
+    }
+    PlaneBuf::from_external(buf.freeze(), width, height, stride_bytes, format).map_err(|(e, _)| {
+        at!(EngineError::simple(
+            Stage::Execute,
+            Failure::BackendFailure,
+            "failed to build tight decoded plane",
+        )
+        .with_cause(e))
+    })
 }
 
 /// Drive a prepared [`MediaPump`] in memory over a complete byte slice (supporting arbitrary
@@ -2993,32 +2944,26 @@ pub fn encode_frames_to_video(
     let cb_fmt = PlaneFormat::new(zenpixels::PlaneRole::Cb, SampleType::U8).with_subsampling_420();
     let cr_fmt = PlaneFormat::new(zenpixels::PlaneRole::Cr, SampleType::U8).with_subsampling_420();
     let signal = Cicp::new(1, 1, 1, false);
+    let formats = [y_fmt, cb_fmt, cr_fmt];
     let mut capture = VideoCapturePlan::new(
-        [y_fmt, cb_fmt, cr_fmt],
+        formats,
         ChromaSiting::TopLeft,
         signal,
         eff.resources.storage().clone(),
     )
     .with_color_services(eff.color_services.clone());
 
-    let enc8 = SampleEncoding::new(SampleType::U8, 8, 0).expect("valid u8");
-    let planar_layout = PlanarLayout::new(
-        vec![
-            PlaneSpec::new(PlaneRole::Luma, PlaneEncoding::Code(enc8)),
-            PlaneSpec::new(PlaneRole::Cb, PlaneEncoding::Code(enc8)),
-            PlaneSpec::new(PlaneRole::Cr, PlaneEncoding::Code(enc8)),
-        ],
-        ChromaSubsampling::Yuv420,
-        ChromaSiting::TopLeft,
-    )
-    .map_err(|e| {
-        at!(EngineError::simple(
-            Stage::Prepare,
-            Failure::InvalidRequest,
-            "PlanarLayout construction failed",
-        )
-        .with_cause(e))
-    })?;
+    let planar_layout =
+        PlanarLayout::new(&formats, ChromaSubsampling::Yuv420, ChromaSiting::TopLeft).map_err(
+            |e| {
+                at!(EngineError::simple(
+                    Stage::Prepare,
+                    Failure::InvalidRequest,
+                    "PlanarLayout construction failed",
+                )
+                .with_cause(e))
+            },
+        )?;
     let interp = Arc::new(
         FrameInterpretation::new(FrameGeometry::full(w, h), planar_layout)
             .with_color(ColorClaim::new(Some(signal), Some(signal), Some(signal))),

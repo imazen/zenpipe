@@ -4,7 +4,7 @@ use alloc::sync::Arc;
 use alloc::vec::Vec;
 
 use whereat::at;
-use zencodec::RegistrationId;
+use zencodec::advanced::RegistrationId;
 use zencodec::source::{AccessPattern, SourceAccess};
 use zencodec_media::container::MuxHint;
 use zencodec_media::registry::{
