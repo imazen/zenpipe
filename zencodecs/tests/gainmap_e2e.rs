@@ -195,10 +195,31 @@ fn e2e_gain_map_metadata_reflects_hdr_content() {
 
     // High-peak content should have higher max gain (log2 domain)
     assert!(
-        gm_high.metadata.channels[0].max >= gm_low.metadata.channels[0].max,
+        gm_high
+            .metadata
+            .channels()
+            .channel(0)
+            .max_gain_stops()
+            .to_f32()
+            >= gm_low
+                .metadata
+                .channels()
+                .channel(0)
+                .max_gain_stops()
+                .to_f32(),
         "higher peak ({}) should have >= max gain than lower peak ({})",
-        gm_high.metadata.channels[0].max,
-        gm_low.metadata.channels[0].max,
+        gm_high
+            .metadata
+            .channels()
+            .channel(0)
+            .max_gain_stops()
+            .to_f32(),
+        gm_low
+            .metadata
+            .channels()
+            .channel(0)
+            .max_gain_stops()
+            .to_f32(),
     );
 }
 
@@ -238,7 +259,7 @@ fn e2e_gain_map_passthrough_jpeg_to_jpeg() {
 
     // Verify the gain map data survived the passthrough
     assert_gain_map_valid(&gm.gain_map);
-    assert!(gm.metadata.channels[0].max > 0.0);
+    assert!(gm.metadata.channels().channel(0).max_gain_stops().to_f32() > 0.0);
 }
 
 // ─── E2E: Gain Map Extraction Consistency ───────────────────────────────────
@@ -256,20 +277,20 @@ fn e2e_decode_gain_map_twice_same_result() {
 
     // Metadata should be identical
     assert_eq!(
-        gm1.metadata.channels.map(|c| c.max),
-        gm2.metadata.channels.map(|c| c.max)
+        [0, 1, 2].map(|c| gm1.metadata.channels().channel(c).max_gain_stops()),
+        [0, 1, 2].map(|c| gm2.metadata.channels().channel(c).max_gain_stops())
     );
     assert_eq!(
-        gm1.metadata.channels.map(|c| c.min),
-        gm2.metadata.channels.map(|c| c.min)
+        [0, 1, 2].map(|c| gm1.metadata.channels().channel(c).min_gain_stops()),
+        [0, 1, 2].map(|c| gm2.metadata.channels().channel(c).min_gain_stops())
     );
     assert_eq!(
-        gm1.metadata.channels.map(|c| c.gamma),
-        gm2.metadata.channels.map(|c| c.gamma)
+        [0, 1, 2].map(|c| gm1.metadata.channels().channel(c).gamma()),
+        [0, 1, 2].map(|c| gm2.metadata.channels().channel(c).gamma())
     );
     assert_eq!(
-        gm1.metadata.alternate_hdr_headroom,
-        gm2.metadata.alternate_hdr_headroom
+        gm1.metadata.alternate_hdr_headroom(),
+        gm2.metadata.alternate_hdr_headroom()
     );
 
     // Gain map pixels should be identical

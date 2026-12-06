@@ -353,8 +353,8 @@ impl<'a> EncodeRequest<'a> {
     /// ICC) or [`ColorEmitPolicy::Compatibility`] (always embed an ICC).
     ///
     /// Convenience over [`with_encode_policy`](Self::with_encode_policy): it merges
-    /// into the encode policy's `color` field, leaving the coarse `embed_*` gates
-    /// untouched. Codecs read it during encode via
+    /// into the encode policy's `color` field, preserving its strictness.
+    /// Codecs read it during encode via
     /// [`EncodePolicy::resolve_color`](zencodec::encode::EncodePolicy::resolve_color)
     /// and reconcile it against their carriers with `zencodec::resolve_color_emit`.
     pub fn with_color_emit_policy(mut self, policy: ColorEmitPolicy) -> Self {
@@ -1029,24 +1029,12 @@ impl<'a> EncodeRequest<'a> {
         if let Some(crate::gainmap::GainMapSource::Precomputed { gain_map, metadata }) =
             &self.gain_map_source
         {
-            // Coarse privacy gates still apply on the specialized path. The
-            // retention guard rejects a gate that would alter rendering.
-            let mut fields = self.metadata_policy.fields();
-            if let Some(policy) = self.encode_policy {
-                if !policy.resolve_icc(true) {
-                    fields.icc = zencodec::IccRetention::Drop;
-                }
-                if !policy.resolve_exif(true) {
-                    fields.exif = zencodec::exif::ExifPolicy::DISCARD_ALL;
-                }
-                if !policy.resolve_xmp(true) {
-                    fields.xmp = zencodec::Retention::Discard;
-                }
-            }
+            // Apply the caller's retention policy on the specialized path.
+            // The guard rejects removal that would alter rendering.
             let retained = zenmeta::display::filter_for_gain_map(
                 &gain_map_source_metadata,
                 metadata,
-                &MetadataPolicy::Custom(fields),
+                &self.metadata_policy,
             )
             .map_err(|e| {
                 at!(CodecError::InvalidInput(alloc::format!(
@@ -1077,12 +1065,12 @@ impl<'a> EncodeRequest<'a> {
             if format == ImageFormat::Jpeg {
                 // For JPEG: use the specialized gain map encoder that produces
                 // UltraHDR JPEG (base + gain map + XMP metadata)
-                let channels = if pixel_view.format().layout.order == zenpixels::ChannelOrder::Rgba
-                {
-                    4u8
-                } else {
-                    3u8
-                };
+                let channels =
+                    if pixel_view.format().layout().order() == zenpixels::ChannelOrder::Rgba {
+                        4u8
+                    } else {
+                        3u8
+                    };
                 return crate::codecs::jpeg::encode_with_precomputed_gainmap(
                     &contiguous,
                     pixel_view.width(),
@@ -1253,7 +1241,6 @@ mod tests {
     #[cfg(all(feature = "jpeg", feature = "webp"))]
     fn any_encoder_dyn_dispatch() {
         use crate::AnyEncoder;
-        use zencodec::encode::EncoderConfig as _;
 
         // This function has NO generic parameters
         fn encode_with(config: &dyn AnyEncoder, img: imgref::ImgRef<Rgba<u8>>) -> EncodeOutput {
@@ -1281,7 +1268,7 @@ mod tests {
             10,
         );
 
-        let jpeg = zenjpeg::JpegEncoderConfig::new().with_generic_quality(75.0);
+        let jpeg = zenjpeg::JpegEncoderConfig::new().with_calibrated_quality(75.0);
         let webp = zenwebp::zencodec::WebpEncoderConfig::lossy();
 
         let jpeg_out = encode_with(&jpeg, img.as_ref());

@@ -528,10 +528,8 @@ mod metadata_retention_tests {
     use super::*;
     #[test]
     fn precomputed_gain_map_retains_rights_only_when_requested() {
-        use zencodec::{
-            MetadataPolicy, Orientation,
-            exif::{Exif, TextEncoding},
-        };
+        use zencodec::{MetadataPolicy, Orientation};
+        use zenmeta::exif::{Exif, TextEncoding};
         let pixels: alloc::vec::Vec<u8> = (0..16 * 16 * 3)
             .map(|i| ((i * 37 + i / 7 * 53) % 256) as u8)
             .collect();
@@ -541,11 +539,7 @@ mod metadata_retention_tests {
             channels: 1,
             data: alloc::vec![128; 16],
         };
-        let mut params = crate::gainmap::GainMapMetadata::default();
-        params.alternate_hdr_headroom = 2.0;
-        for ch in &mut params.channels {
-            ch.max = 2.0;
-        }
+        let params = crate::gainmap::GainMapMetadata::sdr_to_hdr_stops(2.0).unwrap();
         let mut exif = Exif::new(TextEncoding::Ascii);
         exif.set_artist("PUBLIC-ARTIST");
         exif.set_orientation(Orientation::Rotate90);

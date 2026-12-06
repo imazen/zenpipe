@@ -1443,7 +1443,9 @@ fn with_rendered<R>(
         }
         None => None,
     };
-    let pixels = toned.as_ref().map_or(pixels, |b| b.as_view());
+    let pixels = toned
+        .as_ref()
+        .map_or_else(|| pixels.as_view(), |buf| buf.as_view());
     let pixels = normalize_unknown_for_encode(pixels, supported);
     let (_, adapted) = zenpixels_convert::OutputPlan::adapt_for_encode(
         pixels,

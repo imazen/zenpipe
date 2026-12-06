@@ -19,17 +19,12 @@ struct CountingSink {
 }
 
 impl DecodeRowSink for CountingSink {
-    fn begin(
-        &mut self,
-        width: u32,
-        height: u32,
-        descriptor: PixelFormat,
-    ) -> Result<(), SinkError> {
+    fn begin(&mut self, width: u32, height: u32, descriptor: PixelFormat) -> Result<(), SinkError> {
         if height > self.max_rows || width > 1024 {
             return Err("dimensions exceed fuzz limit".into());
         }
         self.width = width;
-        self.bpp = descriptor.layout.bytes_per_pixel();
+        self.bpp = descriptor.layout().bytes_per_pixel();
         self.format = descriptor;
         // Pre-allocate one strip buffer (reused for each strip)
         let strip_bytes = width as usize * self.bpp * 16; // 16 rows max strip
@@ -40,7 +35,7 @@ impl DecodeRowSink for CountingSink {
     fn provide_next_buffer(
         &mut self,
         strip: RowStrip,
-        descriptor: PixelFormat,
+        descriptor: &PixelFormat,
     ) -> Result<PixelViewMut<'_>, SinkError> {
         let RowStrip {
             y: _y,
@@ -51,8 +46,8 @@ impl DecodeRowSink for CountingSink {
         if self.rows > self.max_rows {
             return Err("row count exceeds fuzz limit".into());
         }
-        self.format = descriptor;
-        let stride = width as usize * self.format.layout.bytes_per_pixel();
+        self.format = descriptor.clone();
+        let stride = width as usize * self.format.layout().bytes_per_pixel();
         let needed = stride * height as usize;
         if needed > self.buf.len() {
             self.buf.resize(needed, 0);

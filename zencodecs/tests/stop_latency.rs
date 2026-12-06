@@ -169,7 +169,9 @@ fn stop_kind_tells_a_stop_from_another_error() {
     );
     let limit = zencodec::CodecError::new(
         Some("probe"),
-        ErrorCategory::Resource(zencodec::ResourceError::Limits(zencodec::LimitKind::Pixels)),
+        ErrorCategory::Resource(zencodec::errors::ResourceError::Limits(
+            zencodec::errors::LimitKind::Pixels,
+        )),
     );
     assert_eq!(
         stop_kind(&traced(zencodecs::CodecError::from_codec(

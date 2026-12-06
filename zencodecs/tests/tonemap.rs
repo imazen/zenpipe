@@ -40,7 +40,9 @@ fn gray_rows(codes: &[f32]) -> Vec<u8> {
 fn desc(transfer: Transfer) -> PixelFormat {
     PixelFormat::RGBF32_LINEAR
         .with_transfer(transfer)
+        .unwrap()
         .with_primaries(Primaries::Bt2020)
+        .unwrap()
 }
 
 fn encode(format: ImageFormat, px: &[u8], w: u32, d: &PixelFormat, meta: Metadata) -> Vec<u8> {
@@ -94,8 +96,8 @@ fn encode_chunks(
 /// The first row's red channel, after decoding to 8-bit.
 fn decoded_first_row(bytes: &[u8], w: u32) -> Vec<u8> {
     let d = DecodeRequest::new(bytes).decode_full_frame().unwrap();
-    assert_eq!(d.pixel_format().layout.sample, SampleType::U8);
-    let bpp = d.pixel_format().layout.bytes_per_pixel();
+    assert_eq!(d.pixel_format().layout().sample(), SampleType::U8);
+    let bpp = d.pixel_format().layout().bytes_per_pixel();
     let row = d.pixels().row(0).to_vec();
     (0..w as usize).map(|x| row[x * bpp]).collect()
 }
@@ -300,7 +302,9 @@ fn the_default_is_bt2408_on_both_paths() {
 fn translucent_hdr_refuses_rather_than_dropping_alpha() {
     let d = PixelFormat::RGBAF32_LINEAR
         .with_transfer(Transfer::Pq)
-        .with_primaries(Primaries::Bt2020);
+        .unwrap()
+        .with_primaries(Primaries::Bt2020)
+        .unwrap();
     let row = |alpha: f32| -> Vec<u8> {
         [pq_code(203.0), pq_code(203.0), pq_code(203.0), alpha]
             .into_iter()
@@ -472,7 +476,7 @@ fn transcode_sink_reaches_tone_mapping_before_native_format_negotiation() {
         sink.begin(3, H, d.clone()).unwrap();
         for y in 0..H {
             let mut strip = sink
-                .provide_next_buffer(RowStrip::new(y, 3, 1), d.clone())
+                .provide_next_buffer(RowStrip::new(y, 3, 1), &d)
                 .unwrap();
             strip
                 .row_mut(0)
@@ -493,7 +497,9 @@ fn srgba8_explicit_opacity_survives_the_tone_map_adapter() {
     for opaque in [false, true] {
         let mut pixels = original.clone();
         let fmt = if opaque {
-            PixelFormat::RGBA8_SRGB.with_alpha(zenpixels::AlphaMode::Opaque)
+            PixelFormat::RGBA8_SRGB
+                .with_alpha(zenpixels::AlphaMode::Opaque)
+                .unwrap()
         } else {
             PixelFormat::RGBA8_SRGB
         };
@@ -508,7 +514,7 @@ fn srgba8_explicit_opacity_survives_the_tone_map_adapter() {
             .decode_full_frame()
             .unwrap();
         let px = decoded.pixels();
-        let bpp = decoded.pixel_format().layout.bytes_per_pixel();
+        let bpp = decoded.pixel_format().layout().bytes_per_pixel();
         for y in 0..H {
             for p in px.row(y).chunks_exact(bpp) {
                 assert_eq!(
@@ -523,7 +529,9 @@ fn srgba8_explicit_opacity_survives_the_tone_map_adapter() {
     for opaque in [false, true] {
         let mut pixels = original.clone();
         let fmt = if opaque {
-            PixelFormat::RGBA8_SRGB.with_alpha(zenpixels::AlphaMode::Opaque)
+            PixelFormat::RGBA8_SRGB
+                .with_alpha(zenpixels::AlphaMode::Opaque)
+                .unwrap()
         } else {
             PixelFormat::RGBA8_SRGB
         };
@@ -545,9 +553,11 @@ fn hdr_padding_alpha_is_opaque_after_rendering() {
         .into_iter()
         .flat_map(f32::to_ne_bytes)
         .collect();
-    let desc = PixelFormat::RGBAF32_LINEAR.with_transfer(Transfer::Pq);
+    let desc = PixelFormat::RGBAF32_LINEAR
+        .with_transfer(Transfer::Pq)
+        .unwrap();
     for alpha in [zenpixels::AlphaMode::Straight, zenpixels::AlphaMode::Opaque] {
-        let desc = desc.clone().with_alpha(alpha);
+        let desc = desc.clone().with_alpha(alpha).unwrap();
         let encoded = EncodeRequest::new(ImageFormat::WebP)
             .with_lossless(true)
             .with_tone_map_policy(ToneMapPolicy::Bt2408)
@@ -562,7 +572,7 @@ fn hdr_padding_alpha_is_opaque_after_rendering() {
             255
         };
         assert_eq!(
-            if decoded.pixel_format().layout.bytes_per_pixel() == 4 {
+            if decoded.pixel_format().layout().bytes_per_pixel() == 4 {
                 decoded.pixels().row(0)[3]
             } else {
                 255
@@ -582,7 +592,9 @@ fn unknown_transfer_is_not_tone_mapped() {
         .collect::<Vec<u8>>()
         .repeat(2)
         .repeat(H as usize);
-    let d = PixelFormat::RGBF32_LINEAR.with_transfer(Transfer::Unknown);
+    let d = PixelFormat::RGBF32_LINEAR
+        .with_transfer(Transfer::Unknown)
+        .unwrap();
     let view = PixelView::new(&px, 2, H, 24, &d).unwrap();
     let (_, ready) = zenpixels_convert::OutputPlan::adapt_for_encode(
         view,
@@ -597,7 +609,7 @@ fn unknown_transfer_is_not_tone_mapped() {
     )
     .unwrap();
     assert!(!matches!(
-        ready.pixels().as_view().format().color,
+        ready.pixels().as_view().format().color(),
         zenpixels::ColorSpace::Rgb { transfer, .. } if transfer.is_hdr()
     ));
 }

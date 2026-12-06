@@ -687,7 +687,7 @@ fn extract_jxl_gainmap(output: &DecodeOutput) -> Option<crate::gainmap::DecodedG
     // only axis of the report that can fire here.
     let (data, channels) = match zenpixels_convert::compact_to_buf(&gm_rgb8.as_view()).ok()? {
         Some(reduced) => {
-            let channels = reduced.format().layout.channels() as u8;
+            let channels = reduced.format().layout().channels() as u8;
             let bytes = reduced.as_view().to_contiguous_bytes().ok()?.into_owned();
             (bytes, channels)
         }

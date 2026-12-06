@@ -167,13 +167,13 @@ impl DecodedGainMap {
     /// The stored ISO 21496-1 parameters. [`GainMapMetadata`] is an alias for
     /// the canonical [`GainMapParams`] since ultrahdr-core 0.5.
     pub fn params(&self) -> GainMapParams {
-        self.metadata.clone()
+        self.metadata
     }
 
-    /// Build a [`GainMapInfo`](zencodec::GainMapInfo) describing this gain map
+    /// Build a [`GainMapInfo`](zencodec::gainmap::GainMapInfo) describing this gain map
     /// (metadata + dimensions, no pixel data).
-    pub fn to_gain_map_info(&self) -> zencodec::GainMapInfo {
-        zencodec::GainMapInfo::new(
+    pub fn to_gain_map_info(&self) -> zencodec::gainmap::GainMapInfo {
+        zencodec::gainmap::GainMapInfo::new(
             self.params(),
             self.gain_map.width,
             self.gain_map.height,
@@ -296,22 +296,10 @@ mod tests {
     use super::*;
 
     /// Build ISO 21496-1 params the way a JPEG UltraHDR decode would
-    /// (SDR base, 2-stop alternate headroom). `GainMapParams` is
-    /// `#[non_exhaustive]`, so construction goes through `default()`.
+    /// (SDR base, 2-stop alternate headroom), using validated exact parameters.
     #[cfg(feature = "jpeg-ultrahdr")]
     fn test_metadata() -> GainMapMetadata {
-        let mut m = GainMapMetadata::default();
-        m.channels = [GainMapChannel {
-            min: 0.0,
-            max: 2.0,
-            gamma: 1.0,
-            base_offset: 1.0 / 64.0,
-            alternate_offset: 1.0 / 64.0,
-        }; 3];
-        m.base_hdr_headroom = 0.0;
-        m.alternate_hdr_headroom = 2.0;
-        m.use_base_color_space = true;
-        m
+        GainMapMetadata::sdr_to_hdr_stops(2.0).unwrap()
     }
 
     #[cfg(feature = "jpeg-ultrahdr")]
@@ -335,6 +323,13 @@ mod tests {
     #[cfg(feature = "jpeg-ultrahdr")]
     #[test]
     fn decoded_gainmap_jxl_hdr_base() {
+        let forward = test_metadata();
+        let reverse = forward
+            .with_headrooms(
+                forward.alternate_hdr_headroom(),
+                forward.base_hdr_headroom(),
+            )
+            .unwrap();
         let gm = DecodedGainMap {
             gain_map: GainMap {
                 data: alloc::vec![128; 4],
@@ -342,12 +337,16 @@ mod tests {
                 height: 2,
                 channels: 1,
             },
-            metadata: GainMapMetadata::default(),
+            metadata: reverse,
             base_is_hdr: true,
             source_format: ImageFormat::Jxl,
         };
         assert!(gm.base_is_hdr);
         assert_eq!(gm.source_format, ImageFormat::Jxl);
+        assert_eq!(
+            gm.metadata.direction(),
+            Some(zenpixels::GainMapDirection::Reverse)
+        );
     }
 
     #[cfg(feature = "jpeg-ultrahdr")]
@@ -369,7 +368,10 @@ mod tests {
                 assert_eq!(gain_map.width, 8);
                 assert_eq!(gain_map.height, 8);
                 assert_eq!(gain_map.channels, 1);
-                assert_eq!(metadata.channels[0].max, 2.0);
+                assert_eq!(
+                    metadata.channels().channel(0).max_gain_stops().to_f32(),
+                    2.0
+                );
             }
         }
     }
@@ -443,7 +445,8 @@ mod finalization_tests {
     fn hdr_png_uses_current_primaries_and_the_quantizers_white_anchor() {
         let format = PixelFormat::RGBF32_LINEAR
             .with_primaries(Primaries::DisplayP3)
-            .with_white(DiffuseWhite::new(100.0).unwrap());
+            .unwrap()
+            .with_diffuse_white(DiffuseWhite::new(100.0).unwrap());
         let bytes = [1.0_f32, 0.5, 0.25]
             .into_iter()
             .flat_map(f32::to_ne_bytes)
@@ -451,7 +454,7 @@ mod finalization_tests {
         let buffer = PixelBuf::from_bytes(bytes, 1, 1, format).unwrap();
         let (pq, cicp, cll) = prepare_hdr_png(buffer.as_view()).unwrap();
         assert!(matches!(
-            pq.format().color,
+            pq.format().color(),
             ColorSpace::Rgb {
                 primaries: Primaries::DisplayP3,
                 ..
@@ -467,7 +470,9 @@ mod finalization_tests {
         let buffer = PixelBuf::new(
             1,
             1,
-            PixelFormat::RGBF32_LINEAR.with_primaries(Primaries::Unknown),
+            PixelFormat::RGBF32_LINEAR
+                .with_primaries(Primaries::Unknown)
+                .unwrap(),
         )
         .unwrap();
         assert!(prepare_hdr_png(buffer.as_view()).is_err());
