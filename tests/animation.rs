@@ -43,7 +43,13 @@ fn build_test_gif(frame_count: usize, width: u16, height: u16) -> Vec<u8> {
             &zenpixels::formats::RGBA8_SRGB,
         )
         .unwrap();
-        encoder.push_frame(slice, 100, None).unwrap();
+        encoder
+            .push_frame(
+                slice,
+                zencodec::animation::FrameDuration::from_millis(100),
+                None,
+            )
+            .unwrap();
     }
 
     let output = encoder.finish(None).unwrap();
@@ -624,6 +630,7 @@ fn frame_sink_refuses_other_widths_before_writing() {
 
 #[cfg(all(feature = "job", feature = "nodes-webp", feature = "nodes-gif"))]
 mod animated_webp_frames {
+    use zencodec::animation::FrameDuration;
     use zencodecs::{DecodeRequest, EncodeRequest, ImageFormat};
     use zenpipe::job::ImageJob;
 
@@ -684,7 +691,9 @@ mod animated_webp_frames {
             let pixels =
                 zenpixels::PixelView::new(&bytes, W, H, stride, &zenpixels::formats::RGBA8_SRGB)
                     .unwrap();
-            encoder.push_frame(pixels, *ms, None).unwrap();
+            encoder
+                .push_frame(pixels, FrameDuration::from_millis(*ms), None)
+                .unwrap();
         }
         encoder.finish(None).unwrap().into_vec()
     }
@@ -706,7 +715,7 @@ mod animated_webp_frames {
     /// A decoded frame's pixels as RGBA8: an opaque frame rendered as RGB8 gains
     /// opaque alpha here, in the test, so frames compare in one layout.
     fn rgba8(buffer: zenpixels::PixelBuf) -> Vec<u8> {
-        let bpp = buffer.format().layout.bytes_per_pixel();
+        let bpp = buffer.format().layout().bytes_per_pixel();
         let bytes = buffer.into_vec::<u8>().unwrap();
         match bpp {
             4 => bytes,
@@ -798,7 +807,7 @@ mod animated_webp_frames {
             .unwrap()
             .expect("a first frame");
         assert_eq!(
-            first.pixels().format().layout.bytes_per_pixel(),
+            first.pixels().format().layout().bytes_per_pixel(),
             3,
             "this control needs a decoder that renders RGB8 frames"
         );
@@ -885,14 +894,14 @@ mod pulse_forwarding {
         fn render_next_frame(
             &mut self,
             pulse: Option<&dyn Pulse>,
-        ) -> Result<Option<zencodec::AnimationFrame<'_>>, BoxedError> {
+        ) -> Result<Option<zencodec::decode::AnimationFrame<'_>>, BoxedError> {
             self.1.lock().unwrap().push(("decode_ref", identity(pulse)));
             self.0.render_next_frame(pulse)
         }
         fn render_next_frame_owned(
             &mut self,
             pulse: Option<&dyn Pulse>,
-        ) -> Result<Option<zencodec::OwnedAnimationFrame>, BoxedError> {
+        ) -> Result<Option<zencodec::decode::OwnedAnimationFrame>, BoxedError> {
             self.1.lock().unwrap().push(("decode", identity(pulse)));
             self.0.render_next_frame_owned(pulse)
         }
@@ -922,20 +931,11 @@ mod pulse_forwarding {
         fn push_frame(
             &mut self,
             pixels: zenpixels::PixelView<'_>,
-            duration_ms: u32,
-            pulse: Option<&dyn Pulse>,
-        ) -> Result<(), BoxedError> {
-            self.1.lock().unwrap().push(("encode", identity(pulse)));
-            self.0.push_frame(pixels, duration_ms, pulse)
-        }
-        fn push_frame_timed(
-            &mut self,
-            pixels: zenpixels::PixelView<'_>,
             duration: zencodec::animation::FrameDuration,
             pulse: Option<&dyn Pulse>,
         ) -> Result<zencodec::animation::FrameDuration, BoxedError> {
             self.1.lock().unwrap().push(("encode", identity(pulse)));
-            self.0.push_frame_timed(pixels, duration, pulse)
+            self.0.push_frame(pixels, duration, pulse)
         }
         fn finish(self: Box<Self>, pulse: Option<&dyn Pulse>) -> Result<EncodeOutput, BoxedError> {
             self.1.lock().unwrap().push(("finish", identity(pulse)));
@@ -1051,8 +1051,18 @@ fn animation_transcode_preserves_distinct_frame_durations() {
     let f1 = [40u8, 40, 200, 255].repeat(16);
     let v0 = zenpixels::PixelView::new(&f0, 4, 4, 16, &zenpixels::formats::RGBA8_SRGB).unwrap();
     let v1 = zenpixels::PixelView::new(&f1, 4, 4, 16, &zenpixels::formats::RGBA8_SRGB).unwrap();
-    enc.push_frame(v0, 120, None).unwrap();
-    enc.push_frame(v1, 250, None).unwrap();
+    enc.push_frame(
+        v0,
+        zencodec::animation::FrameDuration::from_millis(120),
+        None,
+    )
+    .unwrap();
+    enc.push_frame(
+        v1,
+        zencodec::animation::FrameDuration::from_millis(250),
+        None,
+    )
+    .unwrap();
     let input_gif = enc.finish(None).unwrap().into_vec();
 
     // Transcode through zenpipe::animation::transcode preserving durations + loop count.
@@ -1087,6 +1097,7 @@ fn animation_transcode_preserves_distinct_frame_durations() {
 #[cfg(all(feature = "job", feature = "nodes-gif"))]
 #[test]
 fn image_job_animated_transcode_preserves_loop_count_and_durations() {
+    use zencodec::animation::FrameDuration;
     use zencodecs::{CodecIntent, FormatChoice, ImageFormat};
     use zenpipe::job::ImageJob;
 
@@ -1098,8 +1109,10 @@ fn image_job_animated_transcode_preserves_loop_count_and_durations() {
     let f1 = [20u8, 220, 20, 255].repeat(16);
     let v0 = zenpixels::PixelView::new(&f0, 4, 4, 16, &zenpixels::formats::RGBA8_SRGB).unwrap();
     let v1 = zenpixels::PixelView::new(&f1, 4, 4, 16, &zenpixels::formats::RGBA8_SRGB).unwrap();
-    enc.push_frame(v0, 130, None).unwrap();
-    enc.push_frame(v1, 270, None).unwrap();
+    enc.push_frame(v0, FrameDuration::from_millis(130), None)
+        .unwrap();
+    enc.push_frame(v1, FrameDuration::from_millis(270), None)
+        .unwrap();
     let input_gif = enc.finish(None).unwrap().into_vec();
 
     let result = ImageJob::new()

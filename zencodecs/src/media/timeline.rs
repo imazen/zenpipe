@@ -3,7 +3,6 @@
 use alloc::collections::VecDeque;
 use alloc::vec::Vec;
 use whereat::at;
-use zencodec::JobResources;
 use zencodec::time::{FrameDuration, TimeBase, Timestamp};
 use zencodec_media::frame::Frame;
 use zencodec_media::packet::Discard;
@@ -12,7 +11,7 @@ use zencodec_media::timeline::{PresentationMap, PresentationSink, TimelineError,
 use zencodec_media::track::TrackInfo;
 
 use crate::engine::{
-    EngineError, EngineResult, Failure, LoopCount, LoopPolicy, Stage, TimingPolicy,
+    EngineError, EngineResult, Failure, JobResources, LoopCount, LoopPolicy, Stage, TimingPolicy,
 };
 
 /// Maximum in-flight per-packet discard entries retained between decoder send and receive.

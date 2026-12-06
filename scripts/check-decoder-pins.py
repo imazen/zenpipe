@@ -74,7 +74,7 @@ from pathlib import Path
 # in this repo names it: it is selected transitively by whichever zenavif rev is
 # pinned. It IS checked in lockfiles, which is where its rev becomes visible.
 EXPECTED = {
-    "https://github.com/imazen/zenavif": "a23110ac040e79cbcc7315ceb3faac0d38954374",
+    "https://github.com/imazen/zenavif": "f56eb5f25f9720e73032ccdf2940b99fbdbb3041",
     "https://github.com/imazen/rav1d-safe": "1c1377c44136770483af55770088a68f54bc87cd",
 }
 

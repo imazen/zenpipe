@@ -164,10 +164,10 @@ fn png_rgba16_round_trip_is_lossless_pixel_byte_equal() {
     let pixels = decoded.pixels();
     let fmt = pixels.format();
     assert_eq!(
-        fmt.layout.sample,
+        fmt.layout().sample(),
         SampleType::U16,
         "16-bit PNG must not narrow to U8; got {:?}",
-        fmt.layout.sample
+        fmt.layout().sample()
     );
 
     let actual: &[u8] = decoded.pixels().as_strided_bytes();
@@ -201,7 +201,7 @@ fn png_external_16bit_samples_decode_at_16bpc() {
             .decode_full_frame()
             .expect("decode 16bpc PNG");
         assert_eq!(
-            decoded.pixels().format().layout.sample,
+            decoded.pixels().format().layout().sample(),
             SampleType::U16,
             "{}: expected U16 channel type",
             f

@@ -35,6 +35,12 @@ test-zenfilters-quality-vips:
 test-gainmap-surface:
     cargo test -p zencodecs --no-default-features --features "std,cms,jpeg,jpeg-ultrahdr,webp,gif,gif-zenquant,png,png-zenquant,jxl-decode,bitmaps-bmp,raw-decode,raw-decode-exif,raw-decode-xmp,raw-decode-gainmap" --all-targets
 
+# Two pinned, checksum-verified libavif fixtures; override the cache directory
+# with ZENPIPE_GAINMAP_FIXTURES. Missing fixtures fail instead of skipping tests.
+test-gainmap-integration:
+    bash scripts/setup-gainmap-fixtures.sh
+    cargo test --locked -p zencodecs --features std,cms,jpeg-ultrahdr,avif-decode --test gainmap_integration
+
 # Tile-pyramid memory/time grid (zenpipe#24). Writes a TSV of peak live heap,
 # allocation churn and wall per (size x tile x layout x store x threads x
 # source class). See benchmarks/tile_pyramid_profile_2026-08-28.md for how to

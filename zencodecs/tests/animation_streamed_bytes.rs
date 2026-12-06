@@ -72,7 +72,11 @@ fn encode(
         }
         let pixels = PixelView::new(&data, W, H, stride, &zenpixels::formats::RGBA8_SRGB).unwrap();
         encoder
-            .push_frame(pixels, 40 + frame as u32 * 10, None)
+            .push_frame(
+                pixels,
+                zencodec::time::FrameDuration::from_millis(40 + frame as u32 * 10),
+                None,
+            )
             .unwrap();
         if timing.is_some_and(|t| !t.streams()) {
             assert!(encoder.pending_output().is_empty());

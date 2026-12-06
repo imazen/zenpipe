@@ -8,6 +8,15 @@ See `/home/lilith/work/zendiff/API_COMPARISON.md` for per-codec convergence stat
 
 ## Known Bugs
 
+- Fixed Zenpixels 0.6 media profile compilation. Factory registrations use
+  the advanced zencodec imports. The video repacker adopts accounted storage
+  as `PlaneBuf`, using the declared plane format and tightly packed rows.
+  Capture and encode share the same 4:2:0 layout settings.
+
+- TIFF corpus roundtrip can fail while converting decoded pixels to RGBA8
+  (`UnsupportedRoute` from `zenpixels-convert`). Reproduced on the baseline
+  and with the media compile fix. The TIFF conformance decode gate passed.
+
 - Fixed during native row qualification (2026-10-29): `TranscodeSink` converted
   declaration and row-delivery encoder errors to strings, losing native typed
   timeout causes. Both hooks now propagate the existing boxed error. JPEG/PNG

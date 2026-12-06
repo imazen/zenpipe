@@ -14,7 +14,7 @@ pub(super) trait PendingJob {
     ) -> Result<Box<dyn DynRowEncoder>, BoxedError>;
 }
 
-impl PendingJob for Box<dyn DynEncodeJob> {
+impl<'a> PendingJob for Box<dyn DynEncodeJob + 'a> {
     fn as_job(&self) -> &dyn DynEncodeJob {
         self.as_ref()
     }
@@ -29,7 +29,7 @@ impl PendingJob for Box<dyn DynEncodeJob> {
     }
 }
 
-impl PendingJob for Box<dyn DynEncodeJob + Send> {
+impl<'a> PendingJob for Box<dyn DynEncodeJob + Send + 'a> {
     fn as_job(&self) -> &dyn DynEncodeJob {
         self.as_ref()
     }
@@ -40,7 +40,7 @@ impl PendingJob for Box<dyn DynEncodeJob + Send> {
         self,
         declaration: &EncodeDeclaration,
     ) -> Result<Box<dyn DynRowEncoder>, BoxedError> {
-        let job: Box<dyn DynEncodeJob> = self;
+        let job: Box<dyn DynEncodeJob + 'a> = self;
         job.into_row_encoder(declaration)
     }
 }

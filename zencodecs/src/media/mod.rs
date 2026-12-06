@@ -4,7 +4,7 @@
 //! `VideoEncodeRole`), `zencodec_media::timeline::PresentationMap`, and
 //! `zencodec_render::media::{VideoRenderPlan, VideoCapturePlan}` under the single
 //! [`Engine`](crate::engine::Engine) + [`Routing`](crate::routing::Routing) +
-//! [`JobResources`](zencodec::JobResources) contract.
+//! [`JobResources`](crate::engine::JobResources) contract.
 
 pub mod probe;
 pub mod publication;

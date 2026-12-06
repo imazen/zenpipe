@@ -34,7 +34,7 @@ const P3_RGBAF32_LINEAR: PixelFormat = PixelFormat::new_const(
         primaries: Primaries::DisplayP3,
         transfer: Transfer::Linear,
         range: SignalRange::Full,
-        white: None,
+        diffuse_white: None,
         alpha: AlphaMode::Straight,
     },
 );
@@ -46,7 +46,7 @@ const BT2020_RGBAF32_LINEAR: PixelFormat = PixelFormat::new_const(
         primaries: Primaries::Bt2020,
         transfer: Transfer::Linear,
         range: SignalRange::Full,
-        white: None,
+        diffuse_white: None,
         alpha: AlphaMode::Straight,
     },
 );
@@ -58,7 +58,7 @@ const BT2020_RGBAF32_PQ: PixelFormat = PixelFormat::new_const(
         primaries: Primaries::Bt2020,
         transfer: Transfer::Pq,
         range: SignalRange::Full,
-        white: None,
+        diffuse_white: None,
         alpha: AlphaMode::Straight,
     },
 );

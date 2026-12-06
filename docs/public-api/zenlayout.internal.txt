@@ -10,7 +10,7 @@
 ## summary
 #
 #   inherent methods                           11
-#   trait roster entries (type × trait)        29
+#   trait roster entries (type × trait)        28
 #
 # per-module pub lines:
 #   constraint                        3
@@ -31,7 +31,7 @@ pub fn plan::Padding::assert_fields_are_eq(&self)
 pub fn plan::PlaneLayout::assert_fields_are_eq(&self)
 pub fn smart_crop::AspectRatio::assert_fields_are_eq(&self)
 
-## trait impls (29 types)
+## trait impls (28 types)
 
 constraint::CanvasColor: TrivialClone
 constraint::ConstraintMode: TrivialClone
@@ -48,7 +48,6 @@ dimension::ResolutionPolicy: TrivialClone
 dimension::RotateEffect: TrivialClone
 dimension::RotateMode: TrivialClone
 dimension::TrimEffect: TrivialClone
-orientation::Orientation: TrivialClone
 plan::Align: TrivialClone
 plan::CodecLayout: TrivialClone
 plan::FlipAxis: TrivialClone

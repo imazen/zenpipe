@@ -302,7 +302,7 @@ pub(crate) fn pack_rgba(mat: &MaterializedSource) -> Vec<u8> {
     };
 
     let mut packed = vec![0u8; dst_row_bytes * h];
-    let src_bpp = src_desc.layout.bytes_per_pixel();
+    let src_bpp = src_desc.layout().bytes_per_pixel();
     let src_row_bytes = w * src_bpp;
     let data = mat.data();
 

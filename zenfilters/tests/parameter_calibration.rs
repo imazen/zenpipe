@@ -64,7 +64,7 @@ fn apply_filter(img: &RgbImage, filter: Box<dyn Filter>) -> RgbImage {
     let (w, h) = img.dimensions();
     let input_bytes: Vec<u8> = img.as_raw().clone();
     let desc = zenpixels::PixelFormat::RGB8_SRGB;
-    let input_buf = zenpixels::buffer::PixelBuf::from_bytes(input_bytes, w, h, desc).unwrap();
+    let input_buf = zenpixels::PixelBuf::from_bytes(input_bytes, w, h, desc).unwrap();
     let mut pipeline = Pipeline::new(PipelineConfig::default()).unwrap();
     pipeline.push(filter);
     let mut ctx = FilterContext::new();

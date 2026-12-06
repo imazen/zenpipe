@@ -52,7 +52,7 @@ pub fn decode_native(bytes: &[u8]) -> Result<NativeDecodeOutput, String> {
     let dst_desc = PixelFormat::RGBA8_SRGB;
     let pixels = output.pixels();
     let src_stride = pixels.stride_bytes();
-    let src_bpp = src_desc.layout.bytes_per_pixel();
+    let src_bpp = src_desc.layout().bytes_per_pixel();
     let src_row_bytes = width as usize * src_bpp;
     let dst_row_bytes = width as usize * 4;
 

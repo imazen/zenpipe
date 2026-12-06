@@ -11,7 +11,8 @@ const REFERENCE_WHITE: u16 = 38_000;
 fn pq_png() -> Vec<u8> {
     let d = D::RGBA16_SRGB
         .with_transfer(Transfer::Pq)
-        .with_primaries(Primaries::Bt2020);
+        .and_then(|format| format.with_primaries(Primaries::Bt2020))
+        .expect("PQ BT.2020 RGBA16 fixture descriptor");
     let mut buffer = PixelBuf::new(16, 16, d).unwrap();
     let mut pixels = buffer.as_view_mut();
     for y in 0..16 {
@@ -57,7 +58,7 @@ fn jpeg_tone_maps_with_no_options() {
         .decode_full_frame()
         .unwrap();
     let pixels = decoded.pixels();
-    let bytes = pixels.format().layout.bytes_per_pixel();
+    let bytes = pixels.format().layout().bytes_per_pixel();
     for px in pixels.row(8).chunks_exact(bytes) {
         // Written as code values, this PQ gray would show near 148. With no MaxCLL the
         // peak is 1,000 cd/m², so BT.2408 places 203 cd/m² below SDR white.
@@ -72,7 +73,7 @@ fn png_keeps_hdr() {
         .unwrap();
     let pixels = decoded.pixels();
     assert!(matches!(
-        pixels.format().color,
+        pixels.format().color(),
         zenpixels::ColorSpace::Rgb {
             transfer: Transfer::Pq,
             ..
@@ -81,7 +82,10 @@ fn png_keeps_hdr() {
             ..
         }
     ));
-    assert_eq!(pixels.format().layout.sample, zenpixels::SampleType::U16);
+    assert_eq!(
+        pixels.format().layout().sample(),
+        zenpixels::SampleType::U16
+    );
     assert_eq!(
         u16::from_ne_bytes([pixels.row(8)[0], pixels.row(8)[1]]),
         REFERENCE_WHITE

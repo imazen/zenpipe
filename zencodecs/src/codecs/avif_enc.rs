@@ -72,7 +72,11 @@ pub(crate) fn build_encoding(
 ///
 /// The gain map pixels are first encoded as AV1, then the ISO 21496-1
 /// metadata and AV1 gain map are embedded via zenavif-serialize's tmap support.
-#[cfg(all(feature = "avif-encode", feature = "jpeg-ultrahdr"))]
+#[cfg(all(
+    feature = "avif-encode",
+    feature = "avif-decode",
+    feature = "jpeg-ultrahdr"
+))]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn encode_with_precomputed_gainmap(
     pixel_data: &[u8],
@@ -110,7 +114,7 @@ pub(crate) fn encode_with_precomputed_gainmap(
         let result = at_crate!(zenavif::encode_rgb8(
             img.as_ref(),
             &gm_enc,
-            zencodec::StopToken::new(pulse.clone()),
+            almost_enough::StopToken::new(pulse.clone()),
         ))
         .map_err_at(|e| CodecError::from_codec(ImageFormat::Avif, e))?;
         // Extract AV1 data from the AVIF file by re-parsing
@@ -126,7 +130,7 @@ pub(crate) fn encode_with_precomputed_gainmap(
         let result = at_crate!(zenavif::encode_rgb8(
             img,
             &gm_enc,
-            zencodec::StopToken::new(pulse.clone())
+            almost_enough::StopToken::new(pulse.clone())
         ))
         .map_err_at(|e| CodecError::from_codec(ImageFormat::Avif, e))?;
         extract_av1_from_avif(&result.avif_file)?
@@ -154,7 +158,7 @@ pub(crate) fn encode_with_precomputed_gainmap(
     let mut job = enc
         .job()
         .with_unfiltered_metadata(zenmeta::metadata::filter(
-            &source_metadata,
+            source_metadata,
             &zencodec::MetadataPolicy::PreserveExact,
         ));
     if let Some(lim) = limits {
@@ -167,7 +171,7 @@ pub(crate) fn encode_with_precomputed_gainmap(
         at_crate!(job.encoder()).map_err_at(|e| CodecError::from_codec(ImageFormat::Avif, e))?;
 
     let stride = (width as usize)
-        .checked_mul(pixel_format.layout.bytes_per_pixel())
+        .checked_mul(pixel_format.layout().bytes_per_pixel())
         .ok_or_else(|| whereat::at!(CodecError::InvalidInput("pixel stride overflow".into())))?;
     let view = at_crate!(zenpixels::PixelView::new(
         pixel_data,
@@ -252,7 +256,7 @@ mod pulse_tests {
                 None,
                 None,
                 &gain,
-                &crate::gainmap::GainMapMetadata::default(),
+                &crate::gainmap::GainMapMetadata::sdr_to_hdr_stops(2.0).unwrap(),
                 &zencodec::Metadata::none(),
                 None,
                 &crate::SharedPulse::new(Deadline),

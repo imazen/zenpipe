@@ -69,8 +69,14 @@ fn source_pixels(alpha: bool) -> (Vec<u8>, PixelFormat) {
 
 fn encode_source(format: ImageFormat, alpha: bool) -> Result<Vec<u8>, String> {
     let (px, desc) = source_pixels(alpha);
-    let slice = PixelView::new(&px, W, H, W as usize * desc.layout.bytes_per_pixel(), &desc)
-        .map_err(|e| format!("{e:?}"))?;
+    let slice = PixelView::new(
+        &px,
+        W,
+        H,
+        W as usize * desc.layout().bytes_per_pixel(),
+        &desc,
+    )
+    .map_err(|e| format!("{e:?}"))?;
     EncodeRequest::new(format)
         .with_quality(92.0)
         .encode(slice)
@@ -170,11 +176,11 @@ fn hdr_white_to_gif_requires_explicit_clipping_in_both_paths() {
         .decode_full_frame()
         .unwrap();
     assert_eq!(
-        decoded.pixel_format().layout.sample,
+        decoded.pixel_format().layout().sample(),
         zenpixels::SampleType::F32
     );
     assert!(matches!(
-        decoded.pixel_format().layout.order,
+        decoded.pixel_format().layout().order(),
         zenpixels::ChannelOrder::Rgb | zenpixels::ChannelOrder::Rgba
     ));
     let pixels = decoded.pixels();
@@ -182,13 +188,13 @@ fn hdr_white_to_gif_requires_explicit_clipping_in_both_paths() {
     for y in 0..H {
         for pixel in pixels
             .row(y)
-            .chunks_exact(decoded.pixel_format().layout.bytes_per_pixel())
+            .chunks_exact(decoded.pixel_format().layout().bytes_per_pixel())
         {
             for sample in pixel[..12].as_chunks::<4>().0 {
                 let value = f32::from_ne_bytes(*sample);
                 assert!(value.is_finite() && value > 1.0);
             }
-            if decoded.pixel_format().layout.order == zenpixels::ChannelOrder::Rgba {
+            if decoded.pixel_format().layout().order() == zenpixels::ChannelOrder::Rgba {
                 assert_eq!(f32::from_ne_bytes(pixel[12..16].try_into().unwrap()), 1.0);
             }
         }
@@ -227,7 +233,7 @@ fn hdr_white_to_gif_requires_explicit_clipping_in_both_paths() {
             assert_eq!(output.stdout.len(), (W * H * 3) as usize);
             assert!(output.stdout.iter().all(|&v| v == 255));
         }
-        match decoded_pixels(&bytes).unwrap() {
+        match decoded_pixels(DecodeRequest::new(&bytes)).unwrap() {
             Pixels::Int(samples) => assert!(samples.iter().all(|&v| v == 65535)),
             Pixels::Float(_) => panic!("GIF must decode to integer samples"),
         }
@@ -254,9 +260,9 @@ impl Pixels {
     }
 }
 
-fn decoded_pixels(bytes: &[u8]) -> Result<Pixels, String> {
+fn decoded_pixels(request: DecodeRequest<'_>) -> Result<Pixels, String> {
     use zenpixels::{ChannelOrder, SampleType};
-    let d = DecodeRequest::new(bytes)
+    let d = request
         .decode_full_frame()
         .map_err(|e| format!("decode: {e}"))?;
     if (d.width(), d.height()) != (W, H) {
@@ -264,8 +270,8 @@ fn decoded_pixels(bytes: &[u8]) -> Result<Pixels, String> {
     }
     let fmt = d.pixel_format().clone();
     let px = d.pixels();
-    let n = fmt.layout.order.channels();
-    let float = fmt.layout.sample == SampleType::F32;
+    let n = fmt.layout().order().channels();
+    let float = fmt.layout().sample() == SampleType::F32;
     let (opaque, mut out) = if float {
         (1.0f32.to_bits(), Vec::with_capacity((W * H) as usize * 4))
     } else {
@@ -276,7 +282,7 @@ fn decoded_pixels(bytes: &[u8]) -> Result<Pixels, String> {
         for x in 0..W as usize {
             let sample = |c: usize| -> Result<u32, String> {
                 let i = x * n + c;
-                match fmt.layout.sample {
+                match fmt.layout().sample() {
                     SampleType::U8 => Ok(u32::from(row[i]) * 257),
                     SampleType::U16 => {
                         Ok(u32::from(u16::from_ne_bytes([row[i * 2], row[i * 2 + 1]])))
@@ -290,7 +296,7 @@ fn decoded_pixels(bytes: &[u8]) -> Result<Pixels, String> {
                     t => Err(format!("unhandled channel type {t:?}")),
                 }
             };
-            let rgba = match fmt.layout.order {
+            let rgba = match fmt.layout().order() {
                 ChannelOrder::Gray => [sample(0)?, sample(0)?, sample(0)?, opaque],
                 ChannelOrder::GrayAlpha => [sample(0)?, sample(0)?, sample(0)?, sample(1)?],
                 ChannelOrder::Rgb => [sample(0)?, sample(1)?, sample(2)?, opaque],
@@ -306,6 +312,36 @@ fn decoded_pixels(bytes: &[u8]) -> Result<Pixels, String> {
     } else {
         Pixels::Int(out.into_iter().map(|v| v as u16).collect())
     })
+}
+
+fn transcode_output_pixels(
+    bytes: &[u8],
+    source: ImageFormat,
+    target: ImageFormat,
+) -> Result<Pixels, String> {
+    #[cfg(feature = "jxl-decode")]
+    if source == ImageFormat::Farbfeld && target == ImageFormat::Jxl {
+        use zencodecs::config::CodecConfig;
+        use zencodecs::{JxlCodestreamLevel, JxlDecoderConfig};
+        // Farbfeld supplies 16-bit samples. These JXL outputs declare 32-bit
+        // Modular buffers, so the readback explicitly opts into Level 10.
+        let error = DecodeRequest::new(bytes).decode_full_frame().unwrap_err();
+        let Some(zenjxl::JxlError::Decode(native)) =
+            zencodec::find_cause::<zenjxl::JxlError>(&error)
+        else {
+            panic!("missing native Level 5 refusal: {error:?}");
+        };
+        assert_eq!(
+            native.to_string(),
+            "Security limit exceeded: modular buffer bits is 32, limit is 16"
+        );
+        let config = CodecConfig::default().with_jxl_decoder(
+            JxlDecoderConfig::new().with_max_still_codestream_level(JxlCodestreamLevel::Level10),
+        );
+        return decoded_pixels(DecodeRequest::new(bytes).with_codec_config(&config));
+    }
+    let _ = (source, target);
+    decoded_pixels(DecodeRequest::new(bytes))
 }
 
 #[derive(Debug)]
@@ -365,7 +401,10 @@ fn every_decodable_format_transcodes_to_every_encodable_format_both_ways() {
                     one_shot(&src, t, input_policy),
                     streaming(&src, t, input_policy),
                 ) {
-                    (Ok(a), Ok(b)) => match (decoded_pixels(&a), decoded_pixels(&b)) {
+                    (Ok(a), Ok(b)) => match (
+                        transcode_output_pixels(&a, s, t),
+                        transcode_output_pixels(&b, s, t),
+                    ) {
                         (Ok(_), Ok(_)) if a == b => Cell::Same(a.len()),
                         (Ok(pa), Ok(pb)) if pa == pb => Cell::SamePixels {
                             one_shot: a.len(),

@@ -46,7 +46,7 @@ fn decoder(jpeg: &[u8]) -> DecoderSource<'_> {
 }
 
 fn sink(cfg: JpegEncoderConfig) -> EncoderSink<'static> {
-    EncoderSink::new(cfg.job().dyn_encoder().unwrap(), format::RGBA8_SRGB)
+    EncoderSink::new(cfg.job().into_dyn_job(), format::RGBA8_SRGB)
 }
 
 /// Run the pipeline with a writer after `begin`. Returns the timing, every

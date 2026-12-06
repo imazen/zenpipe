@@ -115,7 +115,7 @@ mod jpeg {
             }
             assert!(matches!(
                 request.clone().with_metadata_limit(0).plan(),
-                Err(Error::Limit(zencodec::LimitKind::MetadataSize))
+                Err(Error::Limit(zencodec::errors::LimitKind::MetadataSize))
             ));
             assert_eq!(service.calls.get(), 1);
         }
@@ -143,7 +143,7 @@ mod jpeg {
     }
     #[test]
     fn retains_orientation_removes_identity_and_refuses_duplicate_exif() {
-        let mut exif = zencodec::exif::Exif::new(zencodec::exif::TextEncoding::Ascii);
+        let mut exif = zenmeta::exif::Exif::new(zenmeta::exif::TextEncoding::Ascii);
         exif.set_orientation(zencodec::Orientation::Rotate90);
         exif.set_artist("SECRET-PERSON");
         let tiff = zenmeta::exif::serialize(&exif);
@@ -160,7 +160,7 @@ mod jpeg {
             .find(|s| s.payload.starts_with(b"Exif\0\0"))
             .unwrap();
         assert_eq!(
-            zencodec::exif::Exif::parse(span.payload)
+            zenmeta::exif::Exif::parse(span.payload)
                 .unwrap()
                 .orientation(),
             Some(zencodec::Orientation::Rotate90)
@@ -525,11 +525,7 @@ mod gain_map_scrub {
             channels: 1,
             data: vec![128; 16],
         };
-        let mut params = zencodecs::gainmap::GainMapMetadata::default();
-        params.alternate_hdr_headroom = 2.0;
-        for ch in &mut params.channels {
-            ch.max = 2.0;
-        }
+        let params = zencodecs::gainmap::GainMapMetadata::sdr_to_hdr_stops(2.0).unwrap();
         let view =
             zenpixels::PixelView::new(&pixels, 16, 16, 48, &zenpixels::formats::RGB8_SRGB).unwrap();
         zencodecs::EncodeRequest::new(format)
@@ -723,9 +719,9 @@ mod gain_map_scrub {
         let mut input = source();
         let e = mpf::parse_mpf(&input).unwrap()[1];
         let iso = marker::iter(&input[e.offset..e.offset + e.size])
-            .find(|s| s.payload.starts_with(zencodec::ISO_21496_1_URN))
+            .find(|s| s.payload.starts_with(zenmeta::gainmap::ISO_21496_1_URN))
             .unwrap();
-        let version = e.offset + iso.offset + 4 + zencodec::ISO_21496_1_URN.len();
+        let version = e.offset + iso.offset + 4 + zenmeta::gainmap::ISO_21496_1_URN.len();
         input[version] = 255;
         assert!(ScrubRequest::new(&input).plan().is_err());
     }

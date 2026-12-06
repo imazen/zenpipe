@@ -20,6 +20,7 @@ use alloc::collections::BTreeMap;
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::sync::Arc;
+use alloc::vec;
 use alloc::vec::Vec;
 use core::num::NonZeroU32;
 
@@ -38,10 +39,9 @@ use zencodecs::engine::{
     MetricTarget, QualityLevel, RouteReport, Run, SequencePolicy, TimingPolicy, WorkspacePolicy,
 };
 use zenlayout::{CanvasColor, Orientation, OrientationExt, Rect, Size};
-use zenpixels::{
-    AlphaMode, ColorSpace, DiffuseWhite, PixelBuf, PixelFormat, PixelView, Primaries, SampleLayout,
-    SignalRange, Transfer,
-};
+use zenpixels::{AlphaMode, ColorSpace, PixelBuf, PixelFormat, PixelView, Primaries, SampleLayout};
+#[cfg(feature = "std")]
+use zenpixels::{DiffuseWhite, SignalRange, Transfer};
 use zenpixels_convert::{ColorServices, ConvertPolicy, RowPlan};
 use zenresize::{Filter as ResizeFilter, ResizeConfig, Resizer};
 

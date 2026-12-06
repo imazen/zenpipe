@@ -227,10 +227,10 @@ fn farbfeld_rgba16_round_trip_is_lossless_pixel_byte_equal() {
     let pixels = decoded.pixels();
     let fmt = pixels.format();
     assert_eq!(
-        fmt.layout.sample,
+        fmt.layout().sample(),
         SampleType::U16,
         "Farbfeld decode must preserve 16-bit channel type, got {:?}",
-        fmt.layout.sample
+        fmt.layout().sample()
     );
 
     let actual: &[u8] = decoded.pixels().as_strided_bytes();

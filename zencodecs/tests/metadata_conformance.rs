@@ -49,9 +49,9 @@
 
 use imgref::ImgVec;
 use rgb::{Rgb, Rgba};
-use zencodec::exif::Exif;
 use zencodec::{Cicp, Orientation};
 use zencodecs::{DecodeRequest, EncodeRequest, ImageFormat, Metadata};
+use zenmeta::exif::Exif;
 use zenpixels::{ColorSpace, PixelView};
 
 /// Where the alignment gaps recorded in the [`codecs`] table are tracked.
@@ -628,7 +628,7 @@ fn cicp_color_signaling_without_matrix() {
 
 /// The end-to-end rights-retention contract: an EXIF Copyright tag survives a
 /// round-trip and is parseable back into the same string via
-/// `zencodec::exif::Exif`. Asserted for every codec whose EXIF blob round-trips
+/// `zenmeta::exif::Exif`. Asserted for every codec whose EXIF blob round-trips
 /// (`exif_blob == V::Ok`); the verdict table already governs which those are.
 #[test]
 fn copyright_tag_survives_round_trip() {

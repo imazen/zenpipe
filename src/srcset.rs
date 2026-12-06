@@ -32,6 +32,7 @@ extern crate alloc;
 
 use alloc::collections::BTreeMap;
 use alloc::string::{String, ToString};
+use alloc::vec::Vec;
 
 /// Known image output formats for srcset parsing.
 const FORMATS: &[&str] = &["webp", "jpeg", "jpg", "png", "avif", "jxl", "gif", "auto"];

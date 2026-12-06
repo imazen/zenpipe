@@ -3,6 +3,7 @@
 #![allow(deprecated)] // The stable facade is the consumer under test.
 
 use std::sync::Arc;
+use zencodec::time::FrameDuration;
 use zencodecs::{
     AllowedFormats, DecodeRequest, EncodeRequest, FormatDecision, ImageFormat, Metadata,
     TranscodeColor, TranscodeOptions, transcode,
@@ -23,7 +24,9 @@ fn source_png(icc: &[u8]) -> Vec<u8> {
         4,
         PixelFormat::RGBA8_SRGB
             .with_primaries(Primaries::Unknown)
-            .with_transfer(Transfer::Unknown),
+            .unwrap()
+            .with_transfer(Transfer::Unknown)
+            .unwrap(),
     )
     .unwrap()
     .with_origin(ColorOrigin::from_icc(Arc::from(icc)));
@@ -47,9 +50,10 @@ fn explicit_srgb_transcode_converts_adobe_rgb_before_png_and_gif() {
             alpha: AlphaMode::Straight,
             intent: RenderingIntent::Perceptual,
         },
-    );
+    )
+    .unwrap();
     let transform = MoxCms
-        .build_transform(&src_fmt, &zenpixels::formats::RGBA8_SRGB)
+        .build_transform(&src_fmt, &zenpixels::formats::RGBA8_SRGB, None)
         .unwrap();
     let mut expected = [0; 4];
     transform
@@ -75,7 +79,7 @@ fn explicit_srgb_transcode_converts_adobe_rgb_before_png_and_gif() {
         let pixels = decoded.into_buffer();
         let view = pixels.as_view();
         assert!(matches!(
-            view.format().color,
+            view.format().color(),
             ColorSpace::Rgb {
                 transfer: Transfer::Srgb,
                 ..
@@ -87,7 +91,7 @@ fn explicit_srgb_transcode_converts_adobe_rgb_before_png_and_gif() {
         for y in 0..4 {
             for pixel in view
                 .row(y)
-                .chunks_exact(view.format().layout.bytes_per_pixel())
+                .chunks_exact(view.format().layout().bytes_per_pixel())
             {
                 assert_eq!(&pixel[..3], &expected[..3], "{format:?}");
                 if pixel.len() == 4 {
@@ -143,7 +147,9 @@ fn sdr_conversion_rejects_hdr_and_invalid_icc() {
             4,
             PixelFormat::RGB16_SRGB
                 .with_transfer(transfer)
-                .with_primaries(Primaries::Bt2020),
+                .unwrap()
+                .with_primaries(Primaries::Bt2020)
+                .unwrap(),
         )
         .unwrap();
         let source = EncodeRequest::new(ImageFormat::Png)
@@ -167,7 +173,9 @@ fn sdr_conversion_with_bt2408_tone_map_policy_succeeds_for_hdr() {
         4,
         PixelFormat::RGB16_SRGB
             .with_transfer(Transfer::Pq)
-            .with_primaries(Primaries::Bt2020),
+            .unwrap()
+            .with_primaries(Primaries::Bt2020)
+            .unwrap(),
     )
     .unwrap();
     let source = EncodeRequest::new(ImageFormat::Png)
@@ -196,8 +204,10 @@ fn transcode_refuses_animation_by_default_and_allows_first_frame() {
     let f1 = [0u8, 0, 255, 255].repeat(16);
     let v0 = zenpixels::PixelView::new(&f0, 4, 4, 16, &zenpixels::formats::RGBA8_SRGB).unwrap();
     let v1 = zenpixels::PixelView::new(&f1, 4, 4, 16, &zenpixels::formats::RGBA8_SRGB).unwrap();
-    anim.push_frame(v0, 100, None).unwrap();
-    anim.push_frame(v1, 100, None).unwrap();
+    anim.push_frame(v0, FrameDuration::from_millis(100), None)
+        .unwrap();
+    anim.push_frame(v1, FrameDuration::from_millis(100), None)
+        .unwrap();
     let gif_bytes = anim.finish(None).unwrap().into_vec();
 
     let decision = FormatDecision::for_format(ImageFormat::Png);

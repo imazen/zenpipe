@@ -11,7 +11,8 @@
 
 extern crate std;
 use std::fmt::Write;
-use std::string::String;
+use std::format;
+use std::string::{String, ToString};
 use std::vec::Vec;
 
 use crate::schema_export;

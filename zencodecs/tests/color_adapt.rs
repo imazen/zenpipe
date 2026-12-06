@@ -26,11 +26,13 @@ const H: u32 = 3;
 /// at the buffer's own sample type (CMS steps don't change depth), then
 /// rounds to 8 bits.
 fn as_srgb8(buf: PixelBuf, origin: ColorOrigin) -> Vec<u8> {
-    let ty = buf.format().layout.sample;
+    let ty = buf.format().layout().sample();
     let dst = match ty {
         SampleType::U8 => PixelFormat::RGB8_SRGB,
         SampleType::U16 => PixelFormat::RGB16_SRGB,
-        _ => PixelFormat::RGBF32_LINEAR.with_transfer(Transfer::Srgb),
+        _ => PixelFormat::RGBF32_LINEAR
+            .with_transfer(Transfer::Srgb)
+            .unwrap(),
     };
     let policy = ConvertPolicy::permissive().with_cms(Arc::new(zenpixels_convert::cms::MoxCms));
     let plan = OutputPlan::build(
@@ -73,22 +75,26 @@ fn declared_and_labelled(d: zencodecs::DecodeOutput) -> (PixelBuf, ColorOrigin) 
     let buf_origin = d.pixels().origin().cloned();
     let buf = d.into_buffer();
     let fmt = buf.format().clone();
-    let alpha = fmt.color.alpha();
+    let alpha = fmt.color().alpha();
 
     // If the decoder attached a concrete ICC ColorSpace or non-assumed origin, keep it.
-    if matches!(fmt.color, ColorSpace::Icc { .. }) {
+    if matches!(fmt.color(), ColorSpace::Icc { .. }) {
         let origin = buf_origin.unwrap_or_else(|| source_color.authoritative_origin());
         return (buf, origin);
     }
 
     if let Some(icc) = &source_color.icc_profile
-        && !matches!(buf_origin.as_ref().map(|o| o.kind), Some(OriginKind::Cicp))
+        && !matches!(
+            buf_origin.as_ref().map(|o| o.kind()),
+            Some(OriginKind::Cicp)
+        )
     {
         let icc_cs = ColorSpace::Icc {
             profile: icc.clone(),
-            color_channels: (fmt.layout.order.channels()
+            color_channels: (fmt.layout().order().channels()
                 - usize::from(
-                    fmt.layout.order.has_alpha_slot() || fmt.layout.order.has_padding_slot(),
+                    fmt.layout().order().has_alpha_slot()
+                        || fmt.layout().order().has_padding_slot(),
                 )) as u8,
             alpha,
             intent: RenderingIntent::Perceptual,
@@ -106,7 +112,7 @@ fn declared_and_labelled(d: zencodecs::DecodeOutput) -> (PixelBuf, ColorOrigin) 
         );
         let buf = if let Ok(cs) = rgb_cicp.to_color_space(alpha) {
             if matches!(
-                fmt.color,
+                fmt.color(),
                 ColorSpace::Rgb {
                     transfer: Transfer::Unknown,
                     ..
@@ -125,7 +131,7 @@ fn declared_and_labelled(d: zencodecs::DecodeOutput) -> (PixelBuf, ColorOrigin) 
         return (buf, ColorOrigin::from_cicp(rgb_cicp));
     }
 
-    if fmt.layout.sample == SampleType::F32 {
+    if fmt.layout().sample() == SampleType::F32 {
         (buf, ColorOrigin::from_cicp(Cicp::LINEAR_SRGB))
     } else {
         (buf, ColorOrigin::from_cicp(Cicp::SRGB))
@@ -161,7 +167,9 @@ fn display_p3_u8() -> Case {
     Case {
         name: "Display P3 RGB8 + P3 CICP",
         bytes: v,
-        desc: PixelFormat::RGB8_SRGB.with_primaries(Primaries::DisplayP3),
+        desc: PixelFormat::RGB8_SRGB
+            .with_primaries(Primaries::DisplayP3)
+            .unwrap(),
         meta: Metadata::none().with_cicp(Cicp::DISPLAY_P3),
         origin: ColorOrigin::from_cicp(Cicp::DISPLAY_P3),
     }
@@ -175,7 +183,9 @@ fn linear_u16() -> Case {
     Case {
         name: "linear u16 + linear CICP",
         bytes: v.iter().flat_map(|s| s.to_ne_bytes()).collect(),
-        desc: PixelFormat::RGB16_SRGB.with_transfer(Transfer::Linear),
+        desc: PixelFormat::RGB16_SRGB
+            .with_transfer(Transfer::Linear)
+            .unwrap(),
         meta: Metadata::none().with_cicp(linear),
         origin: ColorOrigin::from_cicp(linear),
     }
@@ -221,7 +231,7 @@ fn a_converted_encode_describes_the_written_pixels() {
             if !formats.can_decode(f) {
                 continue;
             }
-            let bpp = case.desc.layout.bytes_per_pixel();
+            let bpp = case.desc.layout().bytes_per_pixel();
             let slice = PixelView::new(&case.bytes, W, H, W as usize * bpp, &case.desc).unwrap();
             let bytes = match req.with_metadata(case.meta.clone()).encode(slice) {
                 Ok(o) => o.into_vec(),

@@ -499,12 +499,27 @@ pub fn transcode(
             }));
             #[cfg(feature = "cms")]
             {
-                let src_fmt = zencodec::helpers::pixel_format_for_decoded_pixels(
-                    buffer.format().layout(),
-                    &source_color,
-                    None,
-                )
-                .map_err(|e| at!(CodecError::ColorManagement(alloc::format!("{e}"))))?;
+                let src_fmt = if source_color.icc_profile.is_none() && source_color.cicp.is_none() {
+                    // Untagged decoders can still provide a precise descriptor, such as
+                    // Radiance RGBE decoded to linear BT.709 samples.
+                    let fmt = crate::dispatch::normalize_unknown_format(buffer.format())
+                        .unwrap_or_else(|| buffer.format().clone());
+                    if let Some(white) = source_color.diffuse_white
+                        && fmt.color().diffuse_white().is_none()
+                    {
+                        fmt.with_diffuse_white(white)
+                    } else {
+                        fmt
+                    }
+                } else {
+                    // Resolve tagged authority even if the ICC bytes prove malformed.
+                    zencodec::helpers::pixel_format_for_decoded_pixels(
+                        buffer.format().layout(),
+                        &source_color,
+                        None,
+                    )
+                    .map_err(|e| at!(CodecError::ColorManagement(alloc::format!("{e}"))))?
+                };
                 let is_hdr = src_fmt.color().is_hdr() || buffer.format().color().is_hdr();
                 let hdr_input = is_hdr
                     || src_cicp.is_some_and(|c| matches!(c.transfer_characteristics, 16 | 18));
@@ -562,22 +577,13 @@ pub fn transcode(
                         "HDR-to-SDR requires an explicit display and tone-map policy".into()
                     )));
                 } else {
-                    // Relabel the decoded buffer with the authoritative source color
-                    // (ICC or CICP per `color_authority`) so the CMS converts e.g.
-                    // embedded Adobe RGB instead of assuming sRGB, and so malformed
-                    // ICC bytes fail here instead of being silently dropped.
-                    // Only normalize Unknown transfer/primaries for genuinely untagged
-                    // sources (no ICC and no CICP), never when an attached ICC failed
-                    // header identification.
-                    let src_fmt =
-                        if source_color.icc_profile.is_none() && source_color.cicp.is_none() {
-                            crate::dispatch::normalize_unknown_format(&src_fmt).unwrap_or(src_fmt)
-                        } else {
-                            src_fmt
-                        };
-                    let buffer = buffer
-                        .relabel_format(src_fmt.clone())
-                        .map_err(|e| at!(CodecError::ColorManagement(alloc::format!("{e}"))))?;
+                    let buffer = if buffer.format() == &src_fmt {
+                        buffer
+                    } else {
+                        buffer
+                            .relabel_format(src_fmt.clone())
+                            .map_err(|e| at!(CodecError::ColorManagement(alloc::format!("{e}"))))?
+                    };
                     let policy = zenpixels_convert::ConvertPolicy::permissive()
                         .with_cms(alloc::sync::Arc::new(zenpixels_convert::cms::MoxCms));
                     let plan = zenpixels_convert::OutputPlan::build(

@@ -82,7 +82,7 @@ fn apply_zenfilter(img: &RgbImage, filter: Box<dyn Filter>) -> RgbImage {
     let input_bytes: Vec<u8> = img.as_raw().clone();
 
     let desc = zenpixels::PixelFormat::RGB8_SRGB;
-    let input_buf = zenpixels::buffer::PixelBuf::from_bytes(input_bytes, w, h, desc).unwrap();
+    let input_buf = zenpixels::PixelBuf::from_bytes(input_bytes, w, h, desc).unwrap();
 
     let mut pipeline = Pipeline::new(PipelineConfig::default()).unwrap();
     pipeline.push(filter);
@@ -724,8 +724,7 @@ fn fused_adjust_matches_individual_filters() {
 
     let input_bytes = img.as_raw().clone();
     let desc = zenpixels::PixelFormat::RGB8_SRGB;
-    let input_buf =
-        zenpixels::buffer::PixelBuf::from_bytes(input_bytes.clone(), SIZE, SIZE, desc).unwrap();
+    let input_buf = zenpixels::PixelBuf::from_bytes(input_bytes.clone(), SIZE, SIZE, desc).unwrap();
     let mut ctx = FilterContext::new();
     let individual_out = apply_to_buffer(&pipeline_individual, &input_buf, true, &mut ctx).unwrap();
     let individual_bytes = individual_out
@@ -817,7 +816,7 @@ fn empty_pipeline_is_near_identity() {
     let img = make_gradient_rgb(SIZE, SIZE);
     let input_bytes = img.as_raw().clone();
     let desc = zenpixels::PixelFormat::RGB8_SRGB;
-    let input_buf = zenpixels::buffer::PixelBuf::from_bytes(input_bytes, SIZE, SIZE, desc).unwrap();
+    let input_buf = zenpixels::PixelBuf::from_bytes(input_bytes, SIZE, SIZE, desc).unwrap();
 
     let pipeline = Pipeline::new(PipelineConfig::default()).unwrap();
     let mut ctx = FilterContext::new();

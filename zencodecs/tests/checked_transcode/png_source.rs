@@ -6,7 +6,7 @@ pub(super) fn png_fixture(format: &PixelFormat, profile: bool) -> (Vec<u8>, Vec<
     png_fixture_sized(format, profile, 7, 5)
 }
 fn png_fixture_sized(format: &PixelFormat, profile: bool, w: u32, h: u32) -> (Vec<u8>, Vec<u8>) {
-    let bpp = format.layout.bytes_per_pixel();
+    let bpp = format.layout().bytes_per_pixel();
     let row = w as usize * bpp;
     let padding = bpp * 3;
     let mut raw = vec![0xe7; (row + padding) * h as usize];
@@ -28,21 +28,25 @@ fn png_fixture_sized(format: &PixelFormat, profile: bool, w: u32, h: u32) -> (Ve
         (
             Metadata::none().with_icc(icc),
             PixelFormat::new(
-                format.layout,
+                format.layout(),
                 ColorSpace::Icc {
                     profile: Arc::from(icc),
                     color_channels: 3,
-                    alpha: format.color.alpha(),
+                    alpha: format.color().alpha(),
                     intent: RenderingIntent::RelativeColorimetric,
                 },
-            ),
+            )
+            .unwrap(),
         )
     } else {
         (Metadata::none(), format.clone())
     };
     let bytes = config
         .job()
-        .with_unfiltered_metadata(metadata.filtered(&MetadataPolicy::PreserveExact))
+        .with_unfiltered_metadata(zenmeta::metadata::filter(
+            &metadata,
+            &MetadataPolicy::PreserveExact,
+        ))
         .try_with_policy(EncodePolicy::none().with_color(zencodec::ColorEmitPolicy::Verbatim))
         .unwrap()
         .encoder()
@@ -102,7 +106,8 @@ fn png_source_retains_alpha_depth_samples_and_icc_through_lossless_transcode() {
             zenpixels::ChannelOrder::GrayAlpha,
         ),
         ColorSpace::GRAY_SRGB.with_alpha(AlphaMode::Straight),
-    );
+    )
+    .unwrap();
     for descriptor in [
         PixelFormat::RGB8_SRGB,
         PixelFormat::RGBA8_SRGB,
@@ -154,9 +159,10 @@ fn png_profile_conversion_matches_separate_cms_and_drops_reported_descriptions()
             alpha: AlphaMode::None,
             intent: RenderingIntent::RelativeColorimetric,
         },
-    );
+    )
+    .unwrap();
     let cms = MoxCms
-        .build_transform(&src_fmt, &zenpixels::formats::RGB8_SRGB)
+        .build_transform(&src_fmt, &zenpixels::formats::RGB8_SRGB, None)
         .unwrap();
     let mut expected = vec![0; 7 * 5 * 3];
     for y in 0..5 {

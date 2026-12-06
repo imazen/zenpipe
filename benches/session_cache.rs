@@ -137,7 +137,7 @@ fn materialize_and_encode_bmp(source: Box<dyn Source>) -> Vec<u8> {
     let h = mat.height();
     let fmt = mat.format();
     let data = mat.data();
-    let bpp = fmt.layout.bytes_per_pixel();
+    let bpp = fmt.layout().bytes_per_pixel();
     let row_bytes = w as usize * bpp;
     // Strip alignment padding: BMP expects packed rows.
     let packed: Vec<u8> = (0..h)

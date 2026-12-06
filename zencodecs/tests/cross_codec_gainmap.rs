@@ -93,7 +93,7 @@ fn jpeg_ultrahdr_gainmap_re_embeds_into_jpeg_ultrahdr() {
 
     assert_eq!(gm_out.source_format, ImageFormat::Jpeg);
     assert!(!gm_out.base_is_hdr, "JPEG forward direction preserved");
-    assert!(gm_out.metadata.alternate_hdr_headroom > 0.0);
+    assert!(gm_out.metadata.alternate_hdr_headroom().to_f64() > 0.0);
 }
 
 // ─── JPEG → AVIF (forward → forward, the common case) ───────────────────
@@ -145,7 +145,9 @@ fn jpeg_ultrahdr_gainmap_re_embeds_into_avif_tmap() {
     );
     // Headroom must round-trip within tolerance — re-encoding can lose
     // a tiny bit of precision in the metadata serialisation.
-    let dh = (donor.metadata.alternate_hdr_headroom - gm_out.metadata.alternate_hdr_headroom).abs();
+    let dh = (donor.metadata.alternate_hdr_headroom().to_f64()
+        - gm_out.metadata.alternate_hdr_headroom().to_f64())
+    .abs();
     assert!(
         dh < 0.05,
         "alternate_hdr_headroom must round-trip within 0.05; got Δ = {dh}"
@@ -255,7 +257,8 @@ fn jpeg_ultrahdr_gainmap_re_embeds_into_jxl_jhgm() {
     // (degenerate but at least the metadata round-trips). What we
     // refuse: a missing or zero-valued metadata block.
     assert!(
-        gm_out.metadata.alternate_hdr_headroom > 0.0 || gm_out.metadata.base_hdr_headroom > 0.0,
+        gm_out.metadata.alternate_hdr_headroom().to_f64() > 0.0
+            || gm_out.metadata.base_hdr_headroom().to_f64() > 0.0,
         "JXL round-tripped gain map must declare some HDR headroom"
     );
 }

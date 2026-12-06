@@ -6,34 +6,35 @@
 # impls omitted; re-export duplicates annotated `[also: path]`.
 # DO NOT EDIT BY HAND — commit regenerated changes with the code.
 #
-# files: zenlayout.txt 632 lines (supported surface) | zenlayout.features.txt 164 added (features: alloc,riapi,smart-crop,std,svg) | zenlayout.internal.txt 44 lines (44 hidden + 0 excluded-feature)
+# files: zenlayout.txt 621 lines (supported surface) | zenlayout.features.txt 44 added (features: alloc,riapi,smart-crop,std,svg) | zenlayout.internal.txt 39 lines (39 hidden + 0 excluded-feature)
 
 ## summary
 #
 #   pub modules                                 6
 #   pub types (struct/enum/trait/alias)        74
-#   pub consts/statics                         52
+#   pub consts/statics                         42
 #   free functions                             18
-#   inherent methods                          182
+#   inherent methods                          190
 #   struct fields                             206
-#   enum variants                             120
-#   re-exports                                  2
-#   trait roster entries (type × trait)       184
-#   auto-trait-complete types                  31
+#   enum variants                             104
+#   re-exports                                  4
+#   trait roster entries (type × trait)       178
+#   auto-trait-complete types                  30
 #   auto-trait exceptions                       5
 #
 # per-module pub lines:
-#   (root)                          274
+#   (root)                          262
 #   constraint                       99
 #   deskew                            4
 #   dimension                        70
-#   orientation                      11
+#   orientation                       7
 #   plan                            202
 
-## items (590 lines)
+## items (579 lines)
 
 pub mod zenlayout
 pub use At
+pub use Orientation
 pub use ResultAtExt
 pub mod constraint
 pub constraint::CanvasColor::Linear
@@ -105,6 +106,9 @@ pub constraint::Rect::height: u32
 pub constraint::Rect::width: u32
 pub constraint::Rect::x: u32
 pub constraint::Rect::y: u32
+pub const fn constraint::Rect::checked_expand_halo(self, constraint::Size, u32, u32) -> core::option::Option<Self> [also: (root)]
+pub const fn constraint::Rect::checked_intersect(self, Self) -> core::option::Option<Self> [also: (root)]
+pub const fn constraint::Rect::checked_within(self, constraint::Size) -> bool [also: (root)]
 pub fn constraint::Rect::clamp_to(self, u32, u32) -> Self
 pub fn constraint::Rect::is_full(&self, u32, u32) -> bool
 pub const fn constraint::Rect::new(u32, u32, u32, u32) -> Self [also: (root)]
@@ -164,23 +168,12 @@ pub fn dimension::DimensionEffect::inverse(&self, u32, u32) -> core::option::Opt
 pub fn dimension::DimensionEffect::inverse_point(&self, f32, f32, u32, u32) -> core::option::Option<(f32, f32)>
 pub fn dimension::DimensionEffect::rotation_angle_rad(&self) -> core::option::Option<f32>
 pub mod orientation
-pub orientation::Orientation::FlipH
-pub orientation::Orientation::FlipV
-pub orientation::Orientation::Identity
-pub orientation::Orientation::Rotate180
-pub orientation::Orientation::Rotate270
-pub orientation::Orientation::Rotate90
-pub orientation::Orientation::Transpose
-pub orientation::Orientation::Transverse
-pub const fn orientation::Orientation::compose(self, Self) -> Self [also: (root)]
-pub const fn orientation::Orientation::from_exif(u8) -> core::option::Option<Self> [also: (root)]
-pub const fn orientation::Orientation::inverse(self) -> Self [also: (root)]
-pub const fn orientation::Orientation::is_identity(self) -> bool [also: (root)]
-pub const fn orientation::Orientation::swaps_axes(self) -> bool [also: (root)]
-pub const fn orientation::Orientation::then(self, Self) -> Self [also: (root)]
-pub const fn orientation::Orientation::to_exif(self) -> u8 [also: (root)]
-pub const fn orientation::Orientation::transform_dimensions(self, u32, u32) -> constraint::Size [also: (root)]
-pub fn orientation::Orientation::transform_rect_to_source(self, constraint::Rect, u32, u32) -> constraint::Rect
+pub use orientation::Orientation
+pub fn orientation::OrientationExt::compose(self, zenpixels::orientation::Orientation) -> zenpixels::orientation::Orientation
+pub fn orientation::OrientationExt::transform_dimensions(self, u32, u32) -> constraint::Size
+pub fn orientation::OrientationExt::transform_rect_from_source_checked(self, constraint::Rect, u32, u32) -> core::option::Option<constraint::Rect>
+pub fn orientation::OrientationExt::transform_rect_to_source(self, constraint::Rect, u32, u32) -> constraint::Rect
+pub fn orientation::OrientationExt::transform_rect_to_source_checked(self, constraint::Rect, u32, u32) -> core::option::Option<constraint::Rect>
 pub mod plan
 pub plan::Align::Crop(u32, u32)
 pub plan::Align::Distort(u32, u32)
@@ -217,19 +210,19 @@ pub plan::CodecLayout::subsampling: plan::Subsampling
 pub fn plan::CodecLayout::new(constraint::Size, plan::Subsampling) -> Self
 pub plan::DecoderOffer::crop_applied: core::option::Option<constraint::Rect>
 pub plan::DecoderOffer::dimensions: constraint::Size
-pub plan::DecoderOffer::orientation_applied: orientation::Orientation
+pub plan::DecoderOffer::orientation_applied: zenpixels::orientation::Orientation
 pub fn plan::DecoderOffer::full_decode(u32, u32) -> Self
 pub fn plan::DecoderOffer::with_crop_applied(self, constraint::Rect) -> Self
-pub fn plan::DecoderOffer::with_orientation_applied(self, orientation::Orientation) -> Self
+pub fn plan::DecoderOffer::with_orientation_applied(self, zenpixels::orientation::Orientation) -> Self
 pub plan::DecoderRequest::crop: core::option::Option<constraint::Rect>
-pub plan::DecoderRequest::orientation: orientation::Orientation
+pub plan::DecoderRequest::orientation: zenpixels::orientation::Orientation
 pub plan::DecoderRequest::target_size: constraint::Size
-pub fn plan::DecoderRequest::new(constraint::Size, orientation::Orientation) -> Self
+pub fn plan::DecoderRequest::new(constraint::Size, zenpixels::orientation::Orientation) -> Self
 pub fn plan::DecoderRequest::with_crop(self, constraint::Rect) -> Self
 pub plan::IdealLayout::content_size: core::option::Option<constraint::Size>
 pub plan::IdealLayout::effects: alloc::vec::Vec<plan::ResolvedEffect>
 pub plan::IdealLayout::layout: constraint::Layout
-pub plan::IdealLayout::orientation: orientation::Orientation
+pub plan::IdealLayout::orientation: zenpixels::orientation::Orientation
 pub plan::IdealLayout::padding: core::option::Option<plan::Padding>
 pub plan::IdealLayout::source_crop: core::option::Option<constraint::Rect>
 pub fn plan::IdealLayout::derive_secondary(&self, constraint::Size, constraint::Size, core::option::Option<constraint::Size>) -> (plan::IdealLayout, plan::DecoderRequest)
@@ -240,7 +233,7 @@ pub plan::LayoutPlan::content_size: core::option::Option<constraint::Size>
 pub plan::LayoutPlan::decoder_request: plan::DecoderRequest
 pub plan::LayoutPlan::effects: alloc::vec::Vec<plan::ResolvedEffect>
 pub plan::LayoutPlan::placement: (i32, i32)
-pub plan::LayoutPlan::remaining_orientation: orientation::Orientation
+pub plan::LayoutPlan::remaining_orientation: zenpixels::orientation::Orientation
 pub plan::LayoutPlan::replan: core::option::Option<plan::Pipeline>
 pub plan::LayoutPlan::resize_is_identity: bool
 pub plan::LayoutPlan::resize_to: constraint::Size
@@ -251,7 +244,7 @@ pub fn plan::LayoutPlan::with_canvas_color(self, constraint::CanvasColor) -> Sel
 pub fn plan::LayoutPlan::with_content_size(self, constraint::Size) -> Self
 pub fn plan::LayoutPlan::with_decoder_request(self, plan::DecoderRequest) -> Self
 pub fn plan::LayoutPlan::with_placement(self, i32, i32) -> Self
-pub fn plan::LayoutPlan::with_remaining_orientation(self, orientation::Orientation) -> Self
+pub fn plan::LayoutPlan::with_remaining_orientation(self, zenpixels::orientation::Orientation) -> Self
 pub fn plan::LayoutPlan::with_resize_to(self, constraint::Size) -> Self
 pub fn plan::LayoutPlan::with_trim(self, constraint::Rect) -> Self
 pub plan::OutputLimits::align: core::option::Option<plan::Align>
@@ -377,16 +370,6 @@ pub LayoutError::NonFiniteFloat
 pub LayoutError::ZeroRegionDimension
 pub LayoutError::ZeroSourceDimension
 pub LayoutError::ZeroTargetDimension
-#[non_exhaustive] pub enum Orientation [also: orientation]
-pub Orientation::FlipH
-pub Orientation::FlipV
-pub Orientation::Identity
-pub Orientation::Rotate180
-pub Orientation::Rotate270
-pub Orientation::Rotate90
-pub Orientation::Transpose
-pub Orientation::Transverse
-pub fn orientation::Orientation::transform_rect_to_source(self, constraint::Rect, u32, u32) -> constraint::Rect
 #[non_exhaustive] pub enum ResolutionPolicy [also: dimension]
 pub ResolutionPolicy::Custom(u32, u32)
 pub ResolutionPolicy::MatchArea
@@ -452,15 +435,15 @@ pub fn constraint::Constraint::width_only(constraint::ConstraintMode, u32) -> Se
 #[non_exhaustive] pub struct DecoderOffer [also: plan]
 pub DecoderOffer::crop_applied: core::option::Option<constraint::Rect>
 pub DecoderOffer::dimensions: constraint::Size
-pub DecoderOffer::orientation_applied: orientation::Orientation
+pub DecoderOffer::orientation_applied: zenpixels::orientation::Orientation
 pub fn plan::DecoderOffer::full_decode(u32, u32) -> Self
 pub fn plan::DecoderOffer::with_crop_applied(self, constraint::Rect) -> Self
-pub fn plan::DecoderOffer::with_orientation_applied(self, orientation::Orientation) -> Self
+pub fn plan::DecoderOffer::with_orientation_applied(self, zenpixels::orientation::Orientation) -> Self
 #[non_exhaustive] pub struct DecoderRequest [also: plan]
 pub DecoderRequest::crop: core::option::Option<constraint::Rect>
-pub DecoderRequest::orientation: orientation::Orientation
+pub DecoderRequest::orientation: zenpixels::orientation::Orientation
 pub DecoderRequest::target_size: constraint::Size
-pub fn plan::DecoderRequest::new(constraint::Size, orientation::Orientation) -> Self
+pub fn plan::DecoderRequest::new(constraint::Size, zenpixels::orientation::Orientation) -> Self
 pub fn plan::DecoderRequest::with_crop(self, constraint::Rect) -> Self
 pub struct ExpandEffect [also: dimension]
 pub ExpandEffect::bottom: u32
@@ -471,7 +454,7 @@ pub ExpandEffect::top: u32
 pub IdealLayout::content_size: core::option::Option<constraint::Size>
 pub IdealLayout::effects: alloc::vec::Vec<plan::ResolvedEffect>
 pub IdealLayout::layout: constraint::Layout
-pub IdealLayout::orientation: orientation::Orientation
+pub IdealLayout::orientation: zenpixels::orientation::Orientation
 pub IdealLayout::padding: core::option::Option<plan::Padding>
 pub IdealLayout::source_crop: core::option::Option<constraint::Rect>
 pub fn plan::IdealLayout::derive_secondary(&self, constraint::Size, constraint::Size, core::option::Option<constraint::Size>) -> (plan::IdealLayout, plan::DecoderRequest)
@@ -494,7 +477,7 @@ pub LayoutPlan::content_size: core::option::Option<constraint::Size>
 pub LayoutPlan::decoder_request: plan::DecoderRequest
 pub LayoutPlan::effects: alloc::vec::Vec<plan::ResolvedEffect>
 pub LayoutPlan::placement: (i32, i32)
-pub LayoutPlan::remaining_orientation: orientation::Orientation
+pub LayoutPlan::remaining_orientation: zenpixels::orientation::Orientation
 pub LayoutPlan::replan: core::option::Option<plan::Pipeline>
 pub LayoutPlan::resize_is_identity: bool
 pub LayoutPlan::resize_to: constraint::Size
@@ -505,7 +488,7 @@ pub fn plan::LayoutPlan::with_canvas_color(self, constraint::CanvasColor) -> Sel
 pub fn plan::LayoutPlan::with_content_size(self, constraint::Size) -> Self
 pub fn plan::LayoutPlan::with_decoder_request(self, plan::DecoderRequest) -> Self
 pub fn plan::LayoutPlan::with_placement(self, i32, i32) -> Self
-pub fn plan::LayoutPlan::with_remaining_orientation(self, orientation::Orientation) -> Self
+pub fn plan::LayoutPlan::with_remaining_orientation(self, zenpixels::orientation::Orientation) -> Self
 pub fn plan::LayoutPlan::with_resize_to(self, constraint::Size) -> Self
 pub fn plan::LayoutPlan::with_trim(self, constraint::Rect) -> Self
 #[non_exhaustive] pub struct OutputLimits [also: plan]
@@ -615,6 +598,12 @@ pub fn DimensionEffect::forward_point(&self, f32, f32, u32, u32) -> core::option
 pub fn DimensionEffect::inverse(&self, u32, u32) -> core::option::Option<(u32, u32)>
 pub fn DimensionEffect::inverse_point(&self, f32, f32, u32, u32) -> core::option::Option<(f32, f32)>
 pub fn DimensionEffect::rotation_angle_rad(&self) -> core::option::Option<f32>
+pub trait OrientationExt: core::marker::Copy [also: orientation]
+pub fn OrientationExt::compose(self, zenpixels::orientation::Orientation) -> zenpixels::orientation::Orientation
+pub fn OrientationExt::transform_dimensions(self, u32, u32) -> constraint::Size
+pub fn OrientationExt::transform_rect_from_source_checked(self, constraint::Rect, u32, u32) -> core::option::Option<constraint::Rect>
+pub fn OrientationExt::transform_rect_to_source(self, constraint::Rect, u32, u32) -> constraint::Rect
+pub fn OrientationExt::transform_rect_to_source_checked(self, constraint::Rect, u32, u32) -> core::option::Option<constraint::Rect>
 pub fn compute_layout(&[plan::Command], u32, u32, core::option::Option<&plan::OutputLimits>) -> core::result::Result<(plan::IdealLayout, plan::DecoderRequest), whereat::at::At<constraint::LayoutError>> [also: plan]
 pub fn compute_layout_sequential(&[plan::Command], u32, u32, core::option::Option<&plan::OutputLimits>) -> core::result::Result<(plan::IdealLayout, plan::DecoderRequest), whereat::at::At<constraint::LayoutError>> [also: plan]
 pub fn expanded_canvas_dims(u32, u32, f32) -> (u32, u32) [also: dimension]
@@ -643,7 +632,6 @@ dimension::RotateEffect: Clone, Copy, Debug, PartialEq, dimension::DimensionEffe
 dimension::RotateMode: Clone, Copy, Debug, PartialEq
 dimension::TrimEffect: Clone, Copy, Debug, PartialEq, dimension::DimensionEffect
 dimension::WarpEffect: Clone, Debug, PartialEq, dimension::DimensionEffect
-orientation::Orientation: Clone, Copy, Debug, Default, Eq, Hash, PartialEq
 plan::Align: Clone, Copy, Debug, Eq, Hash, PartialEq
 plan::CodecLayout: Clone, Copy, Debug, Default, Eq, Hash, PartialEq
 plan::Command: Clone, Debug
@@ -661,10 +649,11 @@ plan::RegionCoord: Clone, Copy, Debug, PartialEq
 plan::ResolvedEffect: Clone, Debug
 plan::Rotation: Clone, Copy, Debug, Eq, Hash, PartialEq
 plan::Subsampling: Clone, Copy, Debug, Eq, Hash, PartialEq
+zenpixels::orientation::Orientation: orientation::OrientationExt
 
 ## auto traits
 
-31 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
+30 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
 plan::Command: !RefUnwindSafe !UnwindSafe
 plan::IdealLayout: !RefUnwindSafe !UnwindSafe
 plan::LayoutPlan: !RefUnwindSafe !UnwindSafe

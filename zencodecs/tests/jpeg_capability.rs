@@ -309,34 +309,35 @@ fn ultrahdr_gain_map_metadata_has_iso21496_fields() {
     let gm = gm.expect("UltraHDR gain map");
     let meta = &gm.metadata;
 
-    // ISO 21496-1: GainMapMetadata always carries 3 channel entries — per-channel
-    // even for single-channel maps (channels are equal then), with finite values.
-    assert_eq!(meta.channels.len(), 3);
-    assert!(meta.channels.iter().all(|c| {
-        c.min.is_finite()
-            && c.max.is_finite()
-            && c.gamma.is_finite()
-            && c.base_offset.is_finite()
-            && c.alternate_offset.is_finite()
+    // Materialize the three logical channels, including shared parameters.
+    let channels = [0, 1, 2].map(|i| meta.channels().channel(i));
+    assert_eq!(channels.len(), 3);
+    assert!(channels.iter().all(|c| {
+        c.min_gain_stops().to_f64().is_finite()
+            && c.max_gain_stops().to_f64().is_finite()
+            && c.gamma().to_f64().is_finite()
+            && c.base_offset().to_f64().is_finite()
+            && c.alternate_offset().to_f64().is_finite()
     }));
 
     // alternate_hdr_headroom is the log2 of the HDR target's peak luminance ratio.
     // For encoded HDR content, it should be strictly greater than the base headroom.
     assert!(
-        meta.alternate_hdr_headroom >= meta.base_hdr_headroom,
+        meta.alternate_hdr_headroom().to_f64() >= meta.base_hdr_headroom().to_f64(),
         "alternate_hdr_headroom ({}) should be >= base_hdr_headroom ({})",
-        meta.alternate_hdr_headroom,
-        meta.base_hdr_headroom,
+        meta.alternate_hdr_headroom().to_f64(),
+        meta.base_hdr_headroom().to_f64(),
     );
     assert!(
-        meta.alternate_hdr_headroom > 0.0,
+        meta.alternate_hdr_headroom().to_f64() > 0.0,
         "encoded HDR content should declare positive HDR headroom; got {}",
-        meta.alternate_hdr_headroom
+        meta.alternate_hdr_headroom().to_f64()
     );
 
     // Direction flag: false = base SDR, alternate HDR (forward / JPEG case).
-    assert!(
-        !meta.backward_direction,
+    assert_eq!(
+        meta.direction(),
+        Some(zenpixels::GainMapDirection::Forward),
         "JPEG UltraHDR encode should yield forward-direction metadata"
     );
 
@@ -344,8 +345,8 @@ fn ultrahdr_gain_map_metadata_has_iso21496_fields() {
     // alias for `GainMapParams` since ultrahdr-core 0.5).
     let params = gm.params();
     for i in 0..3 {
-        let a = meta.channels[i].min;
-        let b = params.channels[i].min;
+        let a = meta.channels().channel(i).min_gain_stops().to_f64();
+        let b = params.channels().channel(i).min_gain_stops().to_f64();
         assert!(
             (a - b).abs() < 1e-3,
             "channel min gain [{i}] should round-trip: {a} vs {b}"

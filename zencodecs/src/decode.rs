@@ -231,6 +231,9 @@ impl<'a> DecodeRequest<'a> {
     /// The returned [`DecodedGainMap`] carries the gain map pixels + ISO 21496-1
     /// metadata; reconstruct the alternate rendition with
     /// [`zenjpeg::ultrahdr::apply_gainmap()`].
+    /// With `raw-decode-gainmap`, an embedded RAW or Apple MPF gain map with
+    /// missing or invalid rendering parameters returns [`CodecError::InvalidInput`].
+    /// The base image is available through [`Self::decode_full_frame`].
     ///
     /// # Example
     ///
@@ -433,6 +436,13 @@ impl<'a> DecodeRequest<'a> {
     /// Cheaper than `decode_full_frame()` — only parses headers.
     pub fn probe(&self) -> Result<ImageInfo> {
         let format = self.resolve_format()?;
+        #[cfg(feature = "jxl-decode")]
+        let info = if format == ImageFormat::Jxl {
+            crate::info::probe_jxl(&self.decode_params())?
+        } else {
+            crate::info::probe_format(self.data, format, self.limits.as_ref())?
+        };
+        #[cfg(not(feature = "jxl-decode"))]
         let info = crate::info::probe_format(self.data, format, self.limits.as_ref())?;
         if let Some(limits) = self.limits {
             limits
@@ -460,6 +470,31 @@ impl<'a> DecodeRequest<'a> {
         &self,
         format: ImageFormat,
     ) -> Result<(ImageCharacteristics, ResourceEstimate)> {
+        #[cfg(feature = "jxl-decode")]
+        if format == ImageFormat::Jxl {
+            use zencodec::decode::DecoderConfig as _;
+            // Keep the ImageInfo-based cumulative admission checks when set.
+            if self
+                .limits
+                .as_ref()
+                .is_some_and(|l| l.max_frames.is_some() || l.max_total_pixels.is_some())
+            {
+                self.probe()?;
+            }
+            let decoder = crate::codecs::jxl_dec::build_decoder(self.codec_config);
+            let info = crate::codecs::jxl_dec::output_info(&decoder, &self.decode_params())?;
+            // Preserve the existing RGBA8 estimate floor for narrow output.
+            // Wider native formats need their actual number of bytes per pixel.
+            let format = if info.native_format.layout().bytes_per_pixel() > 4 {
+                info.native_format
+            } else {
+                zenpixels::PixelFormat::RGBA8_SRGB
+            };
+            let image = ImageCharacteristics::new(info.width, info.height, format);
+            let estimate =
+                decoder.estimate_decode_resources(&image, &ComputeEnvironment::conservative());
+            return Ok((image, estimate));
+        }
         let info = self.probe()?;
         // The pipeline decodes to a 4-byte RGBA8/BGRA8 frame; size the estimate to
         // that intermediate (conservative for narrower native outputs).
@@ -505,6 +540,7 @@ impl<'a> DecodeRequest<'a> {
         self.check_decode_admission(format)?;
         let dp = self.decode_policy;
         let limits = self.limits.as_ref();
+        let _ = (dp, limits); // Feature subsets may dispatch only through DecodeParams.
         // ReconstructHdr returns HDR pixels only from decoders that advertise the
         // capability — JPEG UltraHDR and HEIC gain maps; every
         // other format errors here rather than silently returning an SDR buffer
@@ -547,13 +583,7 @@ impl<'a> DecodeRequest<'a> {
                 self.extract_gain_map,
                 self.orientation,
             ),
-            Jxl => "jxl-decode" => crate::codecs::jxl_dec::decode(
-                self.data,
-                limits,
-                self.pulse,
-                dp,
-                self.extract_gain_map,
-            ),
+            Jxl => "jxl-decode" => crate::codecs::jxl_dec::decode(&self.decode_params()),
             Heic => "heic-decode" => crate::codecs::heic::decode(
                 self.data,
                 limits,
@@ -638,7 +668,7 @@ fn extract_avif_gainmap(output: &DecodeOutput) -> Option<crate::gainmap::Decoded
 
     // `GainMapMetadata` is an alias for `GainMapParams` (ultrahdr-core 0.5),
     // so the parsed params are used directly.
-    let uhdr_metadata = source.metadata.params.clone();
+    let uhdr_metadata = source.metadata.params;
 
     // Decode the raw AV1 gain map to pixels.
     let (gm_data, gm_w, gm_h, gm_ch) = zenavif::decode_av1_obu(&source.data).ok()?;
@@ -668,7 +698,7 @@ fn extract_jxl_gainmap(output: &DecodeOutput) -> Option<crate::gainmap::DecodedG
 
     // `GainMapMetadata` is an alias for `GainMapParams` (ultrahdr-core 0.5),
     // so the parsed params are used directly.
-    let metadata = source.metadata.params.clone();
+    let metadata = source.metadata.params;
 
     // Decode the bare JXL codestream to get gain map pixels.
     let gm_output = zenjxl::decode(&source.data, None, &[]).ok()?;
@@ -687,7 +717,7 @@ fn extract_jxl_gainmap(output: &DecodeOutput) -> Option<crate::gainmap::DecodedG
     // only axis of the report that can fire here.
     let (data, channels) = match zenpixels_convert::compact_to_buf(&gm_rgb8.as_view()).ok()? {
         Some(reduced) => {
-            let channels = reduced.format().layout.channels() as u8;
+            let channels = reduced.format().layout().channels() as u8;
             let bytes = reduced.as_view().to_contiguous_bytes().ok()?.into_owned();
             (bytes, channels)
         }
@@ -874,7 +904,7 @@ mod tests {
             assert_eq!(gm.source_format, ImageFormat::Custom(&zenraw::DNG_FORMAT));
             std::eprintln!(
                 "  alternate_hdr_headroom={} base_is_hdr={}",
-                gm.metadata.alternate_hdr_headroom,
+                gm.metadata.alternate_hdr_headroom().to_f64(),
                 gm.base_is_hdr
             );
         } else {

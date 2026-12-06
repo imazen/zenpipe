@@ -140,7 +140,7 @@ impl zencodec::decode::DecodeRowSink for CountingSink {
     fn provide_next_buffer(
         &mut self,
         strip: zencodec::decode::RowStrip,
-        pixel_format: zenpixels::PixelFormat,
+        pixel_format: &zenpixels::PixelFormat,
     ) -> Result<zenpixels::PixelViewMut<'_>, zencodec::decode::SinkError> {
         self.rows = self.rows.saturating_add(strip.height);
         if self.rows > self.max_rows {
@@ -151,7 +151,7 @@ impl zencodec::decode::DecodeRowSink for CountingSink {
         if needed > self.buf.len() {
             self.buf.resize(needed, 0);
         }
-        let fmt = self.pending_format.insert(pixel_format);
+        let fmt = self.pending_format.insert(pixel_format.clone());
         zenpixels::PixelViewMut::new(
             &mut self.buf[..needed],
             strip.width,

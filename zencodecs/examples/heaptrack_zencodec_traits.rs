@@ -57,14 +57,14 @@ impl zencodec::decode::DecodeRowSink for CollectingSink {
     fn provide_next_buffer(
         &mut self,
         strip: zencodec::decode::RowStrip,
-        pixel_format: zenpixels::PixelFormat,
+        pixel_format: &zenpixels::PixelFormat,
     ) -> Result<zenpixels::PixelViewMut<'_>, zencodec::decode::SinkError> {
-        let row_bytes = strip.width as usize * pixel_format.layout.bytes_per_pixel();
+        let row_bytes = strip.width as usize * pixel_format.layout().bytes_per_pixel();
         let total = row_bytes * strip.height as usize;
         let start = self.buffer.len();
         self.buffer.resize(start + total, 0u8);
         self.rows_received += strip.height;
-        let fmt = self.pending_format.insert(pixel_format);
+        let fmt = self.pending_format.insert(pixel_format.clone());
         zenpixels::PixelViewMut::new(
             &mut self.buffer[start..],
             strip.width,
@@ -193,7 +193,9 @@ fn main() {
     #[cfg(feature = "jpeg")]
     {
         use zencodec::encode::Encoder as _;
-        let enc = zenjpeg::JpegEncoderConfig::new().with_generic_quality(85.0);
+        // Preserve the former generic-85 calibration's native JPEG setting.
+        let enc = zenjpeg::JpegEncoderConfig::new()
+            .with_fidelity(zencodec::encode::Fidelity::codec_quality(84.1));
         let dec = zenjpeg::JpegDecoderConfig::new();
 
         // Dyn dispatch roundtrip
@@ -210,7 +212,8 @@ fn main() {
     // --- WebP ---
     #[cfg(feature = "webp")]
     {
-        let enc = zenwebp::zencodec::WebpEncoderConfig::lossy().with_generic_quality(75.0);
+        // Preserve the former generic-75 calibration's native WebP setting.
+        let enc = zenwebp::zencodec::WebpEncoderConfig::lossy().with_calibrated_quality(75.0);
         let dec = zenwebp::zencodec::WebpDecoderConfig::new();
         roundtrip_dyn(&enc, &dec, &rgb_buf, &limits, "WebP");
     }
@@ -234,7 +237,8 @@ fn main() {
     // --- AVIF ---
     #[cfg(all(feature = "avif-encode", feature = "avif-decode"))]
     {
-        let enc = zenavif::AvifEncoderConfig::new().with_generic_quality(50.0);
+        let enc = zenavif::AvifEncoderConfig::new()
+            .with_fidelity(zencodec::encode::Fidelity::codec_quality(50.0));
         let dec = zenavif::AvifDecoderConfig::new();
         roundtrip_dyn(&enc, &dec, &rgb_buf, &limits, "AVIF");
     }

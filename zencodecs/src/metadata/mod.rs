@@ -84,7 +84,7 @@ impl<'a> ScrubRequest<'a> {
                 other => Error::Stopped(other),
             })?;
         if self.request.input().len() > self.request.max_input() {
-            return Err(Error::Limit(zencodec::LimitKind::InputSize));
+            return Err(Error::Limit(zencodec::errors::LimitKind::InputSize));
         }
         #[cfg(feature = "png")]
         if self.request.input().starts_with(b"\x89PNG\r\n\x1a\n") {

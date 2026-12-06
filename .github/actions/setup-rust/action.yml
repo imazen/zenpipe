@@ -1,0 +1,27 @@
+name: Rust toolchain and build prerequisites
+description: Prepare this repository's committed dependency graph without source overrides.
+
+inputs:
+  components:
+    description: Additional stable Rust components
+    default: ''
+  cache:
+    description: Enable Cargo caching
+    default: 'true'
+
+runs:
+  using: composite
+  steps:
+    - uses: dtolnay/rust-toolchain@stable
+      with:
+        components: ${{ inputs.components }}
+    - name: Install Linux assembler
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        if ! command -v nasm >/dev/null 2>&1; then
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq nasm
+        fi
+    - uses: Swatinem/rust-cache@v2
+      if: inputs.cache == 'true'

@@ -188,9 +188,9 @@ fn decode_gain_map_from_ultrahdr_jpeg() {
     );
     // Metadata should have non-trivial boost (HDR content was >1.0, so log2 > 0)
     assert!(
-        gm.metadata.channels[0].max > 0.0,
+        gm.metadata.channels().channel(0).max_gain_stops().to_f64() > 0.0,
         "channel max gain should be > 0.0 (log2), got {}",
-        gm.metadata.channels[0].max,
+        gm.metadata.channels().channel(0).max_gain_stops().to_f64(),
     );
 }
 

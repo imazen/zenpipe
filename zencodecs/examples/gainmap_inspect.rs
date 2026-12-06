@@ -87,9 +87,9 @@ fn run() {
 
     // Direction.
     let direction = if gm.base_is_hdr {
-        GainMapDirection::BaseIsHdr
+        GainMapDirection::Reverse
     } else {
-        GainMapDirection::BaseIsSdr
+        GainMapDirection::Forward
     };
     println!("Direction:  {:?}", direction);
     println!("Source:     {:?}", gm.source_format);
@@ -99,28 +99,33 @@ fn run() {
     // so this block prints the stored metadata verbatim.
     let params: GainMapParams = gm.params();
     println!("\n--- Params (log2 domain) ---");
-    let ch_label = if params.is_single_channel() {
+    let channels = [0, 1, 2].map(|i| params.channels().channel(i));
+    let ch_label = if !params.channels().is_multichannel() {
         "  (single-channel, all identical)"
     } else {
         "  (per-channel R/G/B)"
     };
     println!("{ch_label}");
-    for (i, ch) in params.channels.iter().enumerate() {
+    for (i, ch) in channels.iter().enumerate() {
         let label = ["R", "G", "B"][i];
         println!(
             "  [{label}] min={:.4} max={:.4} gamma={:.4} base_off={:.6} alt_off={:.6}",
-            ch.min, ch.max, ch.gamma, ch.base_offset, ch.alternate_offset,
+            ch.min_gain_stops().to_f64(),
+            ch.max_gain_stops().to_f64(),
+            ch.gamma().to_f64(),
+            ch.base_offset().to_f64(),
+            ch.alternate_offset().to_f64(),
         );
     }
     println!(
         "  base_hdr_headroom:      {:.4} (linear: {:.2}x)",
-        params.base_hdr_headroom,
-        params.linear_base_headroom(),
+        params.base_hdr_headroom().to_f64(),
+        params.base_hdr_headroom().to_f64().exp2(),
     );
     println!(
         "  alternate_hdr_headroom: {:.4} (linear: {:.2}x)",
-        params.alternate_hdr_headroom,
-        params.linear_alternate_headroom(),
+        params.alternate_hdr_headroom().to_f64(),
+        params.alternate_hdr_headroom().to_f64().exp2(),
     );
     println!("  derived direction:      {:?}", params.direction(),);
 }

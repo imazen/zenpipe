@@ -1,4 +1,5 @@
-use zencodec::encode::{BoxedError, DynEncoder, EncodeOutput, OutputBuffer, OutputTiming};
+use zencodec::encode::{BoxedError, EncodeOutput, OutputBuffer, OutputTiming};
+use zencodecs::DynStreamingEncoder;
 use zenpixels::{PixelFormat, PixelView, PixelViewMut};
 
 #[derive(Clone, Copy, Default)]
@@ -24,7 +25,7 @@ impl TestEncoder {
     }
 }
 
-impl DynEncoder for TestEncoder {
+impl DynStreamingEncoder for TestEncoder {
     fn preferred_strip_height(&self) -> u32 {
         1
     }
@@ -82,12 +83,5 @@ impl DynEncoder for TestEncoder {
         }
         self.output.vec_mut().push(b'F');
         Ok((*self).result())
-    }
-
-    fn encode_from(
-        self: Box<Self>,
-        _: &mut dyn FnMut(u32, PixelViewMut<'_>) -> usize,
-    ) -> Result<EncodeOutput, BoxedError> {
-        Err("unused test path".into())
     }
 }

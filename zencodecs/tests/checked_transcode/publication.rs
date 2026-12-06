@@ -358,7 +358,7 @@ fn late_fixture(progressive: bool, placement: Placement, color: bool) -> Vec<u8>
         }
         out.extend(icc_part(&profile[mid..], 2, 2));
     }
-    let mut exif = zencodec::exif::Exif::new(zencodec::exif::TextEncoding::Ascii);
+    let mut exif = zenmeta::exif::Exif::new(zenmeta::exif::TextEncoding::Ascii);
     exif.set_artist(SECRET);
     let mut payload = b"Exif\0\0".to_vec();
     payload.extend(zenmeta::exif::serialize(&exif));
@@ -454,7 +454,10 @@ fn native_png_late_metadata_is_unknown_before_encoder_configuration() {
     let pixels = [23, 45, 67];
     let input = zenpng::PngEncoderConfig::new()
         .job()
-        .with_unfiltered_metadata(metadata.filtered(&MetadataPolicy::PreserveExact))
+        .with_unfiltered_metadata(zenmeta::metadata::filter(
+            &metadata,
+            &MetadataPolicy::PreserveExact,
+        ))
         .encoder()
         .unwrap()
         .encode(PixelView::new(&pixels, 1, 1, 3, &zenpixels::formats::RGB8_SRGB).unwrap())

@@ -11,7 +11,7 @@ use crate::{CodecError, ImageFormat, Limits, Metadata, SharedPulse};
 use alloc::boxed::Box;
 use whereat::at;
 use zencodec::encode::EncodeOutput;
-use zenpixels::{PixelBuf, PixelFormat, PixelView, PixelViewMut};
+use zenpixels::{PixelFormat, PixelView, PixelViewMut};
 
 /// Encoding parameters extracted from [`EncodeRequest`](crate::EncodeRequest).
 // Every field is read by some encoder; with only decoders compiled the request
@@ -342,7 +342,7 @@ where
             })?;
             let pixels = match &oriented {
                 Some(b) => b.as_view(),
-                None => pixels,
+                None => pixels.as_view(),
             };
             crate::row_contract::check_dimensions(format, pixels.width(), pixels.height())
                 .map_err(|e| at!(CodecError::InvalidInput(alloc::format!("{e}"))))?;
@@ -365,7 +365,7 @@ where
             #[cfg(feature = "tonemap")]
             let (pixels, upright) = match &toned {
                 Some((b, m)) => (b.as_view(), m.clone()),
-                None => (pixels, upright),
+                None => (pixels.as_view(), upright),
             };
             // A pixel-format change that changes the colour space converts
             // from the described colour and re-describes the result.
@@ -381,7 +381,7 @@ where
             })?;
             let (pixels, upright) = match &fitted {
                 Some((b, m)) => (b.as_view(), Some(m.clone())),
-                None => (pixels, upright),
+                None => (pixels.as_view(), upright),
             };
             // Fit the colour description to what this format carries,
             // converting the pixels when it can't carry theirs.
@@ -406,7 +406,7 @@ where
             };
             let pixels = match &converted {
                 Some(b) => b.as_view(),
-                None => pixels,
+                None => pixels.as_view(),
             };
             // Negotiate the cheapest pixel format the encoder accepts;
             // zero-copy when it already accepts these pixels.
@@ -543,7 +543,7 @@ where
         })?;
         let pixels = match &oriented {
             Some(b) => b.as_view(),
-            None => pixels,
+            None => pixels.as_view(),
         };
         // A pixel-format change that changes the colour space converts from
         // the described colour and re-describes the result.
@@ -560,7 +560,7 @@ where
         })?;
         let (pixels, metadata) = match &fitted {
             Some((b, m)) => (b.as_view(), Some(m.clone())),
-            None => (pixels, metadata),
+            None => (pixels.as_view(), metadata),
         };
 
         // Negotiate pixel format -- convert input to something the encoder supports
@@ -1325,7 +1325,7 @@ impl ColorConvertingEncoder {
     fn convert(
         &self,
         pixels: PixelView<'_>,
-    ) -> core::result::Result<PixelBuf, zencodec::encode::BoxedError> {
+    ) -> core::result::Result<zenpixels::PixelBuf, zencodec::encode::BoxedError> {
         crate::color_fit::convert_to_srgb(&pixels, &self.from).map_err(|e| e.into())
     }
 }
@@ -1443,7 +1443,9 @@ fn with_rendered<R>(
         }
         None => None,
     };
-    let pixels = toned.as_ref().map_or(pixels, |b| b.as_view());
+    let pixels = toned
+        .as_ref()
+        .map_or_else(|| pixels.as_view(), |buf| buf.as_view());
     let pixels = normalize_unknown_for_encode(pixels, supported);
     let (_, adapted) = zenpixels_convert::OutputPlan::adapt_for_encode(
         pixels,

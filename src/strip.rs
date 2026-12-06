@@ -1,7 +1,7 @@
 use alloc::vec;
 
+use zenpixels::BufferError;
 use zenpixels::ColorOrigin;
-use zenpixels::buffer::BufferError;
 
 use crate::PixelFormat;
 use crate::error::PipeError;

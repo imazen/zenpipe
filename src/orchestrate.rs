@@ -37,6 +37,7 @@
 //! ```
 
 use alloc::boxed::Box;
+#[cfg(feature = "std")]
 use std::sync::PoisonError;
 
 use crate::Source;
@@ -81,6 +82,7 @@ pub struct ProcessConfig<'a> {
 
     /// Optional tracing configuration. When `Some`, the pipeline records
     /// decisions at each layer and returns a trace alongside the output.
+    #[cfg(feature = "std")]
     pub trace_config: Option<&'a crate::trace::TraceConfig>,
 
     /// Resource limits. When `Some`, the compiled graph's resource estimate
@@ -101,6 +103,7 @@ impl<'a> ProcessConfig<'a> {
             converters: &[],
             hdr_mode: "sdr_only",
             source_info,
+            #[cfg(feature = "std")]
             trace_config: None,
             limits: None,
         }
@@ -119,6 +122,7 @@ impl<'a> ProcessConfig<'a> {
     }
 
     /// Enable pipeline execution tracing.
+    #[cfg(feature = "std")]
     pub fn with_trace_config(mut self, trace_config: &'a crate::trace::TraceConfig) -> Self {
         self.trace_config = Some(trace_config);
         self
@@ -201,6 +205,7 @@ pub struct ProcessedImage {
     pub metadata: Option<zencodec::Metadata>,
 
     /// Pipeline trace (populated when `ProcessConfig.trace_config` is `Some`).
+    #[cfg(feature = "std")]
     pub trace: Option<crate::trace::FullPipelineTrace>,
 }
 
@@ -243,6 +248,7 @@ pub struct StreamingOutput {
     pub metadata: Option<zencodec::Metadata>,
 
     /// Pipeline trace (populated when `ProcessConfig.trace_config` is `Some`).
+    #[cfg(feature = "std")]
     pub trace: Option<crate::trace::FullPipelineTrace>,
 }
 
@@ -273,6 +279,7 @@ pub fn stream(
     let CompileResult {
         graph,
         encode_config,
+        #[cfg(feature = "std")]
         bridge_trace,
         ..
     } = bridge::compile_nodes(
@@ -280,6 +287,7 @@ pub fn stream(
         config.converters,
         config.source_info.width,
         config.source_info.height,
+        #[cfg(feature = "std")]
         config.trace_config,
     )?;
 
@@ -303,6 +311,9 @@ pub fn stream(
     sources.insert(0, source);
 
     // Compile with or without tracing.
+    #[cfg(not(feature = "std"))]
+    let pipeline = graph.compile(sources)?;
+    #[cfg(feature = "std")]
     let (pipeline, trace) = if let Some(tc) = config.trace_config {
         let (pipeline, graph_trace) = graph.compile_traced(sources, tc)?;
         let full_trace = crate::trace::FullPipelineTrace {
@@ -342,6 +353,7 @@ pub fn stream(
         sidecar: processed_sidecar,
         encode_config,
         metadata: config.source_info.metadata.clone(),
+        #[cfg(feature = "std")]
         trace,
     })
 }
@@ -410,6 +422,7 @@ pub fn process_with_sidecar(
         graph,
         decode_config,
         encode_config,
+        #[cfg(feature = "std")]
         bridge_trace,
         ..
     } = bridge::compile_nodes(
@@ -417,6 +430,7 @@ pub fn process_with_sidecar(
         config.converters,
         config.source_info.width,
         config.source_info.height,
+        #[cfg(feature = "std")]
         config.trace_config,
     )?;
 
@@ -425,6 +439,9 @@ pub fn process_with_sidecar(
     sources.insert(0, source);
 
     // 3. Compile with or without tracing.
+    #[cfg(not(feature = "std"))]
+    let pipeline = graph.compile(sources)?;
+    #[cfg(feature = "std")]
     let (pipeline, trace) = if let Some(tc) = config.trace_config {
         let (pipeline, graph_trace) = graph.compile_traced(sources, tc)?;
         let full_trace = crate::trace::FullPipelineTrace {
@@ -466,6 +483,7 @@ pub fn process_with_sidecar(
         decode_config,
         encode_config,
         metadata: config.source_info.metadata.clone(),
+        #[cfg(feature = "std")]
         trace,
     })
 }
@@ -613,6 +631,7 @@ mod tests {
             converters: &[],
             source_info: &info,
             hdr_mode: "sdr_only",
+            #[cfg(feature = "std")]
             trace_config: None,
             limits: None,
         };
@@ -631,6 +650,7 @@ mod tests {
             converters: &[],
             source_info: &info,
             hdr_mode: "sdr_only",
+            #[cfg(feature = "std")]
             trace_config: None,
             limits: None,
         };
@@ -647,6 +667,7 @@ mod tests {
             converters: &[],
             source_info: &info,
             hdr_mode: "sdr_only",
+            #[cfg(feature = "std")]
             trace_config: None,
             limits: None,
         };
@@ -668,6 +689,7 @@ mod tests {
             converters: &[],
             source_info: &info,
             hdr_mode: "sdr_only",
+            #[cfg(feature = "std")]
             trace_config: None,
             limits: None,
         };
@@ -684,6 +706,7 @@ mod tests {
             converters: &[],
             source_info: &info,
             hdr_mode: "sdr_only",
+            #[cfg(feature = "std")]
             trace_config: None,
             limits: None,
         };
@@ -703,6 +726,7 @@ mod tests {
             converters: &[],
             source_info: &info,
             hdr_mode: "sdr_only",
+            #[cfg(feature = "std")]
             trace_config: None,
             limits: None,
         };
@@ -730,6 +754,7 @@ mod tests {
             converters: &[],
             source_info: &info,
             hdr_mode: "preserve",
+            #[cfg(feature = "std")]
             trace_config: None,
             limits: None,
         };
@@ -757,6 +782,7 @@ mod tests {
             converters: &[],
             source_info: &info,
             hdr_mode: "preserve",
+            #[cfg(feature = "std")]
             trace_config: None,
             limits: None,
         };
@@ -773,6 +799,7 @@ mod tests {
             converters: &[],
             source_info: &info,
             hdr_mode: "sdr_only",
+            #[cfg(feature = "std")]
             trace_config: None,
             limits: None,
         };
@@ -793,6 +820,7 @@ mod tests {
             converters: &[],
             source_info: &info,
             hdr_mode: "sdr_only",
+            #[cfg(feature = "std")]
             trace_config: None,
             limits: None,
         };
@@ -821,6 +849,7 @@ mod tests {
             converters: &[],
             source_info: &info,
             hdr_mode: "preserve",
+            #[cfg(feature = "std")]
             trace_config: None,
             limits: None,
         };
@@ -852,6 +881,7 @@ mod tests {
             converters: &[],
             source_info: &info,
             hdr_mode: "sdr_only",
+            #[cfg(feature = "std")]
             trace_config: None,
             limits: None,
         };

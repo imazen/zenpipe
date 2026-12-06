@@ -368,10 +368,10 @@ fn avif_hdr_fixture_decode_preserves_10bit_pixel_width() {
     // than narrowing to u8). This test pins that invariant — if a future
     // refactor accidentally narrows to U8, we catch it.
     assert_ne!(
-        fmt.layout.sample,
+        fmt.layout().sample(),
         SampleType::U8,
         "10-bit HDR AVIF must not narrow to U8; got {:?}",
-        fmt.layout.sample
+        fmt.layout().sample()
     );
     // Verified empirically: zenavif returns SampleType::U16 for 10-bit sources.
 }
