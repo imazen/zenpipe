@@ -42,7 +42,7 @@ fn run(input: &[u8], query: &str) -> ([u8; 3], [u8; 3]) {
         .decode_full_frame()
         .unwrap();
     let pixels = decoded.pixels();
-    let bytes = pixels.format().layout.bytes_per_pixel();
+    let bytes = pixels.format().layout().bytes_per_pixel();
     let (mut low, mut high) = ([255u8; 3], [0u8; 3]);
     for y in 0..pixels.height() {
         for px in pixels.row(y).chunks_exact(bytes) {

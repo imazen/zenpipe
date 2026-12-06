@@ -630,6 +630,7 @@ fn frame_sink_refuses_other_widths_before_writing() {
 
 #[cfg(all(feature = "job", feature = "nodes-webp", feature = "nodes-gif"))]
 mod animated_webp_frames {
+    use zencodec::animation::FrameDuration;
     use zencodecs::{DecodeRequest, EncodeRequest, ImageFormat};
     use zenpipe::job::ImageJob;
 
@@ -690,7 +691,9 @@ mod animated_webp_frames {
             let pixels =
                 zenpixels::PixelView::new(&bytes, W, H, stride, &zenpixels::formats::RGBA8_SRGB)
                     .unwrap();
-            encoder.push_frame(pixels, *ms, None).unwrap();
+            encoder
+                .push_frame(pixels, FrameDuration::from_millis(*ms), None)
+                .unwrap();
         }
         encoder.finish(None).unwrap().into_vec()
     }
@@ -712,7 +715,7 @@ mod animated_webp_frames {
     /// A decoded frame's pixels as RGBA8: an opaque frame rendered as RGB8 gains
     /// opaque alpha here, in the test, so frames compare in one layout.
     fn rgba8(buffer: zenpixels::PixelBuf) -> Vec<u8> {
-        let bpp = buffer.format().layout.bytes_per_pixel();
+        let bpp = buffer.format().layout().bytes_per_pixel();
         let bytes = buffer.into_vec::<u8>().unwrap();
         match bpp {
             4 => bytes,
@@ -804,7 +807,7 @@ mod animated_webp_frames {
             .unwrap()
             .expect("a first frame");
         assert_eq!(
-            first.pixels().format().layout.bytes_per_pixel(),
+            first.pixels().format().layout().bytes_per_pixel(),
             3,
             "this control needs a decoder that renders RGB8 frames"
         );
@@ -1094,6 +1097,7 @@ fn animation_transcode_preserves_distinct_frame_durations() {
 #[cfg(all(feature = "job", feature = "nodes-gif"))]
 #[test]
 fn image_job_animated_transcode_preserves_loop_count_and_durations() {
+    use zencodec::animation::FrameDuration;
     use zencodecs::{CodecIntent, FormatChoice, ImageFormat};
     use zenpipe::job::ImageJob;
 
@@ -1105,8 +1109,10 @@ fn image_job_animated_transcode_preserves_loop_count_and_durations() {
     let f1 = [20u8, 220, 20, 255].repeat(16);
     let v0 = zenpixels::PixelView::new(&f0, 4, 4, 16, &zenpixels::formats::RGBA8_SRGB).unwrap();
     let v1 = zenpixels::PixelView::new(&f1, 4, 4, 16, &zenpixels::formats::RGBA8_SRGB).unwrap();
-    enc.push_frame(v0, 130, None).unwrap();
-    enc.push_frame(v1, 270, None).unwrap();
+    enc.push_frame(v0, FrameDuration::from_millis(130), None)
+        .unwrap();
+    enc.push_frame(v1, FrameDuration::from_millis(270), None)
+        .unwrap();
     let input_gif = enc.finish(None).unwrap().into_vec();
 
     let result = ImageJob::new()

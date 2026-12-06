@@ -38,7 +38,7 @@ fn png16_identity_job_preserves_every_sample() {
         .into_vec();
     let baseline = DecodeRequest::new(&input).decode_full_frame().unwrap();
     assert_eq!(
-        baseline.pixels().format().layout.sample,
+        baseline.pixels().format().layout().sample(),
         zenpixels::SampleType::U16
     );
     for y in 0..height {

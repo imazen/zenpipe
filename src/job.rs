@@ -2603,6 +2603,7 @@ mod animation_control_tests {
     use super::*;
     use alloc::sync::Arc;
     use core::sync::atomic::{AtomicUsize, Ordering};
+    use zencodec::animation::FrameDuration;
     use zencodec::enough::{Stop, StopReason};
     use zencodec::how_far::{Child, Execution, PhaseSpec, PlanError, Pulse, Report};
 
@@ -2657,7 +2658,9 @@ mod animation_control_tests {
             let pixels =
                 zenpixels::PixelView::new(&bytes, W, H, stride, &zenpixels::formats::RGBA8_SRGB)
                     .unwrap();
-            encoder.push_frame(pixels, 100, None).unwrap();
+            encoder
+                .push_frame(pixels, FrameDuration::from_millis(100), None)
+                .unwrap();
         }
         encoder.finish(None).unwrap().into_vec()
     }
