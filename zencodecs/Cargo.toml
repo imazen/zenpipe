@@ -257,7 +257,7 @@ bitmaps-tga = ["bitmaps", "zenbitmaps/tga"]
 raw-decode = ["dep:zenraw"]
 raw-decode-exif = ["raw-decode", "zenraw/exif"]
 raw-decode-xmp = ["raw-decode", "zenraw/xmp"]
-raw-decode-gainmap = ["raw-decode", "zenraw/apple", "jpeg-ultrahdr"]
+raw-decode-gainmap = ["raw-decode", "zenraw/apple", "jpeg-ultrahdr", "zenmeta/gainmap"]
 
 # PDF page rendering (decode-only) via zenpdf + the hayro engine. Renders the
 # first page to RGBA8; the page count is reported via the probe `ImageInfo`.

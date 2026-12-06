@@ -231,6 +231,9 @@ impl<'a> DecodeRequest<'a> {
     /// The returned [`DecodedGainMap`] carries the gain map pixels + ISO 21496-1
     /// metadata; reconstruct the alternate rendition with
     /// [`zenjpeg::ultrahdr::apply_gainmap()`].
+    /// With `raw-decode-gainmap`, an embedded RAW or Apple MPF gain map with
+    /// missing or invalid rendering parameters returns [`CodecError::InvalidInput`].
+    /// The base image is available through [`Self::decode_full_frame`].
     ///
     /// # Example
     ///
@@ -874,7 +877,7 @@ mod tests {
             assert_eq!(gm.source_format, ImageFormat::Custom(&zenraw::DNG_FORMAT));
             std::eprintln!(
                 "  alternate_hdr_headroom={} base_is_hdr={}",
-                gm.metadata.alternate_hdr_headroom,
+                gm.metadata.alternate_hdr_headroom().to_f64(),
                 gm.base_is_hdr
             );
         } else {

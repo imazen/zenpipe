@@ -131,7 +131,7 @@ pub(crate) fn encode_with_precomputed_gainmap(
     let job = enc
         .job()
         .with_unfiltered_metadata(zenmeta::metadata::filter(
-            &source_metadata,
+            source_metadata,
             &zencodec::MetadataPolicy::PreserveExact,
         ));
     let encoder = job
