@@ -900,7 +900,7 @@ source = "git+https://github.com/lilith/hayro?rev=2ce50d0164878b8505e118f81dcb1d
 [[patch.unused]]
 name = "heic"
 version = "0.2.0"
-source = "git+https://github.com/imazen/heic?rev=1e3a2965db7ceb33df84d7b45a7cde1271e28817#1e3a2965db7ceb33df84d7b45a7cde1271e28817"
+source = "git+https://github.com/imazen/heic?rev=e40e101e43dce20e2cd8cd079448ffcb4b5dab99#e40e101e43dce20e2cd8cd079448ffcb4b5dab99"
 
 [[patch.unused]]
 name = "imageflow_riapi"
@@ -990,7 +990,7 @@ source = "git+https://github.com/imazen/zenjxl-decoder?rev=33a8f828e00461a7e2bf8
 [[patch.unused]]
 name = "zenpdf"
 version = "0.2.0"
-source = "git+https://github.com/imazen/zenextras?rev=d046a011d29ea1e8db2d95620844117ae35e2ace#d046a011d29ea1e8db2d95620844117ae35e2ace"
+source = "git+https://github.com/imazen/zenextras?rev=6c13640a35f59f82fc772c00975ebb3876d0d1d5#6c13640a35f59f82fc772c00975ebb3876d0d1d5"
 
 [[patch.unused]]
 name = "zenpredict"
@@ -1000,7 +1000,7 @@ source = "git+https://github.com/imazen/zenanalyze?rev=6bbcacb11313923ded6e5eeeb
 [[patch.unused]]
 name = "zenraw"
 version = "0.2.0"
-source = "git+https://github.com/imazen/zenraw?rev=8152273b23c86699731446170d636481397d27ad#8152273b23c86699731446170d636481397d27ad"
+source = "git+https://github.com/imazen/zenraw?rev=95cc457c414a86dbb379fcc0429fc95938edf0b4#95cc457c414a86dbb379fcc0429fc95938edf0b4"
 
 [[patch.unused]]
 name = "zensally"
@@ -1025,4 +1025,4 @@ source = "git+https://github.com/imazen/zensim?rev=f6ce89fd6d2675fc124eea7a12441
 [[patch.unused]]
 name = "zentiff"
 version = "0.1.2"
-source = "git+https://github.com/imazen/zenextras?rev=d046a011d29ea1e8db2d95620844117ae35e2ace#d046a011d29ea1e8db2d95620844117ae35e2ace"
+source = "git+https://github.com/imazen/zenextras?rev=6c13640a35f59f82fc772c00975ebb3876d0d1d5#6c13640a35f59f82fc772c00975ebb3876d0d1d5"

@@ -65,9 +65,9 @@ zenflate = { git = "https://github.com/imazen/zenflate", rev = "7270e38faca9cdba
 tiff = { git = "https://github.com/lilith/image-tiff", rev = "10a3b6b2fa88eb5943525066a989ea9e64e644d5" }
 hayro-syntax = { git = "https://github.com/lilith/hayro", rev = "2ce50d0164878b8505e118f81dcb1d0367b26957" }
 zenjpeg = { git = "https://github.com/imazen/zenjpeg", rev = "8d38e78263ef7c65aa06b490c14fb552ea5d56a0" }
-heic = { git = "https://github.com/imazen/heic", rev = "1e3a2965db7ceb33df84d7b45a7cde1271e28817" }
-zentiff = { git = "https://github.com/imazen/zenextras", rev = "d046a011d29ea1e8db2d95620844117ae35e2ace" }
-zenpdf = { git = "https://github.com/imazen/zenextras", rev = "d046a011d29ea1e8db2d95620844117ae35e2ace" }
+heic = { git = "https://github.com/imazen/heic", rev = "e40e101e43dce20e2cd8cd079448ffcb4b5dab99" }
+zentiff = { git = "https://github.com/imazen/zenextras", rev = "6c13640a35f59f82fc772c00975ebb3876d0d1d5" }
+zenpdf = { git = "https://github.com/imazen/zenextras", rev = "6c13640a35f59f82fc772c00975ebb3876d0d1d5" }
 ultrahdr-core = { git = "https://github.com/imazen/ultrahdr", rev = "91581ee390e9fab529555a807f40386c293fec66" }
 fast-ssim2 = { git = "https://github.com/imazen/fast-ssim2", rev = "838f9b51ca28a7c1877ae887f04b783e300b0e38" }
 zenjxl = { git = "https://github.com/imazen/zenjxl", rev = "d5c61172a28f80168ba2f68d698a7e42e264db4c" }
@@ -79,7 +79,7 @@ zenbitmaps = { git = "https://github.com/imazen/zenbitmaps", rev = "6e500d2df470
 zengif = { git = "https://github.com/imazen/zengif", rev = "b98d36cfc254eb3884d3b2754376c4ebb6e72c20" }
 zenavif = { git = "https://github.com/imazen/zenavif", rev = "865f7529285de339f0c08e1b7b9f52e1fb0dbb88" }
 zenavif-serialize = { git = "https://github.com/imazen/zenavif", rev = "865f7529285de339f0c08e1b7b9f52e1fb0dbb88" }
-zenraw = { git = "https://github.com/imazen/zenraw", rev = "8152273b23c86699731446170d636481397d27ad" }
+zenraw = { git = "https://github.com/imazen/zenraw", rev = "95cc457c414a86dbb379fcc0429fc95938edf0b4" }
 zensim = { git = "https://github.com/imazen/zensim", rev = "f6ce89fd6d2675fc124eea7a124417235701c58e" }
 zensim-regress = { git = "https://github.com/imazen/zensim", rev = "f6ce89fd6d2675fc124eea7a124417235701c58e" }
 zennode = { git = "https://github.com/imazen/zennode" }

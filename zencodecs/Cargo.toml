@@ -92,17 +92,17 @@ zentiff = { version = "0.1.2", optional = true, features = ["zencodec"] }
 # SVG/SVGZ rasterization (resvg) behind a zencodec decode adapter. Unpublished —
 # lives in the imazen/zenextras workspace next to zentiff, so it is a git dep
 # rather than a registry spec + root patch. Powers `svg` (zenpipe#1).
-zenjp2 = { git = "https://github.com/imazen/zenextras", rev = "d046a011d29ea1e8db2d95620844117ae35e2ace", optional = true }
-zensvg = { git = "https://github.com/imazen/zenextras", rev = "d046a011d29ea1e8db2d95620844117ae35e2ace", optional = true }
+zenjp2 = { git = "https://github.com/imazen/zenextras", rev = "6c13640a35f59f82fc772c00975ebb3876d0d1d5", optional = true }
+zensvg = { git = "https://github.com/imazen/zenextras", rev = "6c13640a35f59f82fc772c00975ebb3876d0d1d5", optional = true }
 # Media containers & video codecs (all opt-in; zencodec-media/render patched at workspace root).
 zencodec-media = { version = "0.1.0", optional = true, default-features = false }
 zencodec-render = { version = "0.1.0", optional = true, default-features = false }
 zenmp4 = { version = "0.1.0", git = "https://github.com/imazen/zenavif", rev = "865f7529285de339f0c08e1b7b9f52e1fb0dbb88", optional = true, default-features = false }
-zenwebm = { version = "0.1.0", git = "https://github.com/imazen/zenextras", rev = "d046a011d29ea1e8db2d95620844117ae35e2ace", optional = true, default-features = false }
-zenivf = { version = "0.1.0", git = "https://github.com/imazen/zenextras", rev = "d046a011d29ea1e8db2d95620844117ae35e2ace", optional = true, default-features = false }
+zenwebm = { version = "0.1.0", git = "https://github.com/imazen/zenextras", rev = "6c13640a35f59f82fc772c00975ebb3876d0d1d5", optional = true, default-features = false }
+zenivf = { version = "0.1.0", git = "https://github.com/imazen/zenextras", rev = "6c13640a35f59f82fc772c00975ebb3876d0d1d5", optional = true, default-features = false }
 once_cell = { version = "1.21.4", optional = true, default-features = false, features = ["alloc", "race"] }
-zenvp8 = { version = "=0.1.0", git = "https://github.com/imazen/zenextras", rev = "d046a011d29ea1e8db2d95620844117ae35e2ace", optional = true, default-features = false }
-zenvp9 = { version = "0.1.0", git = "https://github.com/imazen/zenextras", rev = "d046a011d29ea1e8db2d95620844117ae35e2ace", optional = true, default-features = false }
+zenvp8 = { version = "=0.1.0", git = "https://github.com/imazen/zenextras", rev = "6c13640a35f59f82fc772c00975ebb3876d0d1d5", optional = true, default-features = false }
+zenvp9 = { version = "0.1.0", git = "https://github.com/imazen/zenextras", rev = "6c13640a35f59f82fc772c00975ebb3876d0d1d5", optional = true, default-features = false }
 zenjxl = { version = "0.3.0", optional = true, default-features = false, features = ["zencodec"] }
 # Lossless JXL→JPEG reconstruction (reconstruct_jpeg, JBRD / brunsli-parity). Its
 # `jpeg` feature pulls brotli for the JBRD box; needs neither zenjpeg nor the JXL
