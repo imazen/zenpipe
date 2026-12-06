@@ -7,6 +7,8 @@ All notable changes to the zenpipe workspace are documented here, per crate.
 
 ### [Unreleased]
 
+- zencodecs: repair strict lint compilation for minimal, AVIF decode, bitmap, GIF and checked JPEG/PNG feature subsets without changing codec selection or color refusal behavior.
+
 #### Added
 
 - JPEG XL Photo Studio in `tools/jxl-editor` saves editable raster and SVG layers in skippable boxes alongside a standard presentation. Its WebAssembly codec backend (`755b7a67`) supports relaxed SIMD and baseline workers.

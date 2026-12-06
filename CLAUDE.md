@@ -36,6 +36,8 @@ sources`.
 
 ## Known Bugs
 
+- Fixed feature-subset lint admission: use pixel/registration types at their guarded call sites, gate the encoder trait import by its callers, and preserve the same ICC refusal and builtin decoder predicate without redundant returns. Five strict library feature sets and 149 bitmap-subset unit tests pass; broader codec and benchmark gates remain separate.
+
 - The 0.6 candidate CI could not start because its external reusable workflow was unavailable to the public PR. Repository-owned Rust gates now retain the five-platform test/Clippy matrix, formatting, MSRV and every additional command; setup uses the committed graph without sibling overrides. This fixes workflow admission, not the unresolved adapter compilation failures.
 
 - Fixed the root GIF/resize pixel-type split with reviewed remote adapters (`96085120`), then migrated existing fixture APIs without changing assertions (`8a4f7bf0`, `46cbbb9a`, `5f136e4b`). Root tests pass 288 cases with 10 existing doctest ignores; strict library/test Clippy passes. Full all-target lint still fails in the unchanged `dispatch_and_filters` benchmark on optional imports/old pixel aliases. The `zennode` configuration without `std` still fails missing imports.

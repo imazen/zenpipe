@@ -11,7 +11,7 @@ use crate::{CodecError, ImageFormat, Limits, Metadata, SharedPulse};
 use alloc::boxed::Box;
 use whereat::at;
 use zencodec::encode::EncodeOutput;
-use zenpixels::{PixelBuf, PixelFormat, PixelView, PixelViewMut};
+use zenpixels::{PixelFormat, PixelView, PixelViewMut};
 
 /// Encoding parameters extracted from [`EncodeRequest`](crate::EncodeRequest).
 // Every field is read by some encoder; with only decoders compiled the request
@@ -1325,7 +1325,7 @@ impl ColorConvertingEncoder {
     fn convert(
         &self,
         pixels: PixelView<'_>,
-    ) -> core::result::Result<PixelBuf, zencodec::encode::BoxedError> {
+    ) -> core::result::Result<zenpixels::PixelBuf, zencodec::encode::BoxedError> {
         crate::color_fit::convert_to_srgb(&pixels, &self.from).map_err(|e| e.into())
     }
 }

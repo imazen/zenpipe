@@ -4946,13 +4946,13 @@ fn validate_sdr_icc_bytes(icc: &[u8], role: &str) -> EngineResult<()> {
     }
     #[cfg(not(feature = "cms"))]
     {
-        return Err(at!(EngineError::simple(
+        Err(at!(EngineError::simple(
             Stage::Admit,
             Failure::MissingCms,
             alloc::format!(
                 "Coding::Verify requires the cms feature to validate and transform embedded ICC profiles on {role}"
             ),
-        )));
+        )))
     }
     #[cfg(feature = "cms")]
     {
@@ -5482,6 +5482,15 @@ fn estimate_qualified_builtin_encoder(
     compute: &zencodec::estimate::ComputeEnvironment,
     fidelity: Option<Fidelity>,
 ) -> Option<zencodec::estimate::ResourceEstimate> {
+    #[cfg(any(
+        feature = "jpeg",
+        feature = "png",
+        feature = "webp",
+        feature = "gif",
+        feature = "avif-encode",
+        feature = "jxl-encode",
+        feature = "bitmaps-bmp"
+    ))]
     use zencodec::encode::EncoderConfig as _;
     let any = config.as_any();
     let _ = (any, chars, compute, fidelity);
@@ -5547,31 +5556,23 @@ fn estimate_qualified_builtin_encoder(
 fn is_qualified_builtin_still_decoder(config: &dyn DynDecoderConfig) -> bool {
     let any = config.as_any();
     let _ = any;
-    #[cfg(feature = "jpeg")]
-    if any.is::<zenjpeg::JpegDecoderConfig>() {
-        return true;
-    }
-    #[cfg(feature = "png")]
-    if any.is::<zenpng::PngDecoderConfig>() {
-        return true;
-    }
-    #[cfg(feature = "webp")]
-    if any.is::<zenwebp::zencodec::WebpDecoderConfig>() {
-        return true;
-    }
-    #[cfg(feature = "avif-decode")]
-    if any.is::<zenavif::AvifDecoderConfig>() {
-        return true;
-    }
-    #[cfg(feature = "jxl-decode")]
-    if any.is::<zenjxl::JxlDecoderConfig>() {
-        return true;
-    }
-    #[cfg(feature = "bitmaps-bmp")]
-    if any.is::<zenbitmaps::BmpDecoderConfig>() {
-        return true;
-    }
-    false
+    [
+        false,
+        #[cfg(feature = "jpeg")]
+        any.is::<zenjpeg::JpegDecoderConfig>(),
+        #[cfg(feature = "png")]
+        any.is::<zenpng::PngDecoderConfig>(),
+        #[cfg(feature = "webp")]
+        any.is::<zenwebp::zencodec::WebpDecoderConfig>(),
+        #[cfg(feature = "avif-decode")]
+        any.is::<zenavif::AvifDecoderConfig>(),
+        #[cfg(feature = "jxl-decode")]
+        any.is::<zenjxl::JxlDecoderConfig>(),
+        #[cfg(feature = "bitmaps-bmp")]
+        any.is::<zenbitmaps::BmpDecoderConfig>(),
+    ]
+    .into_iter()
+    .any(|qualified| qualified)
 }
 
 /// Classify a boxed backend codec error while preserving typed [`StopReason`] (even when

@@ -12,7 +12,7 @@
 #[cfg(feature = "media")]
 use alloc::sync::Arc;
 use zencodec::CodecSet;
-use zencodec::advanced::{RegistrationError, RegistrationId};
+use zencodec::advanced::RegistrationError;
 
 /// Standard reverse-DNS registration identifiers for built-in zen providers.
 pub mod ids {
@@ -59,7 +59,7 @@ pub fn register_still_decoders(mut set: CodecSet) -> Result<CodecSet, Registrati
     #[cfg(feature = "jpeg")]
     {
         set = set.with_named_decoder(
-            RegistrationId::new(ids::ZENJPEG)?,
+            zencodec::advanced::RegistrationId::new(ids::ZENJPEG)?,
             "zenjpeg-0.9",
             zenjpeg::JpegDecoderConfig::new(),
         )?;
@@ -67,7 +67,7 @@ pub fn register_still_decoders(mut set: CodecSet) -> Result<CodecSet, Registrati
     #[cfg(feature = "png")]
     {
         set = set.with_named_decoder(
-            RegistrationId::new(ids::ZENPNG)?,
+            zencodec::advanced::RegistrationId::new(ids::ZENPNG)?,
             "zenpng-0.2",
             zenpng::PngDecoderConfig::new(),
         )?;
@@ -75,7 +75,7 @@ pub fn register_still_decoders(mut set: CodecSet) -> Result<CodecSet, Registrati
     #[cfg(feature = "webp")]
     {
         set = set.with_named_decoder(
-            RegistrationId::new(ids::ZENWEBP)?,
+            zencodec::advanced::RegistrationId::new(ids::ZENWEBP)?,
             "zenwebp-0.5",
             zenwebp::zencodec::WebpDecoderConfig::new(),
         )?;
@@ -83,7 +83,7 @@ pub fn register_still_decoders(mut set: CodecSet) -> Result<CodecSet, Registrati
     #[cfg(feature = "gif")]
     {
         set = set.with_named_decoder(
-            RegistrationId::new(ids::ZENGIF)?,
+            zencodec::advanced::RegistrationId::new(ids::ZENGIF)?,
             "zengif-0.8",
             zengif::GifDecoderConfig::new(),
         )?;
@@ -91,7 +91,7 @@ pub fn register_still_decoders(mut set: CodecSet) -> Result<CodecSet, Registrati
     #[cfg(feature = "avif-decode")]
     {
         set = set.with_named_decoder(
-            RegistrationId::new(ids::ZENAVIF)?,
+            zencodec::advanced::RegistrationId::new(ids::ZENAVIF)?,
             "zenavif-0.2",
             zenavif::AvifDecoderConfig::new(),
         )?;
@@ -99,7 +99,7 @@ pub fn register_still_decoders(mut set: CodecSet) -> Result<CodecSet, Registrati
     #[cfg(feature = "jxl-decode")]
     {
         set = set.with_named_decoder(
-            RegistrationId::new(ids::ZENJXL)?,
+            zencodec::advanced::RegistrationId::new(ids::ZENJXL)?,
             "zenjxl-0.3",
             zenjxl::JxlDecoderConfig::new(),
         )?;
@@ -115,7 +115,7 @@ pub fn register_still_encoders(mut set: CodecSet) -> Result<CodecSet, Registrati
     #[cfg(feature = "jpeg")]
     {
         set = set.with_named_send_encoder(
-            RegistrationId::new(ids::ZENJPEG)?,
+            zencodec::advanced::RegistrationId::new(ids::ZENJPEG)?,
             "zenjpeg-0.9",
             zenjpeg::JpegEncoderConfig::new(),
         )?;
@@ -123,7 +123,7 @@ pub fn register_still_encoders(mut set: CodecSet) -> Result<CodecSet, Registrati
     #[cfg(feature = "png")]
     {
         set = set.with_named_send_encoder(
-            RegistrationId::new(ids::ZENPNG)?,
+            zencodec::advanced::RegistrationId::new(ids::ZENPNG)?,
             "zenpng-0.2",
             zenpng::PngEncoderConfig::new(),
         )?;
@@ -131,7 +131,7 @@ pub fn register_still_encoders(mut set: CodecSet) -> Result<CodecSet, Registrati
     #[cfg(feature = "webp")]
     {
         set = set.with_named_send_encoder(
-            RegistrationId::new(ids::ZENWEBP)?,
+            zencodec::advanced::RegistrationId::new(ids::ZENWEBP)?,
             "zenwebp-0.5",
             zenwebp::zencodec::WebpEncoderConfig::lossy(),
         )?;
@@ -139,7 +139,7 @@ pub fn register_still_encoders(mut set: CodecSet) -> Result<CodecSet, Registrati
     #[cfg(feature = "gif")]
     {
         set = set.with_named_send_encoder(
-            RegistrationId::new(ids::ZENGIF)?,
+            zencodec::advanced::RegistrationId::new(ids::ZENGIF)?,
             "zengif-0.8",
             zengif::GifEncoderConfig::new(),
         )?;
@@ -147,7 +147,7 @@ pub fn register_still_encoders(mut set: CodecSet) -> Result<CodecSet, Registrati
     #[cfg(feature = "avif-encode")]
     {
         set = set.with_named_send_encoder(
-            RegistrationId::new(ids::ZENAVIF)?,
+            zencodec::advanced::RegistrationId::new(ids::ZENAVIF)?,
             "zenavif-0.2",
             zenavif::AvifEncoderConfig::new(),
         )?;
@@ -155,7 +155,7 @@ pub fn register_still_encoders(mut set: CodecSet) -> Result<CodecSet, Registrati
     #[cfg(feature = "jxl-encode")]
     {
         set = set.with_named_send_encoder(
-            RegistrationId::new(ids::ZENJXL)?,
+            zencodec::advanced::RegistrationId::new(ids::ZENJXL)?,
             "zenjxl-0.3",
             zenjxl::JxlEncoderConfig::new(),
         )?;
@@ -175,7 +175,11 @@ pub fn register_media_demuxers(mut set: CodecSet) -> Result<CodecSet, Registrati
             Arc::new(zenmp4::Mp4DemuxFactory::new());
         set = set.with_role::<DemuxRole>(
             [ContainerId::Mp4],
-            NamedFactory::new(RegistrationId::new(ids::ZENMP4)?, "zenmp4-0.1", f),
+            NamedFactory::new(
+                zencodec::advanced::RegistrationId::new(ids::ZENMP4)?,
+                "zenmp4-0.1",
+                f,
+            ),
         )?;
     }
     #[cfg(feature = "webm")]
@@ -184,7 +188,11 @@ pub fn register_media_demuxers(mut set: CodecSet) -> Result<CodecSet, Registrati
             Arc::new(zenwebm::WebmDemuxFactory::new());
         set = set.with_role::<DemuxRole>(
             [ContainerId::Webm],
-            NamedFactory::new(RegistrationId::new(ids::ZENWEBM)?, "zenwebm-0.1", f),
+            NamedFactory::new(
+                zencodec::advanced::RegistrationId::new(ids::ZENWEBM)?,
+                "zenwebm-0.1",
+                f,
+            ),
         )?;
     }
     #[cfg(feature = "ivf")]
@@ -193,7 +201,11 @@ pub fn register_media_demuxers(mut set: CodecSet) -> Result<CodecSet, Registrati
             Arc::new(zenivf::IvfDemuxFactory::new());
         set = set.with_role::<DemuxRole>(
             [ContainerId::Ivf],
-            NamedFactory::new(RegistrationId::new(ids::ZENIVF)?, "zenivf-0.1", f),
+            NamedFactory::new(
+                zencodec::advanced::RegistrationId::new(ids::ZENIVF)?,
+                "zenivf-0.1",
+                f,
+            ),
         )?;
     }
     Ok(set)
@@ -258,7 +270,11 @@ pub fn register_media_muxers(mut set: CodecSet) -> Result<CodecSet, Registration
             Arc::new(zenmp4::Mp4MuxFactory::new());
         set = set.with_role::<MuxRole>(
             [ContainerId::Mp4],
-            NamedFactory::new(RegistrationId::new(ids::ZENMP4)?, "zenmp4-0.1", f),
+            NamedFactory::new(
+                zencodec::advanced::RegistrationId::new(ids::ZENMP4)?,
+                "zenmp4-0.1",
+                f,
+            ),
         )?;
     }
     #[cfg(feature = "webm")]
@@ -267,7 +283,11 @@ pub fn register_media_muxers(mut set: CodecSet) -> Result<CodecSet, Registration
             Arc::clone(builtin_webm_mux_singleton());
         set = set.with_role::<MuxRole>(
             [ContainerId::Webm],
-            NamedFactory::new(RegistrationId::new(ids::ZENWEBM)?, "zenwebm-0.1", f),
+            NamedFactory::new(
+                zencodec::advanced::RegistrationId::new(ids::ZENWEBM)?,
+                "zenwebm-0.1",
+                f,
+            ),
         )?;
     }
     #[cfg(feature = "ivf")]
@@ -276,7 +296,11 @@ pub fn register_media_muxers(mut set: CodecSet) -> Result<CodecSet, Registration
             Arc::clone(builtin_ivf_mux_singleton());
         set = set.with_role::<MuxRole>(
             [ContainerId::Ivf],
-            NamedFactory::new(RegistrationId::new(ids::ZENIVF)?, "zenivf-0.1", f),
+            NamedFactory::new(
+                zencodec::advanced::RegistrationId::new(ids::ZENIVF)?,
+                "zenivf-0.1",
+                f,
+            ),
         )?;
     }
     Ok(set)
@@ -296,7 +320,11 @@ pub fn register_video_decoders(mut set: CodecSet) -> Result<CodecSet, Registrati
             Arc::new(zenavif::media::Av1DecodeFactory::new());
         set = set.with_role::<VideoDecodeRole>(
             [MediaCodecId::Av1],
-            NamedFactory::new(RegistrationId::new(ids::AV1_RAV1D)?, "zenavif-rav1d-0.2", f),
+            NamedFactory::new(
+                zencodec::advanced::RegistrationId::new(ids::AV1_RAV1D)?,
+                "zenavif-rav1d-0.2",
+                f,
+            ),
         )?;
     }
     #[cfg(feature = "vp8")]
@@ -305,7 +333,11 @@ pub fn register_video_decoders(mut set: CodecSet) -> Result<CodecSet, Registrati
             Arc::new(zenvp8::media::Vp8DecodeFactory);
         set = set.with_role::<VideoDecodeRole>(
             [MediaCodecId::Vp8],
-            NamedFactory::new(RegistrationId::new(ids::VP8_ZENVP8)?, "zenvp8-0.1", f),
+            NamedFactory::new(
+                zencodec::advanced::RegistrationId::new(ids::VP8_ZENVP8)?,
+                "zenvp8-0.1",
+                f,
+            ),
         )?;
     }
     #[cfg(feature = "vp9")]
@@ -315,7 +347,7 @@ pub fn register_video_decoders(mut set: CodecSet) -> Result<CodecSet, Registrati
         set = set.with_role::<VideoDecodeRole>(
             [MediaCodecId::Vp9],
             NamedFactory::new(
-                RegistrationId::new(ids::VP9_RUSTY_VP9)?,
+                zencodec::advanced::RegistrationId::new(ids::VP9_RUSTY_VP9)?,
                 "zenvp9-rusty_vp9-0.3.0",
                 f,
             ),
@@ -339,7 +371,7 @@ pub fn register_video_encoders(mut set: CodecSet) -> Result<CodecSet, Registrati
         set = set.with_role::<VideoEncodeRole>(
             [MediaCodecId::Av1],
             NamedFactory::new(
-                RegistrationId::new(ids::AV1_ZENRAV1E)?,
+                zencodec::advanced::RegistrationId::new(ids::AV1_ZENRAV1E)?,
                 "zenavif-zenrav1e-0.2",
                 f,
             ),
@@ -351,7 +383,11 @@ pub fn register_video_encoders(mut set: CodecSet) -> Result<CodecSet, Registrati
             Arc::new(zenvp8::media::Vp8EncodeFactory::new());
         set = set.with_role::<VideoEncodeRole>(
             [MediaCodecId::Vp8],
-            NamedFactory::new(RegistrationId::new(ids::VP8_ZENVP8)?, "zenvp8-enc-0.1", f),
+            NamedFactory::new(
+                zencodec::advanced::RegistrationId::new(ids::VP8_ZENVP8)?,
+                "zenvp8-enc-0.1",
+                f,
+            ),
         )?;
     }
     #[cfg(feature = "vp9-encode")]
@@ -361,7 +397,7 @@ pub fn register_video_encoders(mut set: CodecSet) -> Result<CodecSet, Registrati
         set = set.with_role::<VideoEncodeRole>(
             [MediaCodecId::Vp9],
             NamedFactory::new(
-                RegistrationId::new(ids::VP9_RUSTY_VP9)?,
+                zencodec::advanced::RegistrationId::new(ids::VP9_RUSTY_VP9)?,
                 "zenvp9-rusty_vp9-enc-0.3.0",
                 f,
             ),
@@ -435,7 +471,7 @@ mod builtin_mux_identity_tests {
             .with_role::<MuxRole>(
                 [ContainerId::Webm],
                 NamedFactory::new(
-                    RegistrationId::new(ids::ZENWEBM).unwrap(),
+                    zencodec::advanced::RegistrationId::new(ids::ZENWEBM).unwrap(),
                     "spoof",
                     fresh_webm,
                 ),
@@ -444,7 +480,7 @@ mod builtin_mux_identity_tests {
             .with_role::<MuxRole>(
                 [ContainerId::Ivf],
                 NamedFactory::new(
-                    RegistrationId::new(ids::ZENIVF).unwrap(),
+                    zencodec::advanced::RegistrationId::new(ids::ZENIVF).unwrap(),
                     "spoof",
                     fresh_ivf,
                 ),
