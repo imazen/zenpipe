@@ -444,9 +444,9 @@ fn jxl_hdr_fixture_decode_preserves_10bit_pixel_width() {
     // zenjxl decode preserves bit depth: 10-bit source surfaces as U16.
     // Verified empirically via probe.
     assert_ne!(
-        fmt.layout.sample,
+        fmt.layout().sample(),
         SampleType::U8,
         "10-bit HDR JXL must not narrow to U8; got {:?}",
-        fmt.layout.sample
+        fmt.layout().sample()
     );
 }

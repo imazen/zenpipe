@@ -6,8 +6,10 @@
 
 #![cfg(feature = "png")]
 
+use zencodec::time::FrameDuration;
 use zencodec::{Metadata, Orientation};
 use zencodecs::{DecodeRequest, EncodeRequest, ImageFormat};
+use zenmeta::exif::{Exif, TextEncoding};
 use zenpixels::{PixelFormat, PixelView};
 
 const W: u32 = 7;
@@ -51,7 +53,7 @@ fn displayed(px: &[u8], o: Orientation) -> (u32, u32, Vec<[u8; 3]>) {
 
 /// RGB samples of a decoded RGB8 or RGBA8 image.
 fn rgb(px: &PixelView<'_>) -> (u32, u32, Vec<[u8; 3]>) {
-    let n = px.format().layout.order.channels();
+    let n = px.format().layout().order().channels();
     assert!(n == 3 || n == 4, "{:?}", px.format());
     let mut out = Vec::new();
     for y in 0..px.height() {
@@ -63,11 +65,8 @@ fn rgb(px: &PixelView<'_>) -> (u32, u32, Vec<[u8; 3]>) {
     (px.width(), px.height(), out)
 }
 
-// `Exif::to_bytes` is deprecated on zencodec main; the registry zencodec
-// this crate builds against has no other writer.
-#[allow(deprecated)]
 fn exif_with(o: Orientation) -> Vec<u8> {
-    let mut e = zencodec::exif::Exif::new(zencodec::exif::TextEncoding::Ascii);
+    let mut e = Exif::new(TextEncoding::Ascii);
     e.set_orientation(o);
     e.to_bytes()
 }
@@ -139,7 +138,8 @@ fn animation_encodes_write_every_frame_upright() {
                 .animation_frame_encoder(W, H)
                 .unwrap();
             for f in &frames {
-                enc.push_frame(slice(f), 100, None).unwrap();
+                enc.push_frame(slice(f), FrameDuration::from_millis(100), None)
+                    .unwrap();
             }
             let bytes = enc.finish(None).unwrap().into_vec();
 
