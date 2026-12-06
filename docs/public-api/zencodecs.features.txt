@@ -9,35 +9,66 @@
 
 ## summary
 #
-#   pub modules                                 5
-#   pub types (struct/enum/trait/alias)        11
-#   free functions                              3
-#   inherent methods                           47
-#   struct fields                              15
-#   enum variants                              40
-#   re-exports                                 33
-#   trait roster entries (type × trait)        23
-#   auto-trait-complete types                   5
-#   auto-trait exceptions                       4
+#   pub modules                                11
+#   pub types (struct/enum/trait/alias)        12
+#   free functions                              4
+#   inherent methods                           62
+#   struct fields                              29
+#   enum variants                              42
+#   re-exports                                101
+#   trait roster entries (type × trait)        29
+#   auto-trait-complete types                   6
+#   auto-trait exceptions                       5
 #
 # per-module pub lines:
-#   (root)                           31
+#   (root)                           67
 #   checked_transcode                69
-#   config                           20
+#   config                           88
 #   gainmap                          16
 #   metadata                         18
+#   transcode                         3
 
-## items (151 lines)
+## items (258 lines)
 
+pub use BmpDecodeJob
+pub use BmpDecoderConfig
+pub use BmpEncodeJob
+pub use BmpEncoderConfig
+pub use FarbfeldDecodeJob
+pub use FarbfeldDecoderConfig
+pub use FarbfeldEncodeJob
+pub use FarbfeldEncoderConfig
 pub use GainMap
 pub use GainMapMetadata
+pub use GifDecodeJob
+pub use GifDecoderConfig
+pub use GifEncodeJob
+pub use GifEncoderConfig
 pub use HeicDecodeJob
 pub use HeicDecoderConfig
+pub use JpegDecodeJob
+pub use JpegDecoderConfig
+pub use JpegEncodeJob
+pub use JpegEncoderConfig
+pub use JxlDecodeJob
+pub use JxlDecoderConfig
 pub use JxlEncodeJob
 pub use JxlEncoderConfig
+pub use PngDecodeJob
+pub use PngDecoderConfig
+pub use PngEncodeJob
+pub use PngEncoderConfig
+pub use PnmDecodeJob
+pub use PnmDecoderConfig
+pub use PnmEncodeJob
+pub use PnmEncoderConfig
 pub use RawDecodeConfig
 pub use RawDecoderConfig
 pub use UltraHdrExtras
+pub use WebpDecodeJob
+pub use WebpDecoderConfig
+pub use WebpEncodeJob
+pub use WebpEncoderConfig
 pub mod checked_transcode
 pub mod checked_transcode::publication
 pub struct checked_transcode::publication::PublicationError
@@ -110,6 +141,40 @@ pub fn checked_transcode::TranscodeRequest::with_strip_rows(self, u32) -> Self
 pub async fn checked_transcode::TranscodeRequest::transcode_async<S: zencodec_io::tokio_io::AsyncSource + ?core::marker::Sized>(&self, &zencodec::set::CodecSet, &mut S) -> core::result::Result<zencodec::operation::Outcome<zencodec::output::EncodeOutput>, whereat::at::At<checked_transcode::Error>>
 pub async fn checked_transcode::TranscodeRequest::transcode_async_with<S, R>(&self, &zencodec::set::CodecSet, &mut S, &mut R) -> core::result::Result<zencodec::operation::Outcome<zencodec::output::EncodeOutput>, whereat::at::At<checked_transcode::Error>> where S: zencodec_io::tokio_io::AsyncSource + ?core::marker::Sized, R: zencodec::operation::binding::OperationPolicy + ?core::marker::Sized
 pub fn checked_transcode::TranscodeRequest::transcode_for_publication<R: zencodec::operation::binding::OperationPolicy + ?core::marker::Sized>(&self, &zencodec::set::CodecSet, &[u8], &mut R) -> core::result::Result<checked_transcode::publication::VerifiedOutput, whereat::at::At<checked_transcode::Error>>
+pub mod config::avif_decode
+pub use config::avif_decode::DecoderConfig
+pub mod config::avif_encode
+pub use config::avif_encode::EncodeAlphaMode
+pub use config::avif_encode::EncodeBitDepth
+pub use config::avif_encode::EncodeColorModel
+pub use config::avif_encode::EncoderConfig
+pub mod config::gif
+pub use config::gif::EncoderConfig
+pub mod config::jpeg
+pub use config::jpeg::ChromaSubsampling
+pub use config::jpeg::ChromaUpsampling
+pub use config::jpeg::ColorMode
+pub use config::jpeg::DecodeConfig
+pub use config::jpeg::DecodedExtras
+pub use config::jpeg::EncoderConfig
+pub use config::jpeg::Exif
+pub use config::jpeg::ExifFields
+pub use config::jpeg::HuffmanStrategy
+pub use config::jpeg::JpegEncodeRequest
+pub use config::jpeg::JpegInfo
+pub use config::jpeg::JpegPixelLayout
+pub use config::jpeg::LosslessTransform
+pub use config::jpeg::MpfDirectory
+pub use config::jpeg::MpfEntry
+pub use config::jpeg::MpfImageType
+pub use config::jpeg::Orientation
+pub use config::jpeg::OutputTarget
+pub use config::jpeg::PreserveConfig
+pub use config::jpeg::PreservedMpfImage
+pub use config::jpeg::PreservedSegment
+pub use config::jpeg::Quality
+pub use config::jpeg::SegmentType
+pub use config::jpeg::Strictness
 pub mod config::jpeg::ultrahdr
 pub use config::jpeg::ultrahdr::AdaptiveTonemapper
 pub use config::jpeg::ultrahdr::GainMap
@@ -125,11 +190,45 @@ pub use config::jpeg::ultrahdr::create_hdr_reconstructor
 pub use config::jpeg::ultrahdr::encode_ultrahdr
 pub use config::jpeg::ultrahdr::encode_ultrahdr_with_tonemapper
 pub use config::jpeg::ultrahdr::encode_with_gainmap
+pub mod config::png_codec
+pub use config::png_codec::Compression
+pub use config::png_codec::Filter
 pub mod config::raw
 pub use config::raw::DemosaicMethod
 pub use config::raw::RawDecodeConfig
+pub mod config::webp
+pub use config::webp::DecodeConfig
+pub use config::webp::LosslessConfig
+pub use config::webp::LossyConfig
+pub use config::webp::Preset
+pub use config::webp::UpsamplingMethod
+pub use config::webp::WebpPixelLayout
+pub config::CodecConfig::avif_alpha_quality: core::option::Option<f32>
+pub config::CodecConfig::avif_decoder: core::option::Option<alloc::boxed::Box<zenavif::config::DecoderConfig>>
+pub config::CodecConfig::avif_quality: core::option::Option<f32>
+pub config::CodecConfig::avif_speed: core::option::Option<u8>
+pub config::CodecConfig::gif_encoder: core::option::Option<alloc::boxed::Box<zengif::encode::config::EncoderConfig>>
+pub config::CodecConfig::jpeg_decoder: core::option::Option<alloc::boxed::Box<zenjpeg::decode::config::DecodeConfig>>
+pub config::CodecConfig::jpeg_encoder: core::option::Option<alloc::boxed::Box<zenjpeg::encode::encoder_config::EncoderConfig>>
+pub config::CodecConfig::png_compression: core::option::Option<zenpng::types::Compression>
+pub config::CodecConfig::png_filter: core::option::Option<zenpng::types::Filter>
 pub config::CodecConfig::raw_decoder: core::option::Option<alloc::boxed::Box<zenraw::decode::RawDecodeConfig>>
+pub config::CodecConfig::webp_decoder: core::option::Option<alloc::boxed::Box<zenwebp::decoder::api::DecodeConfig>>
+pub config::CodecConfig::webp_lossless: core::option::Option<alloc::boxed::Box<zenwebp::encoder::config::LosslessConfig>>
+pub config::CodecConfig::webp_lossy: core::option::Option<alloc::boxed::Box<zenwebp::encoder::config::LossyConfig>>
+pub fn config::CodecConfig::with_avif_alpha_quality(self, f32) -> Self
+pub fn config::CodecConfig::with_avif_decoder(self, zenavif::config::DecoderConfig) -> Self
+pub fn config::CodecConfig::with_avif_quality(self, f32) -> Self
+pub fn config::CodecConfig::with_avif_speed(self, u8) -> Self
+pub fn config::CodecConfig::with_gif_encoder(self, zengif::encode::config::EncoderConfig) -> Self
+pub fn config::CodecConfig::with_jpeg_decoder(self, zenjpeg::decode::config::DecodeConfig) -> Self
+pub fn config::CodecConfig::with_jpeg_encoder(self, zenjpeg::encode::encoder_config::EncoderConfig) -> Self
+pub fn config::CodecConfig::with_png_compression(self, zenpng::types::Compression) -> Self
+pub fn config::CodecConfig::with_png_filter(self, zenpng::types::Filter) -> Self
 pub fn config::CodecConfig::with_raw_decoder(self, zenraw::decode::RawDecodeConfig) -> Self
+pub fn config::CodecConfig::with_webp_decoder(self, zenwebp::decoder::api::DecodeConfig) -> Self
+pub fn config::CodecConfig::with_webp_lossless(self, zenwebp::encoder::config::LosslessConfig) -> Self
+pub fn config::CodecConfig::with_webp_lossy(self, zenwebp::encoder::config::LossyConfig) -> Self
 pub use gainmap::GainMap
 pub use gainmap::GainMapMetadata
 pub gainmap::GainMapSource::Precomputed
@@ -139,7 +238,7 @@ pub gainmap::DecodedGainMap::base_is_hdr: bool
 pub gainmap::DecodedGainMap::gain_map: ultrahdr_core::types::GainMap
 pub gainmap::DecodedGainMap::metadata: ultrahdr_core::types::GainMapMetadata
 pub gainmap::DecodedGainMap::source_format: zencodec::format::ImageFormat
-pub fn gainmap::DecodedGainMap::params(&self) -> zencodec::gainmap::GainMapParams
+pub fn gainmap::DecodedGainMap::params(&self) -> zenpixels::color::GainMapMetadata
 pub fn gainmap::DecodedGainMap::to_gain_map_info(&self) -> zencodec::gainmap::GainMapInfo
 pub mod metadata
 pub use metadata::Action
@@ -160,10 +259,15 @@ pub fn metadata::ScrubRequest<'a>::with_policy(self, zencodec::metadata::Metadat
 pub fn metadata::ScrubRequest<'a>::with_pulse(self, core::option::Option<&'a dyn how_far::pulse::Pulse>) -> Self
 pub fn metadata::ScrubRequest<'a>::with_services(self, &'a dyn zencodec::metadata_rewrite::Services) -> Self
 pub fn metadata::ScrubRequest<'a>::with_xmp_editing(self, bool) -> Self
+pub transcode::TranscodeOptions::tone_map: core::option::Option<ToneMapPolicy>
+pub fn transcode::TranscodeOptions::with_tone_map_policy(self, ToneMapPolicy) -> Self
 pub enum GainMapSource<'a> [also: gainmap]
 pub GainMapSource::Precomputed
 pub GainMapSource::Precomputed::gain_map: &'a ultrahdr_core::types::GainMap
 pub GainMapSource::Precomputed::metadata: &'a ultrahdr_core::types::GainMapMetadata
+#[non_exhaustive] pub enum ToneMapPolicy
+pub ToneMapPolicy::Bt2408
+pub ToneMapPolicy::Preserve
 pub fn DecodeRequest<'a>::decode_gain_map(self) -> Result<(zencodec::output::DecodeOutput, core::option::Option<gainmap::DecodedGainMap>)>
 pub fn DecodeRequest<'a>::extract_raw_preview(&self) -> core::option::Option<alloc::vec::Vec<u8>>
 pub fn DecodeRequest<'a>::read_raw_metadata(&self) -> core::option::Option<zenraw::exif::ExifMetadata>
@@ -172,17 +276,22 @@ pub DecodedGainMap::base_is_hdr: bool
 pub DecodedGainMap::gain_map: ultrahdr_core::types::GainMap
 pub DecodedGainMap::metadata: ultrahdr_core::types::GainMapMetadata
 pub DecodedGainMap::source_format: zencodec::format::ImageFormat
-pub fn gainmap::DecodedGainMap::params(&self) -> zencodec::gainmap::GainMapParams
+pub fn gainmap::DecodedGainMap::params(&self) -> zenpixels::color::GainMapMetadata
 pub fn gainmap::DecodedGainMap::to_gain_map_info(&self) -> zencodec::gainmap::GainMapInfo
 pub fn EncodeRequest<'a>::encode_ultrahdr_rgb_f32(self, imgref::ImgRef<'_, rgb::formats::rgb::Rgb<f32>>) -> Result<zencodec::output::EncodeOutput>
 pub fn EncodeRequest<'a>::encode_ultrahdr_rgba_f32(self, imgref::ImgRef<'_, rgb::formats::rgba::Rgba<f32>>) -> Result<zencodec::output::EncodeOutput>
 pub fn EncodeRequest<'a>::with_gain_map(self, gainmap::GainMapSource<'a>) -> Self
 pub fn EncodeRequest<'a>::with_gainmap_quality(self, f32) -> Self
+pub fn EncodeRequest<'a>::with_tone_map_policy(self, ToneMapPolicy) -> Self
+pub TranscodeOptions::tone_map: core::option::Option<ToneMapPolicy>
+pub fn transcode::TranscodeOptions::with_tone_map_policy(self, ToneMapPolicy) -> Self
 pub fn decode_gain_map(&[u8], &AllowedFormats) -> Result<(zencodec::output::DecodeOutput, core::option::Option<gainmap::DecodedGainMap>)>
+pub fn jpeg_codec_config_for_preset(&str, f32) -> core::option::Option<config::CodecConfig>
 pub fn transcode_to_hdr_pq_png(&[u8], &AllowedFormats, core::option::Option<f32>) -> Result<core::option::Option<alloc::vec::Vec<u8>>> [also: gainmap]
 
-## trait impls (8 types)
+## trait impls (9 types)
 
+ToneMapPolicy: Clone, Copy, Debug, Default, Eq, PartialEq
 checked_transcode::Error: Debug, Display, Error
 checked_transcode::Refusal: Clone, Copy, Debug, Display, Eq, Error, PartialEq
 checked_transcode::Stage: Clone, Copy, Debug, Eq, PartialEq
@@ -194,8 +303,14 @@ metadata::ScrubRequest<'a>: Clone
 
 ## auto traits
 
-5 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
+6 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
 checked_transcode::Error: !RefUnwindSafe !UnwindSafe
 checked_transcode::TranscodeRequest: !RefUnwindSafe !UnwindSafe
 checked_transcode::publication::PublicationError: !RefUnwindSafe !UnwindSafe
+config::CodecConfig: !Freeze !RefUnwindSafe !Send !Sync !Unpin !UnwindSafe
 metadata::ScrubRequest<'a>: !RefUnwindSafe !Send !Sync !UnwindSafe
+
+## removed by features (2 lines)
+
+impl core::panic::unwind_safe::RefUnwindSafe for config::CodecConfig
+impl core::panic::unwind_safe::UnwindSafe for config::CodecConfig

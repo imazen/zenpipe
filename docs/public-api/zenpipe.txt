@@ -6,62 +6,50 @@
 # impls omitted; re-export duplicates annotated `[also: path]`.
 # DO NOT EDIT BY HAND — commit regenerated changes with the code.
 #
-# files: zenpipe.txt 1340 lines (supported surface) | zenpipe.features.txt 216 added (features: job,job-ultrahdr,nodes-all,io-tokio,json-schema) | zenpipe.internal.txt 32 lines (32 hidden + 0 excluded-feature)
+# files: zenpipe.txt 884 lines (supported surface) | zenpipe.features.txt 1072 added (features: job,job-ultrahdr,nodes-all,io-tokio,json-schema) | zenpipe.internal.txt 42 lines (42 hidden + 0 excluded-feature)
 
 ## summary
 #
-#   pub modules                                21
-#   pub types (struct/enum/trait/alias)       193
-#   pub consts/statics                         45
-#   free functions                             41
-#   inherent methods                          317
-#   struct fields                             470
-#   enum variants                              61
-#   re-exports                                 34
-#   trait roster entries (type × trait)       355
-#   auto-trait-complete types                 122
-#   auto-trait exceptions                      37
+#   pub modules                                15
+#   pub types (struct/enum/trait/alias)       114
+#   pub consts/statics                         16
+#   free functions                              8
+#   inherent methods                          216
+#   struct fields                             281
+#   enum variants                             138
+#   re-exports                                 29
+#   trait roster entries (type × trait)       199
+#   auto-trait-complete types                  52
+#   auto-trait exceptions                      23
 #
 # per-module pub lines:
-#   (root)                          200
+#   (root)                           95
 #   animation                        23
-#   bridge                           55
-#   cache                            30
-#   codec                            13
+#   cache                            18
+#   canonical                       291
+#   codec                            14
 #   format                           18
-#   graph                           115
-#   limits                           42
-#   lossless                          5
+#   graph                           109
+#   limits                           39
 #   ops                              15
-#   orchestrate                      49
-#   riapi                             2
-#   session                           1
 #   sidecar                          25
-#   sources                          80
-#   srcset                            2
-#   tiles                            92
-#   trace                           169
+#   sources                          62
+#   tiles                            73
 #   watermark                        35
-#   zennode_defs                    211
 
-## items (1157 lines)
+## items (789 lines)
 
 pub mod zenpipe
 pub use AlphaMode
 pub use AlphaPolicy
 pub use ChannelOrder
-pub use CmsBackend
-pub use CmsTransform
 pub use ColorOrigin
 pub use ColorSpace
 pub use ConvertPolicy
 pub use HlgMode
 pub use ImageFormat
-pub use MoxCms
 pub use PixelFormat
 pub use Primaries
-pub use QualityIntent
-pub use QualityProfile
 pub use RowPlan
 pub use SampleLayout
 pub use SampleType
@@ -93,54 +81,6 @@ pub fn animation::FrameSource::new_with_pulse(alloc::boxed::Box<dyn zencodec::tr
 pub fn animation::transcode(alloc::boxed::Box<dyn zencodec::traits::dyn_decoding::DynAnimationFrameDecoder>, alloc::boxed::Box<dyn zencodec::traits::dyn_encoding::DynAnimationFrameEncoder>, u32, u32, zenpixels::color::PixelFormat, impl core::ops::function::FnMut(alloc::boxed::Box<dyn Source>, u32) -> PipeResult<alloc::boxed::Box<dyn Source>>) -> PipeResult<zencodec::output::EncodeOutput>
 pub fn animation::transcode_with_pulse(alloc::boxed::Box<dyn zencodec::traits::dyn_decoding::DynAnimationFrameDecoder>, alloc::boxed::Box<dyn zencodec::traits::dyn_encoding::DynAnimationFrameEncoder>, u32, u32, zenpixels::color::PixelFormat, impl core::ops::function::FnMut(alloc::boxed::Box<dyn Source>, u32) -> PipeResult<alloc::boxed::Box<dyn Source>>, core::option::Option<&dyn how_far::pulse::Pulse>) -> PipeResult<zencodec::output::EncodeOutput>
 pub fn animation::transcode_with_pulse_and_limits(alloc::boxed::Box<dyn zencodec::traits::dyn_decoding::DynAnimationFrameDecoder>, alloc::boxed::Box<dyn zencodec::traits::dyn_encoding::DynAnimationFrameEncoder>, u32, u32, zenpixels::color::PixelFormat, impl core::ops::function::FnMut(alloc::boxed::Box<dyn Source>, u32) -> PipeResult<alloc::boxed::Box<dyn Source>>, core::option::Option<&dyn how_far::pulse::Pulse>, core::option::Option<u32>) -> PipeResult<zencodec::output::EncodeOutput>
-pub mod bridge
-pub mod bridge::ordering
-pub bridge::ordering::OptimizationLevel::Lossless
-pub bridge::ordering::OptimizationLevel::None
-pub bridge::ordering::OptimizationLevel::Speed
-pub bridge::OptimizationLevel::Lossless
-pub bridge::OptimizationLevel::None
-pub bridge::OptimizationLevel::Speed
-pub struct bridge::CompileResult
-pub bridge::CompileResult::bridge_trace: core::option::Option<trace::BridgeTrace>
-pub bridge::CompileResult::decode_config: DecodeConfig
-pub bridge::CompileResult::decode_nodes: alloc::vec::Vec<alloc::boxed::Box<dyn zennode::traits::NodeInstance>>
-pub bridge::CompileResult::encode_config: EncodeConfig
-pub bridge::CompileResult::encode_nodes: alloc::vec::Vec<alloc::boxed::Box<dyn zennode::traits::NodeInstance>>
-pub bridge::CompileResult::graph: graph::PipelineGraph
-pub bridge::DagNode::inputs: alloc::vec::Vec<usize>
-pub bridge::DagNode::instance: alloc::boxed::Box<dyn zennode::traits::NodeInstance>
-pub bridge::DecodeConfig::color_intent: alloc::string::String
-pub bridge::DecodeConfig::hdr_mode: alloc::string::String
-pub bridge::DecodeConfig::min_size: u32
-pub fn DecodeConfig::from_nodes(&[alloc::boxed::Box<dyn zennode::traits::NodeInstance>]) -> Self
-pub bridge::EncodeConfig::codec_params: core::option::Option<alloc::boxed::Box<dyn zennode::traits::NodeInstance>>
-pub bridge::EncodeConfig::dpr: f32
-pub bridge::EncodeConfig::format: core::option::Option<alloc::string::String>
-pub bridge::EncodeConfig::lossless: core::option::Option<bool>
-pub bridge::EncodeConfig::quality_profile: core::option::Option<alloc::string::String>
-pub fn EncodeConfig::from_nodes(&[alloc::boxed::Box<dyn zennode::traits::NodeInstance>]) -> Self
-pub fn EncodeConfig::resolve_profile(&self) -> zencodecs::quality::QualityProfile
-pub fn EncodeConfig::resolve_quality(&self) -> zencodecs::quality::QualityIntent
-pub bridge::MaterializedImage::decode_config: DecodeConfig
-pub bridge::MaterializedImage::encode_config: EncodeConfig
-pub bridge::MaterializedImage::pixels: sources::MaterializedSource
-pub bridge::PipelineResult::decode_config: DecodeConfig
-pub bridge::PipelineResult::encode_config: EncodeConfig
-pub bridge::PipelineResult::source: alloc::boxed::Box<dyn Source>
-pub fn bridge::PipelineResult::materialize(self) -> PipeResult<bridge::MaterializedImage>
-pub trait bridge::NodeConverter: core::marker::Send + core::marker::Sync
-pub fn bridge::NodeConverter::can_convert(&self, &str) -> bool
-pub fn bridge::NodeConverter::convert(&self, &dyn zennode::traits::NodeInstance) -> PipeResult<graph::NodeOp>
-pub fn bridge::NodeConverter::convert_group(&self, &[&dyn zennode::traits::NodeInstance]) -> PipeResult<graph::NodeOp>
-pub fn bridge::NodeConverter::fuse_group(&self, &[&dyn zennode::traits::NodeInstance]) -> PipeResult<core::option::Option<graph::NodeOp>>
-pub fn bridge::build_pipeline(alloc::boxed::Box<dyn Source>, &[alloc::boxed::Box<dyn zennode::traits::NodeInstance>], &[&dyn bridge::NodeConverter]) -> PipeResult<bridge::PipelineResult>
-pub fn bridge::build_pipeline_dag(alloc::vec::Vec<(usize, alloc::boxed::Box<dyn Source>)>, &[DagNode], &[&dyn bridge::NodeConverter]) -> PipeResult<bridge::PipelineResult>
-pub fn bridge::build_pipeline_traced(alloc::boxed::Box<dyn Source>, &[alloc::boxed::Box<dyn zennode::traits::NodeInstance>], &[&dyn bridge::NodeConverter], &trace::TraceConfig) -> PipeResult<(bridge::PipelineResult, trace::FullPipelineTrace)>
-pub fn bridge::build_riapi_trace(&str, &[zennode::kv::KvEntrySnapshot], &[alloc::boxed::Box<dyn zennode::traits::NodeInstance>], &[zennode::kv::KvWarning]) -> trace::RiapiTrace
-pub fn bridge::compile_nodes(&[alloc::boxed::Box<dyn zennode::traits::NodeInstance>], &[&dyn bridge::NodeConverter], u32, u32, core::option::Option<&trace::TraceConfig>) -> PipeResult<bridge::CompileResult>
-pub fn bridge::record_dag_snapshot(&mut trace::BridgeTrace, &str, &[alloc::boxed::Box<dyn zennode::traits::NodeInstance>], alloc::vec::Vec<(u32, u32, &str)>, u32, &str) -> u32
-pub fn bridge::record_snapshot(&mut trace::BridgeTrace, &str, &[alloc::boxed::Box<dyn zennode::traits::NodeInstance>], u32, &str) -> u32
 pub mod cache
 pub fn cache::CachedPixels::byte_size(&self) -> usize
 pub fn cache::CachedPixels::data(&self) -> &[u8]
@@ -150,16 +90,279 @@ pub fn cache::CachedPixels::height(&self) -> u32
 pub fn cache::CachedPixels::source(&self) -> cache::CacheSource
 pub fn cache::CachedPixels::stride(&self) -> usize
 pub fn cache::CachedPixels::width(&self) -> u32
-pub cache::PipelineCache::cached_format: zenpixels::color::PixelFormat
-pub cache::PipelineCache::cached_height: u32
-pub cache::PipelineCache::cached_width: u32
-pub cache::PipelineCache::encode_config: EncodeConfig
-pub cache::PipelineCache::metadata: core::option::Option<zencodec::metadata::Metadata>
-pub cache::PipelineCache::pixels: cache::CachedPixels
-pub cache::PipelineCache::prefix_key: u64
-pub cache::PipelineCache::sidecar: core::option::Option<sidecar::ProcessedSidecar>
-pub fn PipelineCache::matches(&self, u64) -> bool
-pub fn PipelineCache::source(&self) -> cache::CacheSource
+pub mod canonical
+pub mod canonical::graph
+pub canonical::graph::BlendKind::Copy
+pub canonical::graph::BlendKind::Multiply
+pub canonical::graph::BlendKind::Screen
+pub canonical::graph::BlendKind::SourceOver
+pub canonical::graph::ColorIngestMode::Assign
+pub canonical::graph::ColorIngestMode::Convert
+pub canonical::graph::ColorIngestMode::KeepTagged
+pub canonical::graph::FilterNodeOp::Blur
+pub canonical::graph::FilterNodeOp::Blur::sigma: f32
+pub canonical::graph::FilterNodeOp::Blur::src: canonical::graph::ImageId
+pub canonical::graph::FilterNodeOp::Contrast
+pub canonical::graph::FilterNodeOp::Contrast::amount: f32
+pub canonical::graph::FilterNodeOp::Contrast::src: canonical::graph::ImageId
+pub canonical::graph::FilterNodeOp::Exposure
+pub canonical::graph::FilterNodeOp::Exposure::src: canonical::graph::ImageId
+pub canonical::graph::FilterNodeOp::Exposure::stops: f32
+pub canonical::graph::FilterNodeOp::Grayscale
+pub canonical::graph::FilterNodeOp::Grayscale::src: canonical::graph::ImageId
+pub canonical::graph::FilterNodeOp::Saturation
+pub canonical::graph::FilterNodeOp::Saturation::amount: f32
+pub canonical::graph::FilterNodeOp::Saturation::src: canonical::graph::ImageId
+pub canonical::graph::FilterNodeOp::Sepia
+pub canonical::graph::FilterNodeOp::Sepia::amount: f32
+pub canonical::graph::FilterNodeOp::Sepia::src: canonical::graph::ImageId
+pub canonical::graph::FilterNodeOp::Sharpen
+pub canonical::graph::FilterNodeOp::Sharpen::amount: f32
+pub canonical::graph::FilterNodeOp::Sharpen::radius: f32
+pub canonical::graph::FilterNodeOp::Sharpen::src: canonical::graph::ImageId
+pub canonical::graph::FilterNodeOp::Vibrance
+pub canonical::graph::FilterNodeOp::Vibrance::amount: f32
+pub canonical::graph::FilterNodeOp::Vibrance::src: canonical::graph::ImageId
+pub canonical::graph::GeometryOp::Constrain
+pub canonical::graph::GeometryOp::Constrain::constraint: zenlayout::constraint::Constraint
+pub canonical::graph::GeometryOp::Constrain::kernel: canonical::graph::ResizeKernel
+pub canonical::graph::GeometryOp::Constrain::linear_light: bool
+pub canonical::graph::GeometryOp::Constrain::src: canonical::graph::ImageId
+pub canonical::graph::GeometryOp::Crop
+pub canonical::graph::GeometryOp::Crop::rect: zenlayout::constraint::Rect
+pub canonical::graph::GeometryOp::Crop::src: canonical::graph::ImageId
+pub canonical::graph::GeometryOp::ExtendCanvas
+pub canonical::graph::GeometryOp::ExtendCanvas::canvas: zenlayout::constraint::Size
+pub canonical::graph::GeometryOp::ExtendCanvas::fill_rgba: [u8; 4]
+pub canonical::graph::GeometryOp::ExtendCanvas::offset_x: i32
+pub canonical::graph::GeometryOp::ExtendCanvas::offset_y: i32
+pub canonical::graph::GeometryOp::ExtendCanvas::src: canonical::graph::ImageId
+pub canonical::graph::GeometryOp::Orient
+pub canonical::graph::GeometryOp::Orient::orientation: zenpixels::orientation::Orientation
+pub canonical::graph::GeometryOp::Orient::src: canonical::graph::ImageId
+pub canonical::graph::GeometryOp::Resize
+pub canonical::graph::GeometryOp::Resize::height: core::option::Option<u32>
+pub canonical::graph::GeometryOp::Resize::kernel: canonical::graph::ResizeKernel
+pub canonical::graph::GeometryOp::Resize::linear_light: bool
+pub canonical::graph::GeometryOp::Resize::src: canonical::graph::ImageId
+pub canonical::graph::GeometryOp::Resize::width: core::option::Option<u32>
+pub canonical::graph::GraphError::CycleDetected
+pub canonical::graph::GraphError::DuplicateOutputSlot(alloc::string::String)
+pub canonical::graph::GraphError::ForeignOrInvalidHandle
+pub canonical::graph::GraphError::GraphTooLarge
+pub canonical::graph::GraphError::InvalidEdge(alloc::string::String)
+pub canonical::graph::GraphError::InvalidParameter(alloc::string::String)
+pub canonical::graph::GraphError::InvalidSlotName(alloc::string::String)
+pub canonical::graph::GraphError::NoOutputs
+pub canonical::graph::ImageOp::Canvas
+pub canonical::graph::ImageOp::Canvas::fill_rgba: [u8; 4]
+pub canonical::graph::ImageOp::Canvas::size: zenlayout::constraint::Size
+pub canonical::graph::ImageOp::ColorIngest(canonical::graph::ColorIngestOp)
+pub canonical::graph::ImageOp::ColorSpace(canonical::graph::ColorSpaceOp)
+pub canonical::graph::ImageOp::Composite(canonical::graph::CompositeOp)
+pub canonical::graph::ImageOp::Decode(canonical::graph::DecodeNodeOp)
+pub canonical::graph::ImageOp::Filter(canonical::graph::FilterNodeOp)
+pub canonical::graph::ImageOp::GainMap(canonical::graph::GainMapNodeOp)
+pub canonical::graph::ImageOp::Geometry(canonical::graph::GeometryOp)
+pub canonical::graph::ImageOp::MakeGainMap(canonical::graph::MakeGainMapOp)
+pub canonical::graph::ImageOp::ToneMap(canonical::graph::ToneMapNodeOp)
+pub canonical::graph::OutputOp::Encode(alloc::boxed::Box<canonical::graph::EncodeNodeOp>)
+pub canonical::graph::OutputOp::Pixels
+pub canonical::graph::OutputOp::Pixels::format: core::option::Option<zenpixels::color::PixelFormat>
+pub canonical::graph::OutputOp::Pixels::slot: canonical::graph::SlotName
+pub canonical::graph::OutputOp::Pixels::src: canonical::graph::ImageId
+pub canonical::graph::ResizeKernel::CatmullRom
+pub canonical::graph::ResizeKernel::Lanczos3
+pub canonical::graph::ResizeKernel::Linear
+pub canonical::graph::ResizeKernel::Nearest
+pub canonical::graph::ResizeKernel::Robidoux
+pub canonical::graph::CanonicalJob::diagnostics: alloc::vec::Vec<alloc::string::String>
+pub canonical::graph::CanonicalJob::max_dimension: core::option::Option<u32>
+pub canonical::graph::CanonicalJob::max_output_bytes: core::option::Option<u64>
+pub fn canonical::graph::CanonicalJob::from_graph(canonical::graph::Graph) -> Self
+pub const fn canonical::graph::CanonicalJob::graph(&self) -> &canonical::graph::Graph [also: (root)]
+pub canonical::graph::ColorIngestOp::mode: canonical::graph::ColorIngestMode
+pub canonical::graph::ColorIngestOp::src: canonical::graph::ImageId
+pub canonical::graph::ColorIngestOp::strict_invalid_icc: bool
+pub canonical::graph::ColorIngestOp::target: core::option::Option<zenpixels::color::ColorSpace>
+pub canonical::graph::ColorSpaceOp::src: canonical::graph::ImageId
+pub canonical::graph::ColorSpaceOp::to: zenpixels::color::PixelFormat
+pub canonical::graph::CompositeOp::blend: canonical::graph::BlendKind
+pub canonical::graph::CompositeOp::canvas: canonical::graph::ImageId
+pub canonical::graph::CompositeOp::foreground: canonical::graph::ImageId
+pub canonical::graph::CompositeOp::opacity: f32
+pub canonical::graph::CompositeOp::x: i32
+pub canonical::graph::CompositeOp::y: i32
+pub canonical::graph::DecodeNodeOp::select_frame: core::option::Option<u64>
+pub canonical::graph::DecodeNodeOp::slot: canonical::graph::SlotName
+pub canonical::graph::EncodeNodeOp::slot: canonical::graph::SlotName
+pub canonical::graph::EncodeNodeOp::src: canonical::graph::ImageId
+pub canonical::graph::GainMapNodeOp::drop_map: bool
+pub canonical::graph::GainMapNodeOp::src: canonical::graph::ImageId
+pub fn canonical::graph::Graph::input_slots(&self) -> alloc::vec::Vec<&canonical::graph::SlotName>
+pub fn canonical::graph::Graph::node(&self, canonical::graph::ImageId) -> core::option::Option<&canonical::graph::ImageOp>
+pub fn canonical::graph::Graph::nodes(&self) -> &[canonical::graph::ImageOp]
+pub fn canonical::graph::Graph::output_slots(&self) -> alloc::vec::Vec<&canonical::graph::SlotName>
+pub fn canonical::graph::Graph::outputs(&self) -> &[canonical::graph::OutputOp]
+pub fn canonical::graph::GraphBuilder::finish(self) -> core::result::Result<canonical::graph::Graph, canonical::graph::GraphError>
+pub fn canonical::graph::GraphBuilder::image(&mut self, canonical::graph::ImageOp) -> core::result::Result<canonical::graph::ImageId, canonical::graph::GraphError>
+pub fn canonical::graph::GraphBuilder::new() -> Self
+pub fn canonical::graph::GraphBuilder::output(&mut self, canonical::graph::OutputOp) -> core::result::Result<(), canonical::graph::GraphError>
+pub const fn canonical::graph::ImageId::index(self) -> usize [also: (root)]
+pub canonical::graph::MakeGainMapOp::alternate: canonical::graph::ImageId
+pub canonical::graph::MakeGainMapOp::base: canonical::graph::ImageId
+pub canonical::graph::MakeGainMapOp::primaries: zenpixels::color::Primaries
+pub canonical::graph::MakeGainMapOp::white: zenpixels::hdr::DiffuseWhite
+pub fn canonical::graph::SlotName::as_str(&self) -> &str
+pub fn canonical::graph::SlotName::new(&str) -> core::result::Result<Self, canonical::graph::GraphError>
+pub canonical::graph::ToneMapNodeOp::src: canonical::graph::ImageId
+pub canonical::graph::ToneMapNodeOp::white: zenpixels::hdr::DiffuseWhite
+pub const canonical::graph::MAX_GRAPH_NODES: usize
+pub const canonical::graph::MAX_GRAPH_OUTPUTS: usize
+#[non_exhaustive] pub enum canonical::BlendKind [also: canonical::graph]
+pub canonical::BlendKind::Copy
+pub canonical::BlendKind::Multiply
+pub canonical::BlendKind::Screen
+pub canonical::BlendKind::SourceOver
+pub enum canonical::ColorIngestMode [also: canonical::graph]
+pub canonical::ColorIngestMode::Assign
+pub canonical::ColorIngestMode::Convert
+pub canonical::ColorIngestMode::KeepTagged
+#[non_exhaustive] pub enum canonical::FilterNodeOp [also: canonical::graph]
+pub canonical::FilterNodeOp::Blur
+pub canonical::FilterNodeOp::Blur::sigma: f32
+pub canonical::FilterNodeOp::Blur::src: canonical::graph::ImageId
+pub canonical::FilterNodeOp::Contrast
+pub canonical::FilterNodeOp::Contrast::amount: f32
+pub canonical::FilterNodeOp::Contrast::src: canonical::graph::ImageId
+pub canonical::FilterNodeOp::Exposure
+pub canonical::FilterNodeOp::Exposure::src: canonical::graph::ImageId
+pub canonical::FilterNodeOp::Exposure::stops: f32
+pub canonical::FilterNodeOp::Grayscale
+pub canonical::FilterNodeOp::Grayscale::src: canonical::graph::ImageId
+pub canonical::FilterNodeOp::Saturation
+pub canonical::FilterNodeOp::Saturation::amount: f32
+pub canonical::FilterNodeOp::Saturation::src: canonical::graph::ImageId
+pub canonical::FilterNodeOp::Sepia
+pub canonical::FilterNodeOp::Sepia::amount: f32
+pub canonical::FilterNodeOp::Sepia::src: canonical::graph::ImageId
+pub canonical::FilterNodeOp::Sharpen
+pub canonical::FilterNodeOp::Sharpen::amount: f32
+pub canonical::FilterNodeOp::Sharpen::radius: f32
+pub canonical::FilterNodeOp::Sharpen::src: canonical::graph::ImageId
+pub canonical::FilterNodeOp::Vibrance
+pub canonical::FilterNodeOp::Vibrance::amount: f32
+pub canonical::FilterNodeOp::Vibrance::src: canonical::graph::ImageId
+#[non_exhaustive] pub enum canonical::GeometryOp [also: canonical::graph]
+pub canonical::GeometryOp::Constrain
+pub canonical::GeometryOp::Constrain::constraint: zenlayout::constraint::Constraint
+pub canonical::GeometryOp::Constrain::kernel: canonical::graph::ResizeKernel
+pub canonical::GeometryOp::Constrain::linear_light: bool
+pub canonical::GeometryOp::Constrain::src: canonical::graph::ImageId
+pub canonical::GeometryOp::Crop
+pub canonical::GeometryOp::Crop::rect: zenlayout::constraint::Rect
+pub canonical::GeometryOp::Crop::src: canonical::graph::ImageId
+pub canonical::GeometryOp::ExtendCanvas
+pub canonical::GeometryOp::ExtendCanvas::canvas: zenlayout::constraint::Size
+pub canonical::GeometryOp::ExtendCanvas::fill_rgba: [u8; 4]
+pub canonical::GeometryOp::ExtendCanvas::offset_x: i32
+pub canonical::GeometryOp::ExtendCanvas::offset_y: i32
+pub canonical::GeometryOp::ExtendCanvas::src: canonical::graph::ImageId
+pub canonical::GeometryOp::Orient
+pub canonical::GeometryOp::Orient::orientation: zenpixels::orientation::Orientation
+pub canonical::GeometryOp::Orient::src: canonical::graph::ImageId
+pub canonical::GeometryOp::Resize
+pub canonical::GeometryOp::Resize::height: core::option::Option<u32>
+pub canonical::GeometryOp::Resize::kernel: canonical::graph::ResizeKernel
+pub canonical::GeometryOp::Resize::linear_light: bool
+pub canonical::GeometryOp::Resize::src: canonical::graph::ImageId
+pub canonical::GeometryOp::Resize::width: core::option::Option<u32>
+#[non_exhaustive] pub enum canonical::GraphError [also: canonical::graph]
+pub canonical::GraphError::CycleDetected
+pub canonical::GraphError::DuplicateOutputSlot(alloc::string::String)
+pub canonical::GraphError::ForeignOrInvalidHandle
+pub canonical::GraphError::GraphTooLarge
+pub canonical::GraphError::InvalidEdge(alloc::string::String)
+pub canonical::GraphError::InvalidParameter(alloc::string::String)
+pub canonical::GraphError::InvalidSlotName(alloc::string::String)
+pub canonical::GraphError::NoOutputs
+#[non_exhaustive] pub enum canonical::ImageOp [also: canonical::graph]
+pub canonical::ImageOp::Canvas
+pub canonical::ImageOp::Canvas::fill_rgba: [u8; 4]
+pub canonical::ImageOp::Canvas::size: zenlayout::constraint::Size
+pub canonical::ImageOp::ColorIngest(canonical::graph::ColorIngestOp)
+pub canonical::ImageOp::ColorSpace(canonical::graph::ColorSpaceOp)
+pub canonical::ImageOp::Composite(canonical::graph::CompositeOp)
+pub canonical::ImageOp::Decode(canonical::graph::DecodeNodeOp)
+pub canonical::ImageOp::Filter(canonical::graph::FilterNodeOp)
+pub canonical::ImageOp::GainMap(canonical::graph::GainMapNodeOp)
+pub canonical::ImageOp::Geometry(canonical::graph::GeometryOp)
+pub canonical::ImageOp::MakeGainMap(canonical::graph::MakeGainMapOp)
+pub canonical::ImageOp::ToneMap(canonical::graph::ToneMapNodeOp)
+#[non_exhaustive] pub enum canonical::OutputOp [also: canonical::graph]
+pub canonical::OutputOp::Encode(alloc::boxed::Box<canonical::graph::EncodeNodeOp>)
+pub canonical::OutputOp::Pixels
+pub canonical::OutputOp::Pixels::format: core::option::Option<zenpixels::color::PixelFormat>
+pub canonical::OutputOp::Pixels::slot: canonical::graph::SlotName
+pub canonical::OutputOp::Pixels::src: canonical::graph::ImageId
+#[non_exhaustive] pub enum canonical::ResizeKernel [also: canonical::graph]
+pub canonical::ResizeKernel::CatmullRom
+pub canonical::ResizeKernel::Lanczos3
+pub canonical::ResizeKernel::Linear
+pub canonical::ResizeKernel::Nearest
+pub canonical::ResizeKernel::Robidoux
+pub struct canonical::CanonicalJob [also: canonical::graph]
+pub canonical::CanonicalJob::diagnostics: alloc::vec::Vec<alloc::string::String>
+pub canonical::CanonicalJob::max_dimension: core::option::Option<u32>
+pub canonical::CanonicalJob::max_output_bytes: core::option::Option<u64>
+pub fn canonical::graph::CanonicalJob::from_graph(canonical::graph::Graph) -> Self
+pub struct canonical::ColorIngestOp [also: canonical::graph]
+pub canonical::ColorIngestOp::mode: canonical::graph::ColorIngestMode
+pub canonical::ColorIngestOp::src: canonical::graph::ImageId
+pub canonical::ColorIngestOp::strict_invalid_icc: bool
+pub canonical::ColorIngestOp::target: core::option::Option<zenpixels::color::ColorSpace>
+pub struct canonical::ColorSpaceOp [also: canonical::graph]
+pub canonical::ColorSpaceOp::src: canonical::graph::ImageId
+pub canonical::ColorSpaceOp::to: zenpixels::color::PixelFormat
+pub struct canonical::CompositeOp [also: canonical::graph]
+pub canonical::CompositeOp::blend: canonical::graph::BlendKind
+pub canonical::CompositeOp::canvas: canonical::graph::ImageId
+pub canonical::CompositeOp::foreground: canonical::graph::ImageId
+pub canonical::CompositeOp::opacity: f32
+pub canonical::CompositeOp::x: i32
+pub canonical::CompositeOp::y: i32
+pub struct canonical::DecodeNodeOp [also: canonical::graph]
+pub canonical::DecodeNodeOp::select_frame: core::option::Option<u64>
+pub canonical::DecodeNodeOp::slot: canonical::graph::SlotName
+pub struct canonical::EncodeNodeOp [also: canonical::graph]
+pub canonical::EncodeNodeOp::slot: canonical::graph::SlotName
+pub canonical::EncodeNodeOp::src: canonical::graph::ImageId
+pub struct canonical::GainMapNodeOp [also: canonical::graph]
+pub canonical::GainMapNodeOp::drop_map: bool
+pub canonical::GainMapNodeOp::src: canonical::graph::ImageId
+pub struct canonical::Graph [also: canonical::graph]
+pub fn canonical::graph::Graph::input_slots(&self) -> alloc::vec::Vec<&canonical::graph::SlotName>
+pub fn canonical::graph::Graph::node(&self, canonical::graph::ImageId) -> core::option::Option<&canonical::graph::ImageOp>
+pub fn canonical::graph::Graph::nodes(&self) -> &[canonical::graph::ImageOp]
+pub fn canonical::graph::Graph::output_slots(&self) -> alloc::vec::Vec<&canonical::graph::SlotName>
+pub fn canonical::graph::Graph::outputs(&self) -> &[canonical::graph::OutputOp]
+pub struct canonical::GraphBuilder [also: canonical::graph]
+pub fn canonical::graph::GraphBuilder::finish(self) -> core::result::Result<canonical::graph::Graph, canonical::graph::GraphError>
+pub fn canonical::graph::GraphBuilder::image(&mut self, canonical::graph::ImageOp) -> core::result::Result<canonical::graph::ImageId, canonical::graph::GraphError>
+pub fn canonical::graph::GraphBuilder::new() -> Self
+pub fn canonical::graph::GraphBuilder::output(&mut self, canonical::graph::OutputOp) -> core::result::Result<(), canonical::graph::GraphError>
+pub struct canonical::ImageId [also: canonical::graph]
+pub struct canonical::MakeGainMapOp [also: canonical::graph]
+pub canonical::MakeGainMapOp::alternate: canonical::graph::ImageId
+pub canonical::MakeGainMapOp::base: canonical::graph::ImageId
+pub canonical::MakeGainMapOp::primaries: zenpixels::color::Primaries
+pub canonical::MakeGainMapOp::white: zenpixels::hdr::DiffuseWhite
+pub struct canonical::SlotName(_) [also: canonical::graph]
+pub fn canonical::graph::SlotName::as_str(&self) -> &str
+pub fn canonical::graph::SlotName::new(&str) -> core::result::Result<Self, canonical::graph::GraphError>
+pub struct canonical::ToneMapNodeOp [also: canonical::graph]
+pub canonical::ToneMapNodeOp::src: canonical::graph::ImageId
+pub canonical::ToneMapNodeOp::white: zenpixels::hdr::DiffuseWhite
 pub mod codec
 pub struct codec::DecoderSource<'a>
 pub fn codec::DecoderSource<'a>::new(alloc::boxed::Box<(dyn zencodec::traits::dyn_decoding::DynStreamingDecoder + 'a)>) -> PipeResult<Self>
@@ -167,7 +370,8 @@ pub fn codec::DecoderSource<'a>::with_format(alloc::boxed::Box<(dyn zencodec::tr
 pub struct codec::EncoderSink<'a>
 pub fn codec::EncoderSink<'a>::begin(&mut self, u32, u32) -> PipeResult<zencodec::output::OutputTiming>
 pub fn codec::EncoderSink<'a>::consume_output(&mut self, usize)
-pub fn codec::EncoderSink<'a>::new(alloc::boxed::Box<(dyn zencodec::traits::dyn_encoding::DynEncoder + core::marker::Send + 'a)>, zenpixels::color::PixelFormat) -> Self
+pub fn codec::EncoderSink<'a>::from_row_encoder(alloc::boxed::Box<(dyn zencodec::traits::dyn_encoding::DynRowEncoder + 'a)>, zenpixels::color::PixelFormat) -> Self
+pub fn codec::EncoderSink<'a>::new(alloc::boxed::Box<(dyn zencodec::traits::dyn_encoding::DynEncodeJob + core::marker::Send + 'a)>, zenpixels::color::PixelFormat) -> Self
 pub fn codec::EncoderSink<'a>::output_timing(&self) -> core::option::Option<zencodec::output::OutputTiming>
 pub fn codec::EncoderSink<'a>::pending_output(&self) -> &[u8]
 pub fn codec::EncoderSink<'a>::preferred_strip_height(&self) -> u32
@@ -248,10 +452,6 @@ pub graph::NodeOp::FillRect::x1: u32
 pub graph::NodeOp::FillRect::x2: u32
 pub graph::NodeOp::FillRect::y1: u32
 pub graph::NodeOp::FillRect::y2: u32
-pub graph::NodeOp::Filter(zenfilters::pipeline::Pipeline)
-pub graph::NodeOp::IccTransform
-pub graph::NodeOp::IccTransform::dst_icc: alloc::rcs::arc::Arc<[u8]>
-pub graph::NodeOp::IccTransform::src_icc: alloc::rcs::arc::Arc<[u8]>
 pub graph::NodeOp::Layout
 pub graph::NodeOp::Layout::filter: zenresize::filter::Filter
 pub graph::NodeOp::Layout::plan: zenlayout::plan::LayoutPlan
@@ -261,7 +461,7 @@ pub graph::NodeOp::LayoutComposite::plan: zenlayout::plan::LayoutPlan
 pub graph::NodeOp::Materialize
 pub graph::NodeOp::Materialize::label: &'static str
 pub graph::NodeOp::Materialize::transform: graph::MaterializeTransform
-pub graph::NodeOp::Orient(zenlayout::orientation::Orientation)
+pub graph::NodeOp::Orient(zenpixels::orientation::Orientation)
 pub graph::NodeOp::Output
 pub graph::NodeOp::Overlay
 pub graph::NodeOp::Overlay::blend_mode: core::option::Option<zenblend::BlendMode>
@@ -286,7 +486,6 @@ pub struct graph::PipelineGraph
 pub fn graph::PipelineGraph::add_edge(&mut self, graph::NodeId, graph::NodeId, graph::EdgeKind)
 pub fn graph::PipelineGraph::add_node(&mut self, graph::NodeOp) -> graph::NodeId
 pub fn graph::PipelineGraph::compile(self, hashbrown::map::HashMap<graph::NodeId, alloc::boxed::Box<dyn Source>>) -> PipeResult<alloc::boxed::Box<dyn Source>>
-pub fn graph::PipelineGraph::compile_traced(self, hashbrown::map::HashMap<graph::NodeId, alloc::boxed::Box<dyn Source>>, &trace::TraceConfig) -> graph::TracedPipelineResult
 pub fn graph::PipelineGraph::estimate(&self, &hashbrown::map::HashMap<graph::NodeId, graph::SourceInfo>) -> PipeResult<graph::ResourceEstimate>
 pub fn graph::PipelineGraph::new() -> Self
 pub fn graph::PipelineGraph::validate(&self) -> PipeResult<()>
@@ -301,12 +500,10 @@ pub fn graph::ResourceEstimate::peak_memory_bytes(&self) -> u64
 pub graph::SourceInfo::format: zenpixels::color::PixelFormat
 pub graph::SourceInfo::height: u32
 pub graph::SourceInfo::width: u32
-pub type graph::AnalyzeBuilder = alloc::boxed::Box<(dyn core::ops::function::FnOnce(sources::MaterializedSource, core::option::Option<trace::TraceAppender>) -> PipeResult<alloc::boxed::Box<dyn Source>> + core::marker::Send)>
+pub type graph::AnalyzeBuilder = alloc::boxed::Box<(dyn core::ops::function::FnOnce(sources::MaterializedSource) -> PipeResult<alloc::boxed::Box<dyn Source>> + core::marker::Send)>
 pub type graph::MaterializeTransform = alloc::boxed::Box<(dyn core::ops::function::FnOnce(&mut alloc::vec::Vec<u8>, &mut u32, &mut u32, &mut zenpixels::color::PixelFormat) + core::marker::Send)>
 pub type graph::NodeId = usize
-pub type graph::TracedPipelineResult = PipeResult<(alloc::boxed::Box<dyn Source>, alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<trace::PipelineTrace>>)>
 pub mod limits
-pub limits::Limits::max_duration: core::option::Option<core::time::Duration>
 pub limits::Limits::max_frames: core::option::Option<u32>
 pub limits::Limits::max_height: core::option::Option<u32>
 pub limits::Limits::max_memory_bytes: core::option::Option<u64>
@@ -321,7 +518,6 @@ pub fn limits::Limits::check_dimensions(&self, u32, u32) -> PipeResult<()>
 pub fn limits::Limits::check_frames(&self, u32) -> PipeResult<()>
 pub fn limits::Limits::check_total_pixels(&self, u64) -> PipeResult<()>
 pub fn limits::Limits::to_codec_limits(&self) -> zencodec::limits::ResourceLimits
-pub fn limits::Limits::with_max_duration(self, core::time::Duration) -> Self
 pub fn limits::Limits::with_max_frames(self, u32) -> Self
 pub fn limits::Limits::with_max_height(self, u32) -> Self
 pub fn limits::Limits::with_max_memory_bytes(self, u64) -> Self
@@ -332,12 +528,6 @@ pub fn limits::Limits::with_max_width(self, u32) -> Self
 pub fn limits::checked_buffer_size(u32, u32, usize) -> PipeResult<usize>
 pub fn limits::checked_dim_add(u32, u32) -> PipeResult<u32>
 pub fn limits::checked_stride_buffer(usize, u32) -> PipeResult<usize>
-pub mod lossless
-pub struct lossless::LosslessResult
-pub lossless::LosslessResult::data: alloc::vec::Vec<u8>
-pub lossless::LosslessResult::height: u32
-pub lossless::LosslessResult::width: u32
-pub fn lossless::try_lossless_jpeg_with_pulse(&[u8], &[alloc::boxed::Box<dyn zennode::traits::NodeInstance>], &EncodeConfig, u8, core::option::Option<&dyn how_far::pulse::Pulse>) -> core::result::Result<core::option::Option<lossless::LosslessResult>, PipeError>
 pub mod ops
 pub struct ops::MatteFlattenOp
 pub fn ops::MatteFlattenOp::new(u8, u8, u8) -> Self
@@ -354,59 +544,11 @@ pub fn ops::PixelOp::apply(&mut self, &[u8], &mut [u8], u32, u32)
 pub fn ops::PixelOp::as_row_plan(&self) -> core::option::Option<&zenpixels_convert::plan::RowPlan>
 pub fn ops::PixelOp::input_format(&self) -> zenpixels::color::PixelFormat
 pub fn ops::PixelOp::output_format(&self) -> zenpixels::color::PixelFormat
-pub mod orchestrate
-pub orchestrate::ProcessConfig::converters: &'a [&'a dyn bridge::NodeConverter]
-pub orchestrate::ProcessConfig::hdr_mode: &'a str
-pub orchestrate::ProcessConfig::limits: core::option::Option<&'a limits::Limits>
-pub orchestrate::ProcessConfig::nodes: &'a [alloc::boxed::Box<dyn zennode::traits::NodeInstance>]
-pub orchestrate::ProcessConfig::source_info: &'a orchestrate::SourceImageInfo
-pub orchestrate::ProcessConfig::trace_config: core::option::Option<&'a trace::TraceConfig>
-pub fn orchestrate::ProcessConfig<'a>::new(&'a [alloc::boxed::Box<dyn zennode::traits::NodeInstance>], &'a orchestrate::SourceImageInfo) -> Self
-pub fn orchestrate::ProcessConfig<'a>::with_converters(self, &'a [&'a dyn bridge::NodeConverter]) -> Self
-pub fn orchestrate::ProcessConfig<'a>::with_hdr_mode(self, &'a str) -> Self
-pub fn orchestrate::ProcessConfig<'a>::with_limits(self, &'a limits::Limits) -> Self
-pub fn orchestrate::ProcessConfig<'a>::with_trace_config(self, &'a trace::TraceConfig) -> Self
-pub orchestrate::ProcessedImage::decode_config: DecodeConfig
-pub orchestrate::ProcessedImage::encode_config: EncodeConfig
-pub orchestrate::ProcessedImage::metadata: core::option::Option<zencodec::metadata::Metadata>
-pub orchestrate::ProcessedImage::primary: sources::MaterializedSource
-pub orchestrate::ProcessedImage::sidecar: core::option::Option<sidecar::ProcessedSidecar>
-pub orchestrate::ProcessedImage::trace: core::option::Option<trace::FullPipelineTrace>
-pub fn orchestrate::ProcessedImage::format(&self) -> zenpixels::color::PixelFormat
-pub fn orchestrate::ProcessedImage::height(&self) -> u32
-pub fn orchestrate::ProcessedImage::width(&self) -> u32
-pub orchestrate::SourceImageInfo::exif_orientation: u8
-pub orchestrate::SourceImageInfo::format: zenpixels::color::PixelFormat
-pub orchestrate::SourceImageInfo::has_alpha: bool
-pub orchestrate::SourceImageInfo::has_animation: bool
-pub orchestrate::SourceImageInfo::has_gain_map: bool
-pub orchestrate::SourceImageInfo::height: u32
-pub orchestrate::SourceImageInfo::is_hdr: bool
-pub orchestrate::SourceImageInfo::metadata: core::option::Option<zencodec::metadata::Metadata>
-pub orchestrate::SourceImageInfo::width: u32
-pub orchestrate::StreamingOutput::encode_config: EncodeConfig
-pub orchestrate::StreamingOutput::metadata: core::option::Option<zencodec::metadata::Metadata>
-pub orchestrate::StreamingOutput::sidecar: core::option::Option<sidecar::ProcessedSidecar>
-pub orchestrate::StreamingOutput::source: alloc::boxed::Box<dyn Source>
-pub orchestrate::StreamingOutput::trace: core::option::Option<trace::FullPipelineTrace>
-pub fn orchestrate::process(alloc::boxed::Box<dyn Source>, &orchestrate::ProcessConfig<'_>) -> PipeResult<orchestrate::ProcessedImage>
-pub fn orchestrate::process_with_sidecar(alloc::boxed::Box<dyn Source>, &orchestrate::ProcessConfig<'_>, core::option::Option<sidecar::SidecarStream>) -> PipeResult<orchestrate::ProcessedImage>
-pub fn orchestrate::stream(alloc::boxed::Box<dyn Source>, &orchestrate::ProcessConfig<'_>, core::option::Option<sidecar::SidecarStream>) -> PipeResult<orchestrate::StreamingOutput>
-pub mod riapi
-pub fn riapi::preprocess_querystring(&str) -> (alloc::string::String, alloc::vec::Vec<alloc::string::String>)
-pub fn riapi::riapi_order(&mut [alloc::boxed::Box<dyn zennode::traits::NodeInstance>])
 pub mod session
-pub fn Session::cache_len(&self) -> usize
-pub fn Session::clear(&mut self)
-pub fn Session::current_bytes(&self) -> usize
-pub fn Session::memory_budget(&self) -> usize
-pub fn Session::new(usize) -> Self
-pub fn Session::stream(&mut self, alloc::boxed::Box<dyn Source>, &orchestrate::ProcessConfig<'_>, core::option::Option<sidecar::SidecarStream>, u64) -> PipeResult<orchestrate::StreamingOutput>
-pub fn Session::stream_with_pulse(&mut self, alloc::boxed::Box<dyn Source>, &orchestrate::ProcessConfig<'_>, core::option::Option<sidecar::SidecarStream>, u64, core::option::Option<&dyn how_far::pulse::Pulse>) -> PipeResult<orchestrate::StreamingOutput>
 pub mod sidecar
 #[non_exhaustive] pub enum sidecar::SidecarKind
 pub sidecar::SidecarKind::GainMap
-pub sidecar::SidecarKind::GainMap::params: zencodec::gainmap::GainMapParams
+pub sidecar::SidecarKind::GainMap::params: zenpixels::color::GainMapMetadata
 pub struct sidecar::ProcessedSidecar
 pub sidecar::ProcessedSidecar::kind: sidecar::SidecarKind
 pub sidecar::ProcessedSidecar::pixels: sources::MaterializedSource
@@ -454,8 +596,6 @@ pub struct sources::ExpandCanvasSource
 pub fn sources::ExpandCanvasSource::fill(&self) -> sources::CanvasFill
 pub fn sources::ExpandCanvasSource::new(alloc::boxed::Box<dyn Source>, u32, u32, i32, i32, [u8; 4]) -> PipeResult<Self>
 pub fn sources::ExpandCanvasSource::with_fill(self, sources::CanvasFill) -> Self
-pub struct sources::FilterSource
-pub fn sources::FilterSource::new(alloc::boxed::Box<dyn Source>, zenfilters::pipeline::Pipeline) -> PipeResult<Self>
 pub struct sources::FlipHSource
 pub fn sources::FlipHSource::new(alloc::boxed::Box<dyn Source>) -> Self
 pub struct sources::IccTransformSource
@@ -490,29 +630,10 @@ pub fn sources::TeeSource::height(&self) -> u32
 pub fn sources::TeeSource::new(alloc::boxed::Box<dyn Source>) -> PipeResult<Self>
 pub fn sources::TeeSource::new_checked(alloc::boxed::Box<dyn Source>, &limits::Limits) -> PipeResult<Self>
 pub fn sources::TeeSource::width(&self) -> u32
-pub struct sources::TempFileSource
-pub fn sources::TempFileSource::bytes_on_disk(&self) -> u64
-pub fn sources::TempFileSource::from_source(alloc::boxed::Box<dyn Source>, u32) -> PipeResult<Self>
-pub fn sources::TempFileSource::from_source_in(&std::path::Path, alloc::boxed::Box<dyn Source>, u32) -> PipeResult<Self>
-pub fn sources::TempFileSource::passes(&self) -> u32
-pub fn sources::TempFileSource::path(&self) -> &std::path::Path
-pub fn sources::TempFileSource::rewind(&mut self)
-pub fn sources::TempFileSource::spool_dir() -> std::path::PathBuf
-pub struct sources::TracingSource
-pub fn sources::TracingSource::new(alloc::boxed::Box<dyn Source>, &trace::TraceEntry, core::option::Option<std::path::PathBuf>) -> Self
-pub fn sources::TracingSource::with_memory(self, alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<trace::MemoryLedger>>, alloc::string::String, u64, alloc::string::String) -> Self
-pub fn sources::TracingSource::with_strip_events(self, bool) -> Self
-pub fn sources::TracingSource::with_timing(self, alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<trace::NodeTiming>>) -> Self
 pub struct sources::TransformSource
 pub fn sources::TransformSource::new(alloc::boxed::Box<dyn Source>) -> Self
 pub fn sources::TransformSource::push(self, impl ops::PixelOp + 'static) -> Self
 pub fn sources::TransformSource::push_boxed(self, alloc::boxed::Box<dyn ops::PixelOp>) -> Self
-pub struct sources::WindowedFilterSource
-pub fn sources::WindowedFilterSource::new(alloc::boxed::Box<dyn Source>, zenfilters::pipeline::Pipeline, u32) -> PipeResult<Self>
-pub const sources::DEFAULT_OVERLAP: u32
-pub mod srcset
-pub fn srcset::expand_srcset(&str) -> alloc::string::String
-pub fn srcset::parse_srcset(&str) -> alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>
 pub mod tiles
 #[non_exhaustive] pub enum tiles::PyramidGeometry
 pub tiles::PyramidGeometry::PaddedSquare
@@ -523,9 +644,6 @@ pub struct tiles::DziLayout
 pub tiles::DziLayout::ext: alloc::string::String
 pub tiles::DziLayout::name: alloc::string::String
 pub fn tiles::DziLayout::new(impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> Self
-pub struct tiles::FsStore
-pub fn tiles::FsStore::new(impl core::convert::Into<std::path::PathBuf>) -> Self
-pub fn tiles::FsStore::root(&self) -> &std::path::Path
 pub struct tiles::GoogleMapsLayout
 pub tiles::GoogleMapsLayout::ext: alloc::string::String
 pub fn tiles::GoogleMapsLayout::new(impl core::convert::Into<alloc::string::String>) -> Self
@@ -546,16 +664,6 @@ pub struct tiles::MemoryTileWriter
 pub tiles::MemoryTileWriter::levels: alloc::vec::Vec<tiles::LevelInfo>
 pub tiles::MemoryTileWriter::tiles: alloc::collections::btree::map::BTreeMap<tiles::TileKey, tiles::StoredTile>
 pub fn tiles::MemoryTileWriter::finished(&self) -> bool
-pub struct tiles::PyramidWriter<L: tiles::TileLayout, S: tiles::TileStore>
-pub fn tiles::PyramidWriter<L, S>::into_store(self) -> S
-pub fn tiles::PyramidWriter<L, S>::layout(&self) -> &L
-pub fn tiles::PyramidWriter<L, S>::new(L, S, impl core::ops::function::Fn(tiles::TileRef<'_>) -> PipeResult<alloc::vec::Vec<u8>> + core::marker::Send + core::marker::Sync + 'static) -> Self
-pub fn tiles::PyramidWriter<L, S>::store(&self) -> &S
-pub fn tiles::PyramidWriter<L, S>::tiles_skipped(&self) -> u64
-pub fn tiles::PyramidWriter<L, S>::tiles_written(&self) -> u64
-pub fn tiles::PyramidWriter<L, S>::with_skip_blanks(self, [u8; 4], u8) -> Self
-pub fn tiles::PyramidWriter<L, S>::with_threads(self, usize) -> Self
-pub fn tiles::PyramidWriter<L, S>::set_image_size(&mut self, u32, u32)
 pub struct tiles::TilePyramidConfig
 pub tiles::TilePyramidConfig::geometry: tiles::PyramidGeometry
 pub tiles::TilePyramidConfig::overlap: u32
@@ -567,7 +675,6 @@ pub fn tiles::TilePyramidConfig::new(u32, u32) -> Self
 pub fn tiles::TilePyramidConfig::with_geometry(self, tiles::PyramidGeometry) -> Self
 pub fn tiles::TilePyramidConfig::zoomify() -> Self
 pub struct tiles::TilePyramidSink<W: tiles::TileWriter>
-pub fn tiles::TilePyramidSink<tiles::PyramidWriter<L, S>>::with_pyramid_writer(u32, u32, zenpixels::color::PixelFormat, tiles::TilePyramidConfig, tiles::PyramidWriter<L, S>) -> PipeResult<Self>
 pub fn tiles::TilePyramidSink<W>::buffer_bytes_estimate(&self) -> u64
 pub fn tiles::TilePyramidSink<W>::canvas_size(&self) -> (u32, u32)
 pub fn tiles::TilePyramidSink<W>::into_writer(self) -> W
@@ -584,10 +691,6 @@ pub tiles::TileRef::level: u32
 pub tiles::TileRef::row: u32
 pub tiles::TileRef::width: u32
 pub fn tiles::TileRef<'_>::is_blank(&self, &[u8], u8) -> bool
-pub struct tiles::ZipStore<W: core::io::write::Write + core::marker::Send>
-pub fn tiles::ZipStore<W>::entry_count(&self) -> usize
-pub fn tiles::ZipStore<W>::into_inner(self) -> PipeResult<W>
-pub fn tiles::ZipStore<W>::new(W) -> Self
 pub struct tiles::ZoomifyLayout
 pub tiles::ZoomifyLayout::ext: alloc::string::String
 pub fn tiles::ZoomifyLayout::new(impl core::convert::Into<alloc::string::String>) -> Self
@@ -604,178 +707,7 @@ pub fn tiles::TileWriter::finish(&mut self) -> PipeResult<()>
 pub fn tiles::TileWriter::write_tile(&mut self, tiles::TileRef<'_>) -> PipeResult<()>
 pub fn tiles::TileWriter::write_tile_row(&mut self, &[tiles::TileRef<'_>]) -> PipeResult<()>
 pub type tiles::StoredTile = (u32, u32, alloc::vec::Vec<u8>)
-pub type tiles::TileEncoder = alloc::rcs::arc::Arc<(dyn core::ops::function::Fn(tiles::TileRef<'_>) -> PipeResult<alloc::vec::Vec<u8>> + core::marker::Send + core::marker::Sync)>
 pub type tiles::TileKey = (u32, u32, u32)
-pub mod trace
-pub enum trace::ExecutionPhase
-pub trace::ExecutionPhase::Compilation
-pub trace::ExecutionPhase::Execution
-pub struct trace::BridgeNodeInfo
-pub trace::BridgeNodeInfo::coalesce_group: core::option::Option<alloc::string::String>
-pub trace::BridgeNodeInfo::role: alloc::string::String
-pub trace::BridgeNodeInfo::schema_id: alloc::string::String
-pub struct trace::BridgeStepTrace
-pub trace::BridgeStepTrace::converter: alloc::string::String
-pub trace::BridgeStepTrace::kind: alloc::string::String
-pub trace::BridgeStepTrace::notes: alloc::vec::Vec<alloc::string::String>
-pub trace::BridgeStepTrace::produced_ops: alloc::vec::Vec<alloc::string::String>
-pub trace::BridgeStepTrace::source_nodes: alloc::vec::Vec<alloc::string::String>
-pub struct trace::BridgeTrace
-pub trace::BridgeTrace::decode_nodes: alloc::vec::Vec<alloc::string::String>
-pub trace::BridgeTrace::encode_nodes: alloc::vec::Vec<alloc::string::String>
-pub trace::BridgeTrace::input_nodes: alloc::vec::Vec<trace::BridgeNodeInfo>
-pub trace::BridgeTrace::pixel_nodes: alloc::vec::Vec<alloc::string::String>
-pub trace::BridgeTrace::snapshots: alloc::vec::Vec<trace::DagSnapshot>
-pub trace::BridgeTrace::source_dims: (u32, u32)
-pub trace::BridgeTrace::steps: alloc::vec::Vec<trace::BridgeStepTrace>
-pub struct trace::DagSnapshot
-pub trace::DagSnapshot::edges: alloc::vec::Vec<trace::DagSnapshotEdge>
-pub trace::DagSnapshot::label: alloc::string::String
-pub trace::DagSnapshot::nodes: alloc::vec::Vec<trace::DagSnapshotNode>
-pub trace::DagSnapshot::reason: alloc::string::String
-pub struct trace::DagSnapshotEdge
-pub trace::DagSnapshotEdge::from: u32
-pub trace::DagSnapshotEdge::kind: alloc::string::String
-pub trace::DagSnapshotEdge::to: u32
-pub fn trace::DagSnapshotEdge::canvas(u32, u32) -> Self
-pub fn trace::DagSnapshotEdge::input(u32, u32) -> Self
-pub struct trace::DagSnapshotNode
-pub trace::DagSnapshotNode::added: bool
-pub trace::DagSnapshotNode::kind: alloc::string::String
-pub trace::DagSnapshotNode::label: alloc::string::String
-pub trace::DagSnapshotNode::merged_from: alloc::vec::Vec<u32>
-pub trace::DagSnapshotNode::origin: core::option::Option<alloc::string::String>
-pub trace::DagSnapshotNode::position: usize
-pub trace::DagSnapshotNode::removed: bool
-pub trace::DagSnapshotNode::uid: u32
-pub struct trace::ExecutionTrace
-pub trace::ExecutionTrace::memory: alloc::vec::Vec<trace::MemorySnapshot>
-pub trace::ExecutionTrace::peak_memory_bytes: u64
-pub trace::ExecutionTrace::phases: alloc::vec::Vec<(trace::ExecutionPhase, core::time::Duration)>
-pub trace::ExecutionTrace::slowest_strip: core::option::Option<trace::SlowestStrip>
-pub trace::ExecutionTrace::total_duration: core::time::Duration
-pub trace::ExecutionTrace::total_strips: u32
-pub fn trace::ExecutionTrace::from_graph(&trace::PipelineTrace) -> Self
-pub struct trace::FullPipelineTrace
-pub trace::FullPipelineTrace::bridge: core::option::Option<trace::BridgeTrace>
-pub trace::FullPipelineTrace::execution: core::option::Option<trace::ExecutionTrace>
-pub trace::FullPipelineTrace::graph: trace::PipelineTrace
-pub trace::FullPipelineTrace::riapi: core::option::Option<trace::RiapiTrace>
-pub fn trace::FullPipelineTrace::finish_execution(&mut self) -> &trace::ExecutionTrace
-pub fn trace::FullPipelineTrace::memory_timeline(&self) -> alloc::string::String
-pub fn trace::FullPipelineTrace::strip_timing(&self) -> alloc::string::String
-pub fn trace::FullPipelineTrace::to_json(&self) -> alloc::string::String
-pub fn trace::FullPipelineTrace::to_text(&self) -> alloc::string::String
-pub fn trace::FullPipelineTrace::to_animated_svg(&self) -> alloc::string::String
-pub struct trace::MemoryLedger
-pub fn trace::MemoryLedger::allocate(&mut self, u64, alloc::string::String)
-pub fn trace::MemoryLedger::live_bytes(&self) -> u64
-pub fn trace::MemoryLedger::new() -> Self
-pub fn trace::MemoryLedger::peak_bytes(&self) -> u64
-pub fn trace::MemoryLedger::release(&mut self, u64, alloc::string::String)
-pub fn trace::MemoryLedger::snapshots(&self) -> &[trace::MemorySnapshot]
-pub struct trace::MemorySnapshot
-pub trace::MemorySnapshot::allocated_bytes: u64
-pub trace::MemorySnapshot::allocation_count: u32
-pub trace::MemorySnapshot::event: alloc::string::String
-pub trace::MemorySnapshot::timestamp: core::time::Duration
-pub struct trace::NodeTiming
-pub trace::NodeTiming::bytes_processed: u64
-pub trace::NodeTiming::strip_count: u32
-pub trace::NodeTiming::strips: alloc::vec::Vec<trace::StripEvent>
-pub trace::NodeTiming::total_duration: core::time::Duration
-pub struct trace::PipelineTrace
-pub trace::PipelineTrace::compile_duration: core::option::Option<core::time::Duration>
-pub trace::PipelineTrace::edges: alloc::vec::Vec<trace::DagSnapshotEdge>
-pub trace::PipelineTrace::entries: alloc::vec::Vec<trace::TraceEntry>
-pub trace::PipelineTrace::memory: core::option::Option<alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<trace::MemoryLedger>>>
-pub fn trace::PipelineTrace::implicit_count(&self) -> usize
-pub fn trace::PipelineTrace::is_empty(&self) -> bool
-pub fn trace::PipelineTrace::len(&self) -> usize
-pub fn trace::PipelineTrace::new() -> Self
-pub fn trace::PipelineTrace::push(&mut self, trace::TraceEntry)
-pub fn trace::PipelineTrace::to_svg(&self) -> alloc::string::String
-pub fn trace::PipelineTrace::to_text(&self) -> alloc::string::String
-pub struct trace::RiapiKeyTrace
-pub trace::RiapiKeyTrace::consumed_by: core::option::Option<alloc::string::String>
-pub trace::RiapiKeyTrace::key: alloc::string::String
-pub trace::RiapiKeyTrace::value: alloc::string::String
-pub struct trace::RiapiNodeTrace
-pub trace::RiapiNodeTrace::consumed_keys: alloc::vec::Vec<alloc::string::String>
-pub trace::RiapiNodeTrace::is_identity: bool
-pub trace::RiapiNodeTrace::schema_id: alloc::string::String
-pub struct trace::RiapiTrace
-pub trace::RiapiTrace::created_nodes: alloc::vec::Vec<trace::RiapiNodeTrace>
-pub trace::RiapiTrace::keys: alloc::vec::Vec<trace::RiapiKeyTrace>
-pub trace::RiapiTrace::querystring: alloc::string::String
-pub trace::RiapiTrace::warnings: alloc::vec::Vec<alloc::string::String>
-pub struct trace::SlowestStrip
-pub trace::SlowestStrip::event: trace::StripEvent
-pub trace::SlowestStrip::node: alloc::string::String
-pub trace::SlowestStrip::trace_order: usize
-pub struct trace::StripEvent
-pub trace::StripEvent::bytes: u64
-pub trace::StripEvent::duration: core::time::Duration
-pub trace::StripEvent::rows: u32
-pub trace::StripEvent::strip_num: u32
-pub struct trace::TraceAppender
-pub fn trace::TraceAppender::add_note(&self, alloc::string::String)
-pub fn trace::TraceAppender::new(alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<trace::PipelineTrace>>) -> Self
-pub fn trace::TraceAppender::push_entry(&self, trace::TraceEntry)
-pub fn trace::TraceAppender::push_sub_node(&self, &str, alloc::string::String, &dyn Source)
-pub struct trace::TraceConfig
-pub trace::TraceConfig::bridge: bool
-pub trace::TraceConfig::dump_nodes: alloc::vec::Vec<usize>
-pub trace::TraceConfig::memory_timeline: bool
-pub trace::TraceConfig::metadata: bool
-pub trace::TraceConfig::pixel_dump_dir: core::option::Option<std::path::PathBuf>
-pub trace::TraceConfig::strip_events: bool
-pub trace::TraceConfig::timing: bool
-pub fn trace::TraceConfig::full() -> Self
-pub fn trace::TraceConfig::metadata_only() -> Self
-pub fn trace::TraceConfig::should_dump(&self, usize) -> bool
-pub fn trace::TraceConfig::with_memory_timeline(self) -> Self
-pub fn trace::TraceConfig::with_pixel_dump(impl core::convert::Into<std::path::PathBuf>) -> Self
-pub fn trace::TraceConfig::with_strip_events(self) -> Self
-pub struct trace::TraceEntry
-pub trace::TraceEntry::conversion_cost: core::option::Option<zenpixels_convert::negotiate::FormatCost>
-pub trace::TraceEntry::description: alloc::string::String
-pub trace::TraceEntry::implicit: bool
-pub trace::TraceEntry::implicit_reason: core::option::Option<alloc::string::String>
-pub trace::TraceEntry::index: usize
-pub trace::TraceEntry::input_format: zenpixels::color::PixelFormat
-pub trace::TraceEntry::input_height: u32
-pub trace::TraceEntry::input_width: u32
-pub trace::TraceEntry::materializes: bool
-pub trace::TraceEntry::name: alloc::string::String
-pub trace::TraceEntry::notes: alloc::vec::Vec<alloc::string::String>
-pub trace::TraceEntry::origin: core::option::Option<alloc::string::String>
-pub trace::TraceEntry::output_format: zenpixels::color::PixelFormat
-pub trace::TraceEntry::output_height: u32
-pub trace::TraceEntry::output_width: u32
-pub trace::TraceEntry::timing: core::option::Option<alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<trace::NodeTiming>>>
-pub trace::TraceEntry::trace_order: usize
-pub fn trace::TraceEntry::alpha_changed(&self) -> bool
-pub fn trace::TraceEntry::dims_changed(&self) -> bool
-pub fn trace::TraceEntry::format_changed(&self) -> bool
-pub struct trace::Tracer
-pub fn trace::Tracer::active(alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<trace::PipelineTrace>>, bool) -> Self
-pub fn trace::Tracer::appender(&self) -> core::option::Option<trace::TraceAppender>
-pub fn trace::Tracer::ensure_format(&self, alloc::boxed::Box<dyn Source>, zenpixels::color::PixelFormat, &str) -> PipeResult<alloc::boxed::Box<dyn Source>>
-pub fn trace::Tracer::inactive() -> Self
-pub fn trace::Tracer::is_active(&self) -> bool
-pub fn trace::Tracer::note_implicit(&self, &str, alloc::string::String, &str, zenpixels::color::PixelFormat, u32, u32, u32, u32, bool)
-pub fn trace::Tracer::with_strip_events(self, bool) -> Self
-pub fn trace::Tracer::wrap_compiled_node(&self, alloc::boxed::Box<dyn Source>, usize, &'static str, impl core::ops::function::FnOnce() -> alloc::string::String, bool, core::option::Option<&trace::UpstreamMeta>) -> alloc::boxed::Box<dyn Source>
-pub struct trace::UpstreamMeta
-pub trace::UpstreamMeta::format: zenpixels::color::PixelFormat
-pub trace::UpstreamMeta::height: u32
-pub trace::UpstreamMeta::width: u32
-pub fn trace::UpstreamMeta::from_source(&dyn Source) -> Self
-pub fn trace::format_short(&zenpixels::color::PixelFormat) -> alloc::string::String
-pub fn trace::node_op_description(&graph::NodeOp) -> alloc::string::String
-pub fn trace::node_op_materializes(&graph::NodeOp) -> bool
-pub fn trace::node_op_name(&graph::NodeOp) -> &'static str
 pub mod watermark
 pub enum watermark::FitBox
 pub watermark::FitBox::FullCanvas
@@ -812,222 +744,6 @@ pub watermark::WatermarkPlacement::height: u32
 pub watermark::WatermarkPlacement::width: u32
 pub watermark::WatermarkPlacement::x: i32
 pub watermark::WatermarkPlacement::y: i32
-pub mod zennode_defs
-pub struct zennode_defs::AutoDeskew
-pub zennode_defs::AutoDeskew::max_angle: f32
-pub zennode_defs::AutoDeskew::method: alloc::string::String
-pub zennode_defs::AutoDeskew::mode: alloc::string::String
-pub struct zennode_defs::AutoDeskewNodeDef
-pub struct zennode_defs::AutodeskewRiapiDef
-pub struct zennode_defs::AutorotateRiapiDef
-pub struct zennode_defs::Composite
-pub zennode_defs::Composite::blend_mode: alloc::string::String
-pub zennode_defs::Composite::fg_x: u32
-pub zennode_defs::Composite::fg_y: u32
-pub struct zennode_defs::CompositeNodeDef
-pub struct zennode_defs::Constrain
-pub zennode_defs::Constrain::canvas_color: core::option::Option<alloc::string::String>
-pub zennode_defs::Constrain::down_filter: core::option::Option<alloc::string::String>
-pub zennode_defs::Constrain::gravity: alloc::string::String
-pub zennode_defs::Constrain::gravity_x: core::option::Option<f32>
-pub zennode_defs::Constrain::gravity_y: core::option::Option<f32>
-pub zennode_defs::Constrain::h: core::option::Option<u32>
-pub zennode_defs::Constrain::kernel_lobe_ratio: core::option::Option<f32>
-pub zennode_defs::Constrain::kernel_width_scale: core::option::Option<f32>
-pub zennode_defs::Constrain::matte_color: core::option::Option<alloc::string::String>
-pub zennode_defs::Constrain::max_h: core::option::Option<u32>
-pub zennode_defs::Constrain::max_w: core::option::Option<u32>
-pub zennode_defs::Constrain::mode: alloc::string::String
-pub zennode_defs::Constrain::post_blur: core::option::Option<f32>
-pub zennode_defs::Constrain::resample_when: core::option::Option<alloc::string::String>
-pub zennode_defs::Constrain::scale: core::option::Option<alloc::string::String>
-pub zennode_defs::Constrain::scaling_colorspace: core::option::Option<alloc::string::String>
-pub zennode_defs::Constrain::sharpen_when: core::option::Option<alloc::string::String>
-pub zennode_defs::Constrain::unsharp_percent: core::option::Option<f32>
-pub zennode_defs::Constrain::up_filter: core::option::Option<alloc::string::String>
-pub zennode_defs::Constrain::w: core::option::Option<u32>
-pub zennode_defs::Constrain::zoom: core::option::Option<f32>
-pub struct zennode_defs::ConstrainNodeDef
-pub struct zennode_defs::Crop
-pub zennode_defs::Crop::h: u32
-pub zennode_defs::Crop::w: u32
-pub zennode_defs::Crop::x: u32
-pub zennode_defs::Crop::y: u32
-pub struct zennode_defs::CropMargins
-pub zennode_defs::CropMargins::bottom: f32
-pub zennode_defs::CropMargins::left: f32
-pub zennode_defs::CropMargins::right: f32
-pub zennode_defs::CropMargins::top: f32
-pub struct zennode_defs::CropMarginsNodeDef
-pub struct zennode_defs::CropNodeDef
-pub struct zennode_defs::CropPercent
-pub zennode_defs::CropPercent::h: f32
-pub zennode_defs::CropPercent::w: f32
-pub zennode_defs::CropPercent::x: f32
-pub zennode_defs::CropPercent::y: f32
-pub struct zennode_defs::CropPercentNodeDef
-pub struct zennode_defs::CropRiapiDef
-pub struct zennode_defs::CropWhitespace
-pub zennode_defs::CropWhitespace::percent_padding: f32
-pub zennode_defs::CropWhitespace::threshold: u32
-pub struct zennode_defs::CropWhitespaceNodeDef
-pub struct zennode_defs::ExpandCanvas
-pub zennode_defs::ExpandCanvas::bottom: u32
-pub zennode_defs::ExpandCanvas::color: alloc::string::String
-pub zennode_defs::ExpandCanvas::fill: alloc::string::String
-pub zennode_defs::ExpandCanvas::left: u32
-pub zennode_defs::ExpandCanvas::right: u32
-pub zennode_defs::ExpandCanvas::top: u32
-pub struct zennode_defs::ExpandCanvasNodeDef
-pub struct zennode_defs::FillRect
-pub zennode_defs::FillRect::color_a: u32
-pub zennode_defs::FillRect::color_b: u32
-pub zennode_defs::FillRect::color_g: u32
-pub zennode_defs::FillRect::color_r: u32
-pub zennode_defs::FillRect::x1: u32
-pub zennode_defs::FillRect::x2: u32
-pub zennode_defs::FillRect::y1: u32
-pub zennode_defs::FillRect::y2: u32
-pub fn zennode_defs::FillRect::color(&self) -> [u8; 4]
-pub struct zennode_defs::FillRectNodeDef
-pub struct zennode_defs::FlipH
-pub struct zennode_defs::FlipHNodeDef
-pub struct zennode_defs::FlipRiapiDef
-pub struct zennode_defs::FlipV
-pub struct zennode_defs::FlipVNodeDef
-pub struct zennode_defs::FrameRiapiDef
-pub struct zennode_defs::FrameSelect
-pub zennode_defs::FrameSelect::frame: u32
-pub struct zennode_defs::HdrDirectives
-pub zennode_defs::HdrDirectives::headroom: f32
-pub zennode_defs::HdrDirectives::mode: alloc::string::String
-pub struct zennode_defs::HdrRiapiDef
-pub struct zennode_defs::IccDirectives
-pub zennode_defs::IccDirectives::discard_profile: bool
-pub zennode_defs::IccDirectives::ignore_errors: bool
-pub struct zennode_defs::IccRiapiDef
-pub struct zennode_defs::Orient
-pub zennode_defs::Orient::orientation: i32
-pub struct zennode_defs::OrientNodeDef
-pub struct zennode_defs::OutputLimits
-pub zennode_defs::OutputLimits::align_mode: alloc::string::String
-pub zennode_defs::OutputLimits::align_x: u32
-pub zennode_defs::OutputLimits::align_y: u32
-pub zennode_defs::OutputLimits::max_h: u32
-pub zennode_defs::OutputLimits::max_w: u32
-pub zennode_defs::OutputLimits::min_h: u32
-pub zennode_defs::OutputLimits::min_w: u32
-pub struct zennode_defs::OutputLimitsNodeDef
-pub struct zennode_defs::Overlay
-pub zennode_defs::Overlay::blend_mode: alloc::string::String
-pub zennode_defs::Overlay::io_id: i32
-pub zennode_defs::Overlay::opacity: f32
-pub zennode_defs::Overlay::x: i32
-pub zennode_defs::Overlay::y: i32
-pub struct zennode_defs::OverlayNodeDef
-pub struct zennode_defs::PostFlip
-pub zennode_defs::PostFlip::horizontal: bool
-pub zennode_defs::PostFlip::vertical: bool
-pub struct zennode_defs::PostRotate
-pub zennode_defs::PostRotate::degrees: i32
-pub struct zennode_defs::RegionViewport
-pub zennode_defs::RegionViewport::bottom_pct: f32
-pub zennode_defs::RegionViewport::bottom_px: i32
-pub zennode_defs::RegionViewport::color: alloc::string::String
-pub zennode_defs::RegionViewport::left_pct: f32
-pub zennode_defs::RegionViewport::left_px: i32
-pub zennode_defs::RegionViewport::right_pct: f32
-pub zennode_defs::RegionViewport::right_px: i32
-pub zennode_defs::RegionViewport::top_pct: f32
-pub zennode_defs::RegionViewport::top_px: i32
-pub struct zennode_defs::RegionViewportNodeDef
-pub struct zennode_defs::RemoveAlpha
-pub zennode_defs::RemoveAlpha::matte_b: u32
-pub zennode_defs::RemoveAlpha::matte_g: u32
-pub zennode_defs::RemoveAlpha::matte_r: u32
-pub fn zennode_defs::RemoveAlpha::matte(&self) -> [u8; 3]
-pub struct zennode_defs::RemoveAlphaNodeDef
-pub struct zennode_defs::Resize
-pub zennode_defs::Resize::filter: alloc::string::String
-pub zennode_defs::Resize::h: u32
-pub zennode_defs::Resize::sharpen: f32
-pub zennode_defs::Resize::w: u32
-pub struct zennode_defs::ResizeNodeDef
-pub struct zennode_defs::RiapiCrop
-pub zennode_defs::RiapiCrop::x1: f32
-pub zennode_defs::RiapiCrop::x2: f32
-pub zennode_defs::RiapiCrop::xunits: f32
-pub zennode_defs::RiapiCrop::y1: f32
-pub zennode_defs::RiapiCrop::y2: f32
-pub zennode_defs::RiapiCrop::yunits: f32
-pub struct zennode_defs::Rotate180
-pub struct zennode_defs::Rotate180NodeDef
-pub struct zennode_defs::Rotate270
-pub struct zennode_defs::Rotate270NodeDef
-pub struct zennode_defs::Rotate90
-pub struct zennode_defs::Rotate90NodeDef
-pub struct zennode_defs::RotateRiapiDef
-pub struct zennode_defs::RoundCorners
-pub zennode_defs::RoundCorners::bg_a: u32
-pub zennode_defs::RoundCorners::bg_b: u32
-pub zennode_defs::RoundCorners::bg_g: u32
-pub zennode_defs::RoundCorners::bg_r: u32
-pub zennode_defs::RoundCorners::mode: alloc::string::String
-pub zennode_defs::RoundCorners::radius: f32
-pub zennode_defs::RoundCorners::radius_bl: f32
-pub zennode_defs::RoundCorners::radius_br: f32
-pub zennode_defs::RoundCorners::radius_tl: f32
-pub zennode_defs::RoundCorners::radius_tr: f32
-pub fn zennode_defs::RoundCorners::bg_color(&self) -> [u8; 4]
-pub struct zennode_defs::RoundCornersNodeDef
-pub struct zennode_defs::RoundcornersRiapiDef
-pub struct zennode_defs::SflipRiapiDef
-pub struct zennode_defs::SmartCropAnalyze
-pub zennode_defs::SmartCropAnalyze::rects_csv: alloc::string::String
-pub zennode_defs::SmartCropAnalyze::target_h: u32
-pub zennode_defs::SmartCropAnalyze::target_w: u32
-pub zennode_defs::SmartCropAnalyze::zoom: bool
-pub struct zennode_defs::SmartCropAnalyzeNodeDef
-pub struct zennode_defs::SrotateRiapiDef
-pub static zennode_defs::ALL: &[&dyn zennode::traits::NodeDef]
-pub static zennode_defs::AUTODESKEW_RIAPI_DEF: zennode_defs::AutodeskewRiapiDef
-pub static zennode_defs::AUTOROTATE_RIAPI_DEF: zennode_defs::AutorotateRiapiDef
-pub static zennode_defs::AUTO_DESKEW_NODE: zennode_defs::AutoDeskewNodeDef
-pub static zennode_defs::COMPOSITE_NODE: zennode_defs::CompositeNodeDef
-pub static zennode_defs::CONSTRAIN_NODE: zennode_defs::ConstrainNodeDef
-pub static zennode_defs::CROP_MARGINS_NODE: zennode_defs::CropMarginsNodeDef
-pub static zennode_defs::CROP_NODE: zennode_defs::CropNodeDef
-pub static zennode_defs::CROP_PERCENT_NODE: zennode_defs::CropPercentNodeDef
-pub static zennode_defs::CROP_RIAPI_DEF: zennode_defs::CropRiapiDef
-pub static zennode_defs::CROP_WHITESPACE_NODE: zennode_defs::CropWhitespaceNodeDef
-pub static zennode_defs::EXPAND_CANVAS_NODE: zennode_defs::ExpandCanvasNodeDef
-pub static zennode_defs::FILL_RECT_NODE: zennode_defs::FillRectNodeDef
-pub static zennode_defs::FLIP_H_NODE: zennode_defs::FlipHNodeDef
-pub static zennode_defs::FLIP_RIAPI_DEF: zennode_defs::FlipRiapiDef
-pub static zennode_defs::FLIP_V_NODE: zennode_defs::FlipVNodeDef
-pub static zennode_defs::FRAME_RIAPI_DEF: zennode_defs::FrameRiapiDef
-pub static zennode_defs::HDR_RIAPI_DEF: zennode_defs::HdrRiapiDef
-pub static zennode_defs::ICC_RIAPI_DEF: zennode_defs::IccRiapiDef
-pub static zennode_defs::ORIENT_NODE: zennode_defs::OrientNodeDef
-pub static zennode_defs::OUTPUT_LIMITS_NODE: zennode_defs::OutputLimitsNodeDef
-pub static zennode_defs::OVERLAY_NODE: zennode_defs::OverlayNodeDef
-pub static zennode_defs::REGION_VIEWPORT_NODE: zennode_defs::RegionViewportNodeDef
-pub static zennode_defs::REMOVE_ALPHA_NODE: zennode_defs::RemoveAlphaNodeDef
-pub static zennode_defs::RESIZE_NODE: zennode_defs::ResizeNodeDef
-pub static zennode_defs::ROTATE180_NODE: zennode_defs::Rotate180NodeDef
-pub static zennode_defs::ROTATE270_NODE: zennode_defs::Rotate270NodeDef
-pub static zennode_defs::ROTATE90_NODE: zennode_defs::Rotate90NodeDef
-pub static zennode_defs::ROTATE_RIAPI_DEF: zennode_defs::RotateRiapiDef
-pub static zennode_defs::ROUNDCORNERS_RIAPI_DEF: zennode_defs::RoundcornersRiapiDef
-pub static zennode_defs::ROUND_CORNERS_NODE: zennode_defs::RoundCornersNodeDef
-pub static zennode_defs::SFLIP_RIAPI_DEF: zennode_defs::SflipRiapiDef
-pub static zennode_defs::SMART_CROP_ANALYZE_NODE: zennode_defs::SmartCropAnalyzeNodeDef
-pub static zennode_defs::SROTATE_RIAPI_DEF: zennode_defs::SrotateRiapiDef
-pub fn zennode_defs::register(&mut zennode::registry::NodeRegistry)
-pub enum OptimizationLevel [also: bridge, bridge::ordering]
-pub OptimizationLevel::Lossless
-pub OptimizationLevel::None
-pub OptimizationLevel::Speed
 #[non_exhaustive] pub enum PipeError
 pub PipeError::Codec(alloc::boxed::Box<(dyn core::error::Error + core::marker::Send + core::marker::Sync)>)
 pub PipeError::DimensionMismatch(alloc::string::String)
@@ -1048,25 +764,7 @@ pub fn cache::CachedPixels::height(&self) -> u32
 pub fn cache::CachedPixels::source(&self) -> cache::CacheSource
 pub fn cache::CachedPixels::stride(&self) -> usize
 pub fn cache::CachedPixels::width(&self) -> u32
-pub struct DagNode [also: bridge]
-pub DagNode::inputs: alloc::vec::Vec<usize>
-pub DagNode::instance: alloc::boxed::Box<dyn zennode::traits::NodeInstance>
-pub struct DecodeConfig [also: bridge]
-pub DecodeConfig::color_intent: alloc::string::String
-pub DecodeConfig::hdr_mode: alloc::string::String
-pub DecodeConfig::min_size: u32
-pub fn DecodeConfig::from_nodes(&[alloc::boxed::Box<dyn zennode::traits::NodeInstance>]) -> Self
-pub struct EncodeConfig [also: bridge]
-pub EncodeConfig::codec_params: core::option::Option<alloc::boxed::Box<dyn zennode::traits::NodeInstance>>
-pub EncodeConfig::dpr: f32
-pub EncodeConfig::format: core::option::Option<alloc::string::String>
-pub EncodeConfig::lossless: core::option::Option<bool>
-pub EncodeConfig::quality_profile: core::option::Option<alloc::string::String>
-pub fn EncodeConfig::from_nodes(&[alloc::boxed::Box<dyn zennode::traits::NodeInstance>]) -> Self
-pub fn EncodeConfig::resolve_profile(&self) -> zencodecs::quality::QualityProfile
-pub fn EncodeConfig::resolve_quality(&self) -> zencodecs::quality::QualityIntent
 #[non_exhaustive] pub struct Limits [also: limits]
-pub Limits::max_duration: core::option::Option<core::time::Duration>
 pub Limits::max_frames: core::option::Option<u32>
 pub Limits::max_height: core::option::Option<u32>
 pub Limits::max_memory_bytes: core::option::Option<u64>
@@ -1081,7 +779,6 @@ pub fn limits::Limits::check_dimensions(&self, u32, u32) -> PipeResult<()>
 pub fn limits::Limits::check_frames(&self, u32) -> PipeResult<()>
 pub fn limits::Limits::check_total_pixels(&self, u64) -> PipeResult<()>
 pub fn limits::Limits::to_codec_limits(&self) -> zencodec::limits::ResourceLimits
-pub fn limits::Limits::with_max_duration(self, core::time::Duration) -> Self
 pub fn limits::Limits::with_max_frames(self, u32) -> Self
 pub fn limits::Limits::with_max_height(self, u32) -> Self
 pub fn limits::Limits::with_max_memory_bytes(self, u64) -> Self
@@ -1089,48 +786,6 @@ pub fn limits::Limits::with_max_output_bytes(self, u64) -> Self
 pub fn limits::Limits::with_max_pixels(self, u64) -> Self
 pub fn limits::Limits::with_max_total_pixels(self, u64) -> Self
 pub fn limits::Limits::with_max_width(self, u32) -> Self
-pub struct MaterializedImage [also: bridge]
-pub MaterializedImage::decode_config: DecodeConfig
-pub MaterializedImage::encode_config: EncodeConfig
-pub MaterializedImage::pixels: sources::MaterializedSource
-pub struct PipelineCache [also: cache]
-pub PipelineCache::cached_format: zenpixels::color::PixelFormat
-pub PipelineCache::cached_height: u32
-pub PipelineCache::cached_width: u32
-pub PipelineCache::encode_config: EncodeConfig
-pub PipelineCache::metadata: core::option::Option<zencodec::metadata::Metadata>
-pub PipelineCache::pixels: cache::CachedPixels
-pub PipelineCache::prefix_key: u64
-pub PipelineCache::sidecar: core::option::Option<sidecar::ProcessedSidecar>
-pub fn PipelineCache::matches(&self, u64) -> bool
-pub fn PipelineCache::source(&self) -> cache::CacheSource
-pub struct PipelineResult [also: bridge]
-pub PipelineResult::decode_config: DecodeConfig
-pub PipelineResult::encode_config: EncodeConfig
-pub PipelineResult::source: alloc::boxed::Box<dyn Source>
-pub fn bridge::PipelineResult::materialize(self) -> PipeResult<bridge::MaterializedImage>
-#[non_exhaustive] pub struct ProcessConfig<'a> [also: orchestrate]
-pub ProcessConfig::converters: &'a [&'a dyn bridge::NodeConverter]
-pub ProcessConfig::hdr_mode: &'a str
-pub ProcessConfig::limits: core::option::Option<&'a limits::Limits>
-pub ProcessConfig::nodes: &'a [alloc::boxed::Box<dyn zennode::traits::NodeInstance>]
-pub ProcessConfig::source_info: &'a orchestrate::SourceImageInfo
-pub ProcessConfig::trace_config: core::option::Option<&'a trace::TraceConfig>
-pub fn orchestrate::ProcessConfig<'a>::new(&'a [alloc::boxed::Box<dyn zennode::traits::NodeInstance>], &'a orchestrate::SourceImageInfo) -> Self
-pub fn orchestrate::ProcessConfig<'a>::with_converters(self, &'a [&'a dyn bridge::NodeConverter]) -> Self
-pub fn orchestrate::ProcessConfig<'a>::with_hdr_mode(self, &'a str) -> Self
-pub fn orchestrate::ProcessConfig<'a>::with_limits(self, &'a limits::Limits) -> Self
-pub fn orchestrate::ProcessConfig<'a>::with_trace_config(self, &'a trace::TraceConfig) -> Self
-pub struct ProcessedImage [also: orchestrate]
-pub ProcessedImage::decode_config: DecodeConfig
-pub ProcessedImage::encode_config: EncodeConfig
-pub ProcessedImage::metadata: core::option::Option<zencodec::metadata::Metadata>
-pub ProcessedImage::primary: sources::MaterializedSource
-pub ProcessedImage::sidecar: core::option::Option<sidecar::ProcessedSidecar>
-pub ProcessedImage::trace: core::option::Option<trace::FullPipelineTrace>
-pub fn orchestrate::ProcessedImage::format(&self) -> zenpixels::color::PixelFormat
-pub fn orchestrate::ProcessedImage::height(&self) -> u32
-pub fn orchestrate::ProcessedImage::width(&self) -> u32
 pub struct ResourceEstimate [also: graph]
 pub ResourceEstimate::materialization_bytes: u64
 pub ResourceEstimate::materializes: bool
@@ -1140,34 +795,10 @@ pub ResourceEstimate::output_width: u32
 pub ResourceEstimate::streaming_bytes: u64
 pub fn graph::ResourceEstimate::check(&self, &limits::Limits) -> PipeResult<()>
 pub fn graph::ResourceEstimate::peak_memory_bytes(&self) -> u64
-pub struct Session [also: session]
-pub fn Session::cache_len(&self) -> usize
-pub fn Session::clear(&mut self)
-pub fn Session::current_bytes(&self) -> usize
-pub fn Session::memory_budget(&self) -> usize
-pub fn Session::new(usize) -> Self
-pub fn Session::stream(&mut self, alloc::boxed::Box<dyn Source>, &orchestrate::ProcessConfig<'_>, core::option::Option<sidecar::SidecarStream>, u64) -> PipeResult<orchestrate::StreamingOutput>
-pub fn Session::stream_with_pulse(&mut self, alloc::boxed::Box<dyn Source>, &orchestrate::ProcessConfig<'_>, core::option::Option<sidecar::SidecarStream>, u64, core::option::Option<&dyn how_far::pulse::Pulse>) -> PipeResult<orchestrate::StreamingOutput>
-pub struct SourceImageInfo [also: orchestrate]
-pub SourceImageInfo::exif_orientation: u8
-pub SourceImageInfo::format: zenpixels::color::PixelFormat
-pub SourceImageInfo::has_alpha: bool
-pub SourceImageInfo::has_animation: bool
-pub SourceImageInfo::has_gain_map: bool
-pub SourceImageInfo::height: u32
-pub SourceImageInfo::is_hdr: bool
-pub SourceImageInfo::metadata: core::option::Option<zencodec::metadata::Metadata>
-pub SourceImageInfo::width: u32
 pub struct SourceInfo [also: graph]
 pub SourceInfo::format: zenpixels::color::PixelFormat
 pub SourceInfo::height: u32
 pub SourceInfo::width: u32
-pub struct StreamingOutput [also: orchestrate]
-pub StreamingOutput::encode_config: EncodeConfig
-pub StreamingOutput::metadata: core::option::Option<zencodec::metadata::Metadata>
-pub StreamingOutput::sidecar: core::option::Option<sidecar::ProcessedSidecar>
-pub StreamingOutput::source: alloc::boxed::Box<dyn Source>
-pub StreamingOutput::trace: core::option::Option<trace::FullPipelineTrace>
 pub struct StripBuf
 pub fn StripBuf::as_strip(&self) -> Strip<'_>
 pub fn StripBuf::capacity_rows(&self) -> u32
@@ -1193,29 +824,41 @@ pub fn Source::format(&self) -> zenpixels::color::PixelFormat
 pub fn Source::height(&self) -> u32
 pub fn Source::next(&mut self) -> PipeResult<core::option::Option<Strip<'_>>>
 pub fn Source::width(&self) -> u32
-pub fn canonical_sort(&mut [alloc::boxed::Box<dyn zennode::traits::NodeInstance>]) [also: bridge, bridge::ordering]
 pub fn execute(&mut dyn Source, &mut dyn Sink) -> PipeResult<()>
 pub fn execute_with_pulse(&mut dyn Source, &mut dyn Sink, core::option::Option<&dyn how_far::pulse::Pulse>) -> PipeResult<()>
-pub fn full_registry() -> zennode::registry::NodeRegistry
-pub fn geometry_split(&[alloc::boxed::Box<dyn zennode::traits::NodeInstance>]) -> usize [also: cache]
-pub fn optimize_node_order(bridge::ordering::OptimizationLevel, &mut [alloc::boxed::Box<dyn zennode::traits::NodeInstance>]) [also: bridge, bridge::ordering]
-pub fn prefix_hash(&[alloc::boxed::Box<dyn zennode::traits::NodeInstance>], u32, u32, zenpixels::color::PixelFormat, u8) -> u64 [also: cache]
-pub fn subtree_hash(&dyn zennode::traits::NodeInstance, &[u64]) -> u64 [also: cache]
 pub type PipeResult<T> = core::result::Result<T, whereat::at::At<PipeError>>
-pub type Strip<'a> = zenpixels::buffer::PixelView<'a>
+pub type Strip<'a> = zenpixels::raster::PixelView<'a>
 
-## trait impls (145 types)
+## trait impls (71 types)
 
-DecodeConfig: Clone, Debug, Default
-EncodeConfig: Clone, Debug, Default
 PipeError: Debug, Display, Error, From<enough::reason::StopReason>
 alloc::boxed::Box<S>: Source
 animation::FrameInfo: Clone, Copy, Debug
 animation::FrameSink: Sink
 animation::FrameSource: Source
-bridge::ordering::OptimizationLevel: Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd
 cache::CacheSource: Source
 cache::CachedPixels: Clone
+canonical::graph::BlendKind: Clone, Copy, Debug, Default, Eq, Hash, PartialEq
+canonical::graph::CanonicalJob: Clone, Debug
+canonical::graph::ColorIngestMode: Clone, Copy, Debug, Default, Eq, Hash, PartialEq
+canonical::graph::ColorIngestOp: Clone, Debug, Eq, PartialEq
+canonical::graph::ColorSpaceOp: Clone, Debug, Eq, PartialEq
+canonical::graph::CompositeOp: Clone, Debug, PartialEq
+canonical::graph::DecodeNodeOp: Clone, Debug, Eq, PartialEq
+canonical::graph::EncodeNodeOp: Clone, Debug, PartialEq
+canonical::graph::FilterNodeOp: Clone, Debug, PartialEq
+canonical::graph::GainMapNodeOp: Clone, Debug, PartialEq
+canonical::graph::GeometryOp: Clone, Debug, PartialEq
+canonical::graph::Graph: Clone, Debug, PartialEq
+canonical::graph::GraphBuilder: Debug, Default
+canonical::graph::GraphError: Clone, Debug, Display, Eq, Error, PartialEq
+canonical::graph::ImageId: Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd
+canonical::graph::ImageOp: Clone, Debug, PartialEq
+canonical::graph::MakeGainMapOp: Clone, Debug, PartialEq
+canonical::graph::OutputOp: Clone, Debug, PartialEq
+canonical::graph::ResizeKernel: Clone, Copy, Debug, Default, Eq, Hash, PartialEq
+canonical::graph::SlotName: Clone, Debug, Display, Eq, Hash, Ord, PartialEq, PartialOrd
+canonical::graph::ToneMapNodeOp: Clone, Debug, PartialEq
 codec::DecoderSource<'_>: Source
 codec::EncoderSink<'_>: Sink
 graph::EdgeKind: Clone, Copy, Debug, Eq, PartialEq
@@ -1223,11 +866,9 @@ graph::PipelineGraph: Default
 graph::ResourceEstimate: Clone, Debug, Default
 graph::SourceInfo: Clone, Debug
 limits::Limits: Clone, Copy, Debug, Default
-lossless::LosslessResult: Debug
 ops::MatteFlattenOp: ops::PixelOp
 ops::RowConverterOp: ops::PixelOp
 ops::ScaleAlphaOp: ops::PixelOp
-orchestrate::SourceImageInfo: Clone, Debug
 sidecar::ProcessedSidecar: Clone
 sidecar::SidecarKind: Clone, Debug
 sources::CallbackSource: Source
@@ -1237,7 +878,6 @@ sources::CropSource: Source
 sources::EdgeReplicateSource: Source
 sources::EffectSource: Source
 sources::ExpandCanvasSource: Source
-sources::FilterSource: Source
 sources::FlipHSource: Source
 sources::IccTransformSource: Source
 sources::MaskTransformSource: Source
@@ -1245,133 +885,35 @@ sources::MaterializedSource: Clone, Source
 sources::ResizeF32Source: Source
 sources::ResizeSource: Source
 sources::TeeCursor: Source
-sources::TempFileSource: Drop, Source
-sources::TracingSource: Drop, Source
 sources::TransformSource: Source
-sources::WindowedFilterSource: Source
 tiles::DziLayout: Clone, Debug, tiles::TileLayout
-tiles::FsStore: tiles::TileStore
 tiles::GoogleMapsLayout: Clone, Debug, tiles::TileLayout
 tiles::Iiif3Layout: Clone, Debug, tiles::TileLayout
 tiles::LevelInfo: Clone, Copy, Debug, Eq, PartialEq
 tiles::MemoryStore: Default, tiles::TileStore
 tiles::MemoryTileWriter: Default, tiles::TileWriter
 tiles::PyramidGeometry: Clone, Copy, Debug, Eq, PartialEq
-tiles::PyramidWriter<L, S>: tiles::TileWriter
 tiles::TilePyramidConfig: Clone, Copy, Debug, Default, Eq, PartialEq
 tiles::TilePyramidSink<W>: Sink
 tiles::TileRef<'a>: Clone, Debug
-tiles::ZipStore<W>: tiles::TileStore
 tiles::ZoomifyLayout: Clone, Debug, tiles::TileLayout
-trace::BridgeNodeInfo: Clone, Debug
-trace::BridgeStepTrace: Clone, Debug
-trace::BridgeTrace: Clone, Debug, Default
-trace::DagSnapshot: Clone, Debug
-trace::DagSnapshotEdge: Clone, Debug
-trace::DagSnapshotNode: Clone, Debug
-trace::ExecutionPhase: Clone, Copy, Debug, Eq, PartialEq
-trace::ExecutionTrace: Clone, Debug, Default
-trace::FullPipelineTrace: Clone, Debug, Default
-trace::MemoryLedger: Clone, Debug, Default
-trace::MemorySnapshot: Clone, Debug, Eq, PartialEq
-trace::NodeTiming: Clone, Debug, Default
-trace::PipelineTrace: Clone, Debug, Default
-trace::RiapiKeyTrace: Clone, Debug
-trace::RiapiNodeTrace: Clone, Debug
-trace::RiapiTrace: Clone, Debug, Default
-trace::SlowestStrip: Clone, Debug, Eq, PartialEq
-trace::StripEvent: Clone, Debug, Default, Eq, PartialEq
-trace::TraceAppender: Clone
-trace::TraceConfig: Clone, Debug
-trace::TraceEntry: Clone, Debug
-trace::Tracer: Clone
 watermark::FitBox: Clone, Debug, Default, PartialEq
 watermark::FitMode: Clone, Copy, Debug, Default, PartialEq
 watermark::Gravity: Clone, Copy, Debug, Default, PartialEq
 watermark::WatermarkLayout: Clone, Debug
 watermark::WatermarkPlacement: Clone, Debug, Eq, PartialEq
-zennode_defs::AutoDeskew: Clone, Debug, zennode::schema::NodeParams, zennode::traits::NodeInstance
-zennode_defs::AutoDeskewNodeDef: zennode::traits::NodeDef
-zennode_defs::AutodeskewRiapiDef: zennode::traits::NodeDef
-zennode_defs::AutorotateRiapiDef: zennode::traits::NodeDef
-zennode_defs::Composite: Clone, Debug, Default, zennode::schema::NodeParams, zennode::traits::NodeInstance
-zennode_defs::CompositeNodeDef: zennode::traits::NodeDef
-zennode_defs::Constrain: Clone, Debug, Default, zennode::schema::NodeParams, zennode::traits::NodeInstance
-zennode_defs::ConstrainNodeDef: zennode::traits::NodeDef
-zennode_defs::Crop: Clone, Debug, Default, zennode::schema::NodeParams, zennode::traits::NodeInstance
-zennode_defs::CropMargins: Clone, Debug, Default, zennode::schema::NodeParams, zennode::traits::NodeInstance
-zennode_defs::CropMarginsNodeDef: zennode::traits::NodeDef
-zennode_defs::CropNodeDef: zennode::traits::NodeDef
-zennode_defs::CropPercent: Clone, Debug, Default, zennode::schema::NodeParams, zennode::traits::NodeInstance
-zennode_defs::CropPercentNodeDef: zennode::traits::NodeDef
-zennode_defs::CropRiapiDef: zennode::traits::NodeDef
-zennode_defs::CropWhitespace: Clone, Debug, Default, zennode::schema::NodeParams, zennode::traits::NodeInstance
-zennode_defs::CropWhitespaceNodeDef: zennode::traits::NodeDef
-zennode_defs::ExpandCanvas: Clone, Debug, Default, zennode::schema::NodeParams, zennode::traits::NodeInstance
-zennode_defs::ExpandCanvasNodeDef: zennode::traits::NodeDef
-zennode_defs::FillRect: Clone, Debug, Default, zennode::schema::NodeParams, zennode::traits::NodeInstance
-zennode_defs::FillRectNodeDef: zennode::traits::NodeDef
-zennode_defs::FlipH: Clone, Debug, Default, zennode::schema::NodeParams, zennode::traits::NodeInstance
-zennode_defs::FlipHNodeDef: zennode::traits::NodeDef
-zennode_defs::FlipRiapiDef: zennode::traits::NodeDef
-zennode_defs::FlipV: Clone, Debug, Default, zennode::schema::NodeParams, zennode::traits::NodeInstance
-zennode_defs::FlipVNodeDef: zennode::traits::NodeDef
-zennode_defs::FrameRiapiDef: zennode::traits::NodeDef
-zennode_defs::FrameSelect: Clone, zennode::traits::NodeInstance
-zennode_defs::HdrDirectives: Clone, Debug, zennode::traits::NodeInstance
-zennode_defs::HdrRiapiDef: zennode::traits::NodeDef
-zennode_defs::IccDirectives: Clone, Debug, Default, zennode::traits::NodeInstance
-zennode_defs::IccRiapiDef: zennode::traits::NodeDef
-zennode_defs::Orient: Clone, Debug, Default, zennode::schema::NodeParams, zennode::traits::NodeInstance
-zennode_defs::OrientNodeDef: zennode::traits::NodeDef
-zennode_defs::OutputLimits: Clone, Debug, Default, zennode::schema::NodeParams, zennode::traits::NodeInstance
-zennode_defs::OutputLimitsNodeDef: zennode::traits::NodeDef
-zennode_defs::Overlay: Clone, Debug, Default, zennode::schema::NodeParams, zennode::traits::NodeInstance
-zennode_defs::OverlayNodeDef: zennode::traits::NodeDef
-zennode_defs::PostFlip: Clone, Debug, zennode::traits::NodeInstance
-zennode_defs::PostRotate: Clone, Debug, zennode::traits::NodeInstance
-zennode_defs::RegionViewport: Clone, Debug, Default, zennode::schema::NodeParams, zennode::traits::NodeInstance
-zennode_defs::RegionViewportNodeDef: zennode::traits::NodeDef
-zennode_defs::RemoveAlpha: Clone, Debug, Default, zennode::schema::NodeParams, zennode::traits::NodeInstance
-zennode_defs::RemoveAlphaNodeDef: zennode::traits::NodeDef
-zennode_defs::Resize: Clone, Debug, Default, zennode::schema::NodeParams, zennode::traits::NodeInstance
-zennode_defs::ResizeNodeDef: zennode::traits::NodeDef
-zennode_defs::RiapiCrop: Clone, Debug, zennode::traits::NodeInstance
-zennode_defs::Rotate180: Clone, Debug, Default, zennode::schema::NodeParams, zennode::traits::NodeInstance
-zennode_defs::Rotate180NodeDef: zennode::traits::NodeDef
-zennode_defs::Rotate270: Clone, Debug, Default, zennode::schema::NodeParams, zennode::traits::NodeInstance
-zennode_defs::Rotate270NodeDef: zennode::traits::NodeDef
-zennode_defs::Rotate90: Clone, Debug, Default, zennode::schema::NodeParams, zennode::traits::NodeInstance
-zennode_defs::Rotate90NodeDef: zennode::traits::NodeDef
-zennode_defs::RotateRiapiDef: zennode::traits::NodeDef
-zennode_defs::RoundCorners: Clone, Debug, Default, zennode::schema::NodeParams, zennode::traits::NodeInstance
-zennode_defs::RoundCornersNodeDef: zennode::traits::NodeDef
-zennode_defs::RoundcornersRiapiDef: zennode::traits::NodeDef
-zennode_defs::SflipRiapiDef: zennode::traits::NodeDef
-zennode_defs::SmartCropAnalyze: Clone, Debug, Default, zennode::schema::NodeParams, zennode::traits::NodeInstance
-zennode_defs::SmartCropAnalyzeNodeDef: zennode::traits::NodeDef
-zennode_defs::SrotateRiapiDef: zennode::traits::NodeDef
 
 ## auto traits
 
-122 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
-DagNode: !RefUnwindSafe !UnwindSafe
-EncodeConfig: !RefUnwindSafe !UnwindSafe
+52 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
 PipeError: !RefUnwindSafe !UnwindSafe
-PipelineCache: !RefUnwindSafe !UnwindSafe
 animation::FrameSink: !RefUnwindSafe !Sync !UnwindSafe
 animation::FrameSource: !RefUnwindSafe !Sync !UnwindSafe
-bridge::CompileResult: !RefUnwindSafe !Sync !UnwindSafe
-bridge::MaterializedImage: !RefUnwindSafe !UnwindSafe
-bridge::PipelineResult: !RefUnwindSafe !Sync !UnwindSafe
 codec::DecoderSource<'a>: !RefUnwindSafe !Sync !UnwindSafe
 codec::EncoderSink<'a>: !RefUnwindSafe !Sync !UnwindSafe
 graph::NodeOp: !RefUnwindSafe !Sync !UnwindSafe
 graph::PipelineGraph: !RefUnwindSafe !Sync !UnwindSafe
 ops::RowConverterOp: !RefUnwindSafe !UnwindSafe
-orchestrate::ProcessConfig<'a>: !RefUnwindSafe !UnwindSafe
-orchestrate::ProcessedImage: !RefUnwindSafe !UnwindSafe
-orchestrate::StreamingOutput: !RefUnwindSafe !Sync !UnwindSafe
 sidecar::SidecarPlan: !RefUnwindSafe !UnwindSafe
 sidecar::SidecarStream: !RefUnwindSafe !Sync !UnwindSafe
 sources::CallbackSource: !RefUnwindSafe !Sync !UnwindSafe
@@ -1380,15 +922,10 @@ sources::CropSource: !RefUnwindSafe !Sync !UnwindSafe
 sources::EdgeReplicateSource: !RefUnwindSafe !Sync !UnwindSafe
 sources::EffectSource: !RefUnwindSafe !UnwindSafe
 sources::ExpandCanvasSource: !RefUnwindSafe !Sync !UnwindSafe
-sources::FilterSource: !RefUnwindSafe !Sync !UnwindSafe
 sources::FlipHSource: !RefUnwindSafe !Sync !UnwindSafe
 sources::IccTransformSource: !RefUnwindSafe !Sync !UnwindSafe
 sources::MaskTransformSource: !RefUnwindSafe !Sync !UnwindSafe
 sources::ResizeF32Source: !RefUnwindSafe !Sync !UnwindSafe
 sources::ResizeSource: !RefUnwindSafe !Sync !UnwindSafe
-sources::TracingSource: !RefUnwindSafe !Sync !UnwindSafe
 sources::TransformSource: !RefUnwindSafe !Sync !UnwindSafe
-sources::WindowedFilterSource: !RefUnwindSafe !Sync !UnwindSafe
-tiles::PyramidWriter<L, S>: !Freeze !RefUnwindSafe !Sync !Unpin !UnwindSafe
 tiles::TilePyramidSink<W>: !Freeze !RefUnwindSafe !Sync !Unpin !UnwindSafe
-tiles::ZipStore<W>: !Freeze !RefUnwindSafe !Sync !Unpin !UnwindSafe

@@ -9,18 +9,25 @@
 
 ## summary
 #
-#   inherent methods                           13
-#   trait roster entries (type × trait)        19
+#   inherent methods                           19
+#   trait roster entries (type × trait)        23
 #
 # per-module pub lines:
+#   canonical                         6
 #   io                                5
 #   sources                           1
 #   tiles                             3
 #   trace                             3
 #   watermark                         1
 
-## items (13 lines)
+## items (19 lines)
 
+pub fn canonical::graph::ColorIngestOp::assert_fields_are_eq(&self)
+pub fn canonical::graph::ColorSpaceOp::assert_fields_are_eq(&self)
+pub fn canonical::graph::DecodeNodeOp::assert_fields_are_eq(&self)
+pub fn canonical::graph::GraphError::assert_fields_are_eq(&self)
+pub fn canonical::graph::ImageId::assert_fields_are_eq(&self)
+pub fn canonical::graph::SlotName::assert_fields_are_eq(&self)
 pub fn io::DecodeStats::assert_fields_are_eq(&self)
 pub fn io::OrientationCost::assert_fields_are_eq(&self)
 pub fn io::Refusal::assert_fields_are_eq(&self)
@@ -35,10 +42,14 @@ pub fn trace::SlowestStrip::assert_fields_are_eq(&self)
 pub fn trace::StripEvent::assert_fields_are_eq(&self)
 pub fn watermark::WatermarkPlacement::assert_fields_are_eq(&self)
 
-## trait impls (19 types)
+## trait impls (23 types)
 
 animation::FrameInfo: TrivialClone
 bridge::ordering::OptimizationLevel: TrivialClone
+canonical::graph::BlendKind: TrivialClone
+canonical::graph::ColorIngestMode: TrivialClone
+canonical::graph::ImageId: TrivialClone
+canonical::graph::ResizeKernel: TrivialClone
 graph::EdgeKind: TrivialClone
 io::DecodeStats: TrivialClone
 io::OrientationCost: TrivialClone

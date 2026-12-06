@@ -6,29 +6,31 @@
 # impls omitted; re-export duplicates annotated `[also: path]`.
 # DO NOT EDIT BY HAND — commit regenerated changes with the code.
 #
-# files: zencodecs.txt 862 lines (supported surface) | zencodecs.features.txt 164 added (features: all,jp2-decode,metadata,tonemap,checked-transcode-async) | zencodecs.internal.txt 22 lines (22 hidden + 0 excluded-feature)
+# files: zencodecs.txt 1743 lines (supported surface) | zencodecs.features.txt 273 added (features: all,jp2-decode,metadata,tonemap,checked-transcode-async) | zencodecs.internal.txt 71 lines (71 hidden + 0 excluded-feature)
 
 ## summary
 #
-#   pub modules                                22
-#   pub types (struct/enum/trait/alias)        63
-#   pub consts/statics                         10
-#   free functions                             39
-#   inherent methods                          330
-#   struct fields                             139
-#   enum variants                             125
-#   re-exports                                131
-#   trait roster entries (type × trait)       116
+#   pub modules                                20
+#   pub types (struct/enum/trait/alias)       201
+#   pub consts/statics                        110
+#   free functions                             47
+#   inherent methods                          539
+#   struct fields                             364
+#   enum variants                             423
+#   re-exports                                 60
+#   trait roster entries (type × trait)       414
 #   conditional trait impls (verbatim)          1
-#   auto-trait-complete types                  25
-#   auto-trait exceptions                       8
+#   auto-trait-complete types                  79
+#   auto-trait exceptions                      20
 #
 # per-module pub lines:
-#   (root)                          354
+#   (root)                          756
+#   bundles                          19
 #   codec_id                         34
 #   color                             3
-#   config                           69
+#   config                            1
 #   decision                         41
+#   engine                          484
 #   estimate                         16
 #   gainmap                           4
 #   intent                           54
@@ -36,19 +38,16 @@
 #   pixel                             8
 #   policy                           33
 #   quality                          50
+#   routing                          71
 #   select                           35
 #   speed                            17
 #   trace                            48
-#   transcode                        83
+#   transcode                        80
 
-## items (823 lines)
+## items (1628 lines)
 
 pub mod zencodecs
 pub use AnimationFrame
-pub use BmpDecodeJob
-pub use BmpDecoderConfig
-pub use BmpEncodeJob
-pub use BmpEncoderConfig
 pub use ColorEmitPolicy
 pub use ComputeEnvironment
 pub use DecodeJob
@@ -59,33 +58,20 @@ pub use DecoderConfig
 pub use DynAnimationFrameDecoder
 pub use DynAnimationFrameEncoder
 pub use DynEncoder
+pub use DynRowEncoder
 pub use DynStreamingDecoder
 pub use EncodeJob
 pub use EncodeOutput
 pub use EncodePolicy
 pub use EncoderConfig
-pub use FarbfeldDecodeJob
-pub use FarbfeldDecoderConfig
-pub use FarbfeldEncodeJob
-pub use FarbfeldEncoderConfig
 pub use GainMapDirection
 pub use GainMapInfo
 pub use GainMapParams
 pub use GainMapPresence
 pub use GainMapRender
-pub use GifDecodeJob
-pub use GifDecoderConfig
-pub use GifEncodeJob
-pub use GifEncoderConfig
 pub use ImageCharacteristics
 pub use ImageFormat
 pub use ImageInfo
-pub use JpegDecodeJob
-pub use JpegDecoderConfig
-pub use JpegEncodeJob
-pub use JpegEncoderConfig
-pub use JxlDecodeJob
-pub use JxlDecoderConfig
 pub use Limits
 pub use Metadata
 pub use MetadataPolicy
@@ -94,27 +80,31 @@ pub use Orientation
 pub use OrientationHint
 pub use OutputInfo
 pub use OwnedAnimationFrame
-pub use PngDecodeJob
-pub use PngDecoderConfig
-pub use PngEncodeJob
-pub use PngEncoderConfig
-pub use PnmDecodeJob
-pub use PnmDecoderConfig
-pub use PnmEncodeJob
-pub use PnmEncoderConfig
 pub use Pulse
 pub use ResourceEstimate
 pub use SharedPulse
 pub use SourceColor
 pub use Stop
-pub use WebpDecodeJob
-pub use WebpDecoderConfig
-pub use WebpEncodeJob
-pub use WebpEncoderConfig
-pub use to_bgra8
-pub use to_gray8_if_opaque
-pub use to_rgb8_if_opaque
-pub use to_rgba8
+pub mod bundles
+pub mod bundles::ids
+pub const bundles::ids::AV1_RAV1D: &str
+pub const bundles::ids::AV1_ZENRAV1E: &str
+pub const bundles::ids::MOXCMS: &str
+pub const bundles::ids::MOZJPEG_RS: &str
+pub const bundles::ids::VP8_ZENVP8: &str
+pub const bundles::ids::VP9_RUSTY_VP9: &str
+pub const bundles::ids::ZENAVIF: &str
+pub const bundles::ids::ZENGIF: &str
+pub const bundles::ids::ZENIVF: &str
+pub const bundles::ids::ZENJPEG: &str
+pub const bundles::ids::ZENJXL: &str
+pub const bundles::ids::ZENMP4: &str
+pub const bundles::ids::ZENPNG: &str
+pub const bundles::ids::ZENWEBM: &str
+pub const bundles::ids::ZENWEBP: &str
+pub fn bundles::register_all_enabled(zencodec::set::CodecSet) -> core::result::Result<zencodec::set::CodecSet, zencodec::set::role::RegistrationError>
+pub fn bundles::register_still_decoders(zencodec::set::CodecSet) -> core::result::Result<zencodec::set::CodecSet, zencodec::set::role::RegistrationError>
+pub fn bundles::register_still_encoders(zencodec::set::CodecSet) -> core::result::Result<zencodec::set::CodecSet, zencodec::set::role::RegistrationError>
 pub mod codec_id
 pub codec_id::CodecId::BmpDecode
 pub codec_id::CodecId::BmpEncode
@@ -148,75 +138,7 @@ pub fn codec_id::CodecId::name(&self) -> &'static str
 pub mod color
 pub fn color::SourceColorExt::is_srgb(&self) -> bool
 pub mod config
-pub mod config::avif_decode
-pub use config::avif_decode::DecoderConfig
-pub mod config::avif_encode
-pub use config::avif_encode::EncodeAlphaMode
-pub use config::avif_encode::EncodeBitDepth
-pub use config::avif_encode::EncodeColorModel
-pub use config::avif_encode::EncoderConfig
-pub mod config::gif
-pub use config::gif::EncoderConfig
-pub mod config::jpeg
-pub use config::jpeg::ChromaSubsampling
-pub use config::jpeg::ChromaUpsampling
-pub use config::jpeg::ColorMode
-pub use config::jpeg::DecodeConfig
-pub use config::jpeg::DecodedExtras
-pub use config::jpeg::EncoderConfig
-pub use config::jpeg::Exif
-pub use config::jpeg::ExifFields
-pub use config::jpeg::HuffmanStrategy
-pub use config::jpeg::JpegEncodeRequest
-pub use config::jpeg::JpegInfo
-pub use config::jpeg::JpegPixelLayout
-pub use config::jpeg::LosslessTransform
-pub use config::jpeg::MpfDirectory
-pub use config::jpeg::MpfEntry
-pub use config::jpeg::MpfImageType
-pub use config::jpeg::Orientation
-pub use config::jpeg::OutputTarget
-pub use config::jpeg::PreserveConfig
-pub use config::jpeg::PreservedMpfImage
-pub use config::jpeg::PreservedSegment
-pub use config::jpeg::Quality
-pub use config::jpeg::SegmentType
-pub use config::jpeg::Strictness
-pub mod config::png_codec
-pub use config::png_codec::Compression
-pub use config::png_codec::Filter
-pub mod config::webp
-pub use config::webp::DecodeConfig
-pub use config::webp::LosslessConfig
-pub use config::webp::LossyConfig
-pub use config::webp::Preset
-pub use config::webp::UpsamplingMethod
-pub use config::webp::WebpPixelLayout
 #[non_exhaustive] pub struct config::CodecConfig
-pub config::CodecConfig::avif_alpha_quality: core::option::Option<f32>
-pub config::CodecConfig::avif_decoder: core::option::Option<alloc::boxed::Box<zenavif::config::DecoderConfig>>
-pub config::CodecConfig::avif_quality: core::option::Option<f32>
-pub config::CodecConfig::avif_speed: core::option::Option<u8>
-pub config::CodecConfig::gif_encoder: core::option::Option<alloc::boxed::Box<zengif::encode::config::EncoderConfig>>
-pub config::CodecConfig::jpeg_decoder: core::option::Option<alloc::boxed::Box<zenjpeg::decode::config::DecodeConfig>>
-pub config::CodecConfig::jpeg_encoder: core::option::Option<alloc::boxed::Box<zenjpeg::encode::encoder_config::EncoderConfig>>
-pub config::CodecConfig::png_compression: core::option::Option<zenpng::types::Compression>
-pub config::CodecConfig::png_filter: core::option::Option<zenpng::types::Filter>
-pub config::CodecConfig::webp_decoder: core::option::Option<alloc::boxed::Box<zenwebp::decoder::api::DecodeConfig>>
-pub config::CodecConfig::webp_lossless: core::option::Option<alloc::boxed::Box<zenwebp::encoder::config::LosslessConfig>>
-pub config::CodecConfig::webp_lossy: core::option::Option<alloc::boxed::Box<zenwebp::encoder::config::LossyConfig>>
-pub fn config::CodecConfig::with_avif_alpha_quality(self, f32) -> Self
-pub fn config::CodecConfig::with_avif_decoder(self, zenavif::config::DecoderConfig) -> Self
-pub fn config::CodecConfig::with_avif_quality(self, f32) -> Self
-pub fn config::CodecConfig::with_avif_speed(self, u8) -> Self
-pub fn config::CodecConfig::with_gif_encoder(self, zengif::encode::config::EncoderConfig) -> Self
-pub fn config::CodecConfig::with_jpeg_decoder(self, zenjpeg::decode::config::DecodeConfig) -> Self
-pub fn config::CodecConfig::with_jpeg_encoder(self, zenjpeg::encode::encoder_config::EncoderConfig) -> Self
-pub fn config::CodecConfig::with_png_compression(self, zenpng::types::Compression) -> Self
-pub fn config::CodecConfig::with_png_filter(self, zenpng::types::Filter) -> Self
-pub fn config::CodecConfig::with_webp_decoder(self, zenwebp::decoder::api::DecodeConfig) -> Self
-pub fn config::CodecConfig::with_webp_lossless(self, zenwebp::encoder::config::LosslessConfig) -> Self
-pub fn config::CodecConfig::with_webp_lossy(self, zenwebp::encoder::config::LossyConfig) -> Self
 pub mod decision
 pub decision::FormatDecision::format: zencodec::format::ImageFormat
 pub decision::FormatDecision::hints: alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>
@@ -241,6 +163,406 @@ pub fn decision::FormatDecision::with_lossless(self, bool) -> Self
 pub fn decision::FormatDecision::with_matte(self, [u8; 3]) -> Self
 pub fn decision::FormatDecision::with_quality(self, quality::QualityIntent) -> Self
 pub fn decision::FormatDecision::with_trace(self, alloc::vec::Vec<trace::SelectionStep>) -> Self
+pub mod engine
+pub engine::AlphaPolicy::FlattenSrgb([u8; 3])
+pub engine::AlphaPolicy::Preserve
+pub engine::AlphaPolicy::RequireOpaque
+pub engine::ChromaPolicy::Auto
+pub engine::ChromaPolicy::Preserve
+pub engine::ChromaPolicy::Require(engine::ChromaSampling)
+pub engine::ChromaSampling::Cs420
+pub engine::ChromaSampling::Cs422
+pub engine::ChromaSampling::Cs444
+pub engine::Coding::AimFor(engine::MetricTarget)
+pub engine::Coding::Auto
+pub engine::Coding::CalibratedQuality(f32)
+pub engine::Coding::ExactJpegRoundTrip
+pub engine::Coding::KeepBytes
+pub engine::Coding::Lossless
+pub engine::Coding::LosslessOrKeep
+pub engine::Coding::QualityProfile
+pub engine::Coding::QualityProfile::dpr: f32
+pub engine::Coding::QualityProfile::level: engine::QualityLevel
+pub engine::Coding::Verify(engine::MetricTarget)
+pub engine::ColorTarget::ConvertTo(zenpixels::color::PixelFormat)
+pub engine::ColorTarget::Preserve
+pub engine::DecodeOrientation::Apply
+pub engine::DecodeOrientation::Ignore
+pub engine::DecodeOrientation::KeepStored
+pub engine::Effort::Balanced
+pub engine::Effort::Fast
+pub engine::Effort::Thorough
+pub enum engine::EncodedTransformRole
+pub engine::Failure::BackendFailure
+pub engine::Failure::CorruptOutput
+pub engine::Failure::DeniedFormat(zencodec::format::ImageFormat)
+pub engine::Failure::InvalidData
+pub engine::Failure::InvalidRequest
+pub engine::Failure::Io
+pub engine::Failure::MissingCms
+pub engine::Failure::NoBackend(zencodec::format::ImageFormat)
+pub engine::Failure::NoMediaBackend
+pub engine::Failure::PolicyRefusal
+pub engine::Failure::ResourceLimit
+pub engine::Failure::Stopped(enough::reason::StopReason)
+pub engine::Failure::TargetUnmet
+pub engine::Failure::UnknownInterpretation
+pub engine::Failure::UnrecognizedFormat
+pub engine::Failure::UnsupportedEffect
+pub engine::GainMapAction::BaseOnly
+pub engine::GainMapAction::Carry
+pub engine::GainMapAction::Carry::fidelity: engine::GainMapFidelity
+pub engine::GainMapAction::Reconstruct
+pub engine::GainMapAction::Reconstruct::rendition: engine::GainMapRendition
+pub engine::GainMapEffect::Absent
+pub engine::GainMapEffect::Dropped
+pub engine::GainMapEffect::Preserved
+pub engine::GainMapEffect::Reconstructed
+pub engine::GainMapEffect::Synthesized
+pub engine::GainMapEncodePolicy::Drop
+pub engine::GainMapEncodePolicy::Preserve
+pub engine::GainMapEncodePolicy::Require
+pub engine::GainMapFidelity::ExactRegistration
+pub engine::GainMapFidelity::Resample
+pub engine::GainMapRendition::Alternate
+pub engine::GainMapRendition::Base
+pub engine::GainMapRendition::DisplayHeadroomStops(f32)
+pub engine::GamutMode::Clip
+pub engine::GamutMode::Compress
+pub engine::GamutMode::Preserve
+pub engine::LoopCount::Infinite
+pub engine::LoopCount::Plays(core::num::nonzero::NonZeroU32)
+pub engine::LoopCount::Unspecified
+pub const fn engine::LoopCount::once() -> Self [also: (root)]
+pub engine::LoopPolicy::Preserve
+pub engine::LoopPolicy::Set(engine::LoopCount)
+pub engine::MediaKind::Animation
+pub engine::MediaKind::Pages
+pub engine::MediaKind::Still
+pub engine::MediaKind::Video
+#[non_exhaustive] pub enum engine::MetadataPolicy
+pub engine::MetadataPolicy::ColorAndRotation
+pub engine::MetadataPolicy::Custom(zencodec::metadata::MetadataFields)
+pub engine::MetadataPolicy::Preserve
+pub engine::MetadataPolicy::PreserveBytes
+pub engine::MetadataPolicy::StripAll
+pub engine::MetadataPolicy::Web
+pub const fn engine::MetadataPolicy::requires_byte_exact_payloads(self) -> bool [also: (root)]
+pub fn engine::MetadataPolicy::to_zencodec(self) -> zencodec::metadata::MetadataPolicy
+pub engine::Metric::ButteraugliMax
+pub engine::Metric::Ssimulacra2
+pub engine::Metric::ZensimA
+pub engine::Metric::ZensimB
+pub const fn engine::Metric::as_token(self) -> &'static str [also: (root)]
+pub const fn engine::Metric::higher_is_better(self) -> bool [also: (root)]
+pub const fn engine::Metric::perfect_score(self) -> f64 [also: (root)]
+pub fn engine::Metric::satisfies(self, f32, f32) -> bool
+pub fn engine::Metric::satisfies_f64(self, f64, f64) -> bool
+pub fn engine::Metric::validate_target_value(self, f32) -> engine::EngineResult<()>
+pub engine::OptionMode::Advisory
+pub engine::OptionMode::Strict
+pub engine::OptionValue::Bool(bool)
+pub engine::OptionValue::Float(f64)
+pub engine::OptionValue::Int(i64)
+pub engine::OptionValue::Text(alloc::string::String)
+pub engine::OrientationMode::Bake
+pub engine::OrientationMode::PreserveStored
+pub engine::PrepareError::Capability
+pub engine::PrepareError::Capability::cause: whereat::at::At<engine::EngineError>
+pub engine::PrepareError::Capability::lease: L
+pub engine::PrepareError::Terminal(whereat::at::At<engine::EngineError>)
+pub fn engine::PrepareError<L>::into_error(self) -> whereat::at::At<engine::EngineError>
+pub engine::ProbeDepth::Header
+pub engine::ProbeDepth::Interpretation
+pub engine::ProbeDepth::Inventory
+pub engine::PublicationMode::Incremental
+pub engine::PublicationMode::Verified
+pub engine::QualityLevel::Good
+pub engine::QualityLevel::High
+pub engine::QualityLevel::Low
+pub engine::QualityLevel::VisuallyLossless
+pub fn engine::QualityLevel::calibrated_quality(self, f32) -> f32
+pub engine::RejectReason::Denied
+pub engine::RejectReason::Limits
+pub engine::RejectReason::MissingCapability
+pub engine::RejectReason::Semantics
+pub engine::RejectReason::Unbuildable
+pub engine::RejectReason::Unproven
+pub engine::RouteKind::Animation
+pub engine::RouteKind::Encoded
+pub engine::RouteKind::Media
+pub engine::RouteKind::Passthrough
+pub engine::RouteKind::Raster
+pub engine::RouteKind::Rows
+pub engine::SelectionEvent::AssumedSrgb
+pub engine::SelectionEvent::CmsUsed
+pub engine::SelectionEvent::CmsUsed::id: alloc::string::String
+pub engine::SelectionEvent::CmsUsed::revision: alloc::string::String
+pub engine::SelectionEvent::DetectedImage(zencodec::format::ImageFormat)
+pub engine::SelectionEvent::MetricMeasured
+pub engine::SelectionEvent::MetricMeasured::attempt: u32
+pub engine::SelectionEvent::MetricMeasured::metric: engine::Metric
+pub engine::SelectionEvent::MetricMeasured::observed: f32
+pub engine::SelectionEvent::MetricMeasured::target: f32
+pub engine::SelectionEvent::Rejected
+pub engine::SelectionEvent::Rejected::id: core::option::Option<zencodec::set::role::RegistrationId>
+pub engine::SelectionEvent::Rejected::reason: engine::RejectReason
+pub engine::SelectionEvent::Selected
+pub engine::SelectionEvent::Selected::id: zencodec::set::role::RegistrationId
+pub engine::SelectionEvent::Selected::route: engine::RouteKind
+pub engine::SelectionEvent::UnknownWorkspaceAdmitted
+pub engine::SelectionEvent::UnknownWorkspaceAdmitted::component: alloc::string::String
+pub engine::SequencePolicy::FirstPresentation
+pub engine::SequencePolicy::Preserve
+pub engine::SequencePolicy::Preserve::loops: engine::LoopPolicy
+pub engine::SequencePolicy::Preserve::timing: engine::TimingPolicy
+pub engine::Stage::Admit
+pub engine::Stage::Execute
+pub engine::Stage::Inspect
+pub engine::Stage::Prepare
+pub engine::Stage::Publish
+pub engine::Stage::Verify
+pub engine::TargetFormat::Auto(engine::FormatPreferences)
+pub engine::TargetFormat::Exact(zencodec::format::ImageFormat)
+pub engine::TargetFormat::Keep
+pub engine::TimingPolicy::Exact
+pub engine::TimingPolicy::QuantizeEndpoints
+pub engine::TimingPolicy::QuantizeEndpoints::max_boundary_error: zencodec::animation::FrameDuration
+pub engine::ToneMapMethod::Bt2408
+pub engine::ToneMapMethod::Bt2446A
+pub engine::ToneMapMethod::Bt2446B
+pub engine::ToneMapMethod::Bt2446C
+#[non_exhaustive] pub enum engine::ToneMapPolicy
+pub engine::ToneMapPolicy::MapToSdr(engine::ToneMap)
+pub engine::ToneMapPolicy::RequireCompatible
+pub engine::TrackPolicy::DropNonVideo
+pub engine::TrackPolicy::Preserve
+pub engine::TrackPolicy::Select
+pub engine::TrackPolicy::Select::copy: alloc::vec::Vec<u32>
+pub engine::TrackPolicy::Select::video: u32
+pub engine::UnspecifiedColor::AssumeSrgb
+pub engine::UnspecifiedColor::Refuse
+pub engine::WorkspacePolicy::BestEffort
+pub engine::WorkspacePolicy::Strict
+pub engine::CodecOptions::mode: engine::OptionMode
+pub engine::CodecOptions::namespaces: alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::collections::btree::map::BTreeMap<alloc::string::String, engine::OptionValue>>
+pub fn engine::CodecOptions::new() -> Self
+pub fn engine::CodecOptions::set(self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>, engine::OptionValue) -> Self
+pub const fn engine::CodecOptions::with_mode(self, engine::OptionMode) -> Self [also: (root)]
+pub engine::Completion::decisions: alloc::boxed::Box<zencodec::operation::policy::OperationReport>
+pub engine::Completion::output: T
+pub engine::Completion::report: engine::RouteReport
+pub engine::Completion::trace: core::option::Option<engine::SelectionTrace>
+pub engine::DecodeNeeds::extract_gain_map: bool
+pub engine::DecodeNeeds::orientation: engine::DecodeOrientation
+pub engine::DecodeNeeds::output_format: core::option::Option<zenpixels::color::PixelFormat>
+pub engine::DecodeNeeds::select_primary: bool
+pub fn engine::DecodeNeeds::primary() -> Self
+pub fn engine::DecodeNeeds::still() -> Self
+pub const fn engine::DecodeNeeds::with_orientation(self, engine::DecodeOrientation) -> Self [also: (root)]
+pub fn engine::DecodeNeeds::with_output(self, zenpixels::color::PixelFormat) -> Self
+pub struct engine::DecodeOffer
+pub const fn engine::DecodeOffer::format(&self) -> zencodec::format::ImageFormat
+pub const fn engine::DecodeOffer::id(&self) -> &zencodec::set::role::RegistrationId
+pub const fn engine::DecodeOffer::revision(&self) -> &'static str
+pub const fn engine::DecodeOffer::workspace(&self) -> zencodec::source::NativeBound<u64>
+pub struct engine::EffectiveRun
+pub engine::EffectiveRun::admitted_workspace_bytes: u64
+pub engine::EffectiveRun::color_services: zenpixels_convert::cms::ColorServices
+pub engine::EffectiveRun::policy: zencodec::operation::policy::PolicySet
+pub engine::EffectiveRun::resources: engine::JobResources
+pub engine::EffectiveRun::routing: routing::Routing
+pub engine::EffectiveRun::trace: core::option::Option<engine::SelectionTrace>
+pub engine::EffectiveRun::workspace_policy: engine::WorkspacePolicy
+pub fn engine::EffectiveRun::admit_workspace(&mut self, &str, zencodec::source::NativeBound<u64>, &mut engine::RouteReport) -> engine::EngineResult<()>
+pub fn engine::EffectiveRun::check_stop(&self, engine::Stage) -> engine::EngineResult<()>
+pub fn engine::EffectiveRun::trace_event(&mut self, engine::SelectionEvent)
+pub struct engine::EncodeOffer
+pub const fn engine::EncodeOffer::format(&self) -> zencodec::format::ImageFormat
+pub const fn engine::EncodeOffer::id(&self) -> &zencodec::set::role::RegistrationId
+pub const fn engine::EncodeOffer::revision(&self) -> &'static str
+pub const fn engine::EncodeOffer::workspace(&self) -> zencodec::source::NativeBound<u64>
+pub fn engine::Encoded::as_bytes(&self) -> &[u8]
+pub const fn engine::Encoded::format(&self) -> core::option::Option<zencodec::format::ImageFormat> [also: (root)]
+pub fn engine::Encoded::image(alloc::vec::Vec<u8>, zencodec::format::ImageFormat) -> Self
+pub fn engine::Encoded::into_vec(self) -> alloc::vec::Vec<u8>
+pub const fn engine::Engine::codecs(&self) -> &zencodec::set::CodecSet [also: (root)]
+pub const fn engine::Engine::color_services(&self) -> &zenpixels_convert::cms::ColorServices [also: (root)]
+pub fn engine::Engine::decode(&self, &engine::DecodeNeeds, &[u8], &engine::Run<'_>) -> engine::EngineResult<engine::Completion<zencodec::output::DecodeOutput>>
+pub fn engine::Engine::decode_offers(&self, &engine::ProbedInput<'_>, &engine::DecodeNeeds, &engine::Run<'_>) -> engine::EngineResult<alloc::vec::Vec<engine::DecodeOffer>>
+pub fn engine::Engine::encode_offers(&self, &engine::OutputIntent, &engine::MediaEnvelope, &engine::Run<'_>) -> engine::EngineResult<alloc::vec::Vec<engine::EncodeOffer>>
+pub fn engine::Engine::encode_pixels(&self, &engine::OutputIntent, zenpixels::raster::PixelView<'_>, &zencodec::metadata::Metadata, core::option::Option<zencodec::format::ImageFormat>, &engine::Run<'_>) -> engine::EngineResult<engine::Completion<engine::Encoded>>
+pub fn engine::Engine::inspect(&self, &engine::Inspect, &[u8], &engine::Run<'_>) -> engine::EngineResult<engine::Completion<engine::Inspection>>
+pub const fn engine::Engine::limits(&self) -> &zencodec::limits::ResourceLimits [also: (root)]
+pub fn engine::Engine::metric_scorer(&self, engine::Metric) -> core::option::Option<engine::RegisteredMetricInfo<'_>>
+pub fn engine::Engine::new(zencodec::set::CodecSet) -> engine::EngineResult<Self>
+pub fn engine::Engine::prepare_decode<'io>(&self, engine::DecodeOffer, engine::ProbedInput<'io>, engine::DecodeNeeds, &engine::Run<'_>) -> engine::PrepareResult<engine::PreparedDecode<'io>, engine::ProbedInput<'io>>
+pub fn engine::Engine::probe<'io>(&self, &'io [u8], &engine::Run<'_>) -> engine::EngineResult<engine::ProbedInput<'io>>
+pub fn engine::Engine::registered_metric_scorers(&self) -> impl core::iter::traits::iterator::Iterator<Item = engine::RegisteredMetricInfo<'_>>
+pub fn engine::Engine::resolve_run(&self, &engine::Run<'_>) -> engine::EngineResult<engine::EffectiveRun>
+pub const fn engine::Engine::routing(&self) -> &routing::Routing [also: (root)]
+pub fn engine::Engine::transcode(&self, &engine::OutputIntent, &[u8], &engine::Run<'_>) -> engine::EngineResult<engine::Completion<engine::Encoded>>
+pub fn engine::Engine::with_color_services(self, zenpixels_convert::cms::ColorServices) -> Self
+pub fn engine::Engine::with_limits(self, zencodec::limits::ResourceLimits) -> engine::EngineResult<Self>
+pub fn engine::Engine::with_metric_scorer(self, alloc::rcs::arc::Arc<dyn engine::MetricScorer>, core::num::nonzero::NonZeroU32) -> engine::EngineResult<Self>
+pub fn engine::Engine::with_routing(self, routing::Routing) -> Self
+pub fn engine::Engine::with_storage_limits(self, usize, usize) -> engine::EngineResult<Self>
+pub fn engine::EngineError::committed_bytes(&self) -> u64
+pub fn engine::EngineError::decisions(&self) -> &zencodec::operation::policy::OperationReport
+pub fn engine::EngineError::failure(&self) -> &engine::Failure
+pub fn engine::EngineError::message(&self) -> &str
+pub fn engine::EngineError::route_report(&self) -> &engine::RouteReport
+pub fn engine::EngineError::simple(engine::Stage, engine::Failure, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn engine::EngineError::stage(&self) -> engine::Stage
+pub fn engine::EngineError::trace(&self) -> core::option::Option<&engine::SelectionTrace>
+pub fn engine::EngineError::with_boxed_cause(self, alloc::boxed::Box<(dyn core::error::Error + core::marker::Send + core::marker::Sync)>) -> Self
+pub fn engine::EngineError::with_cause(self, impl core::error::Error + core::marker::Send + core::marker::Sync + 'static) -> Self
+pub fn engine::EngineError::with_committed_bytes(self, u64) -> Self
+pub fn engine::EngineError::with_diagnostics(self, engine::RouteReport, core::option::Option<engine::SelectionTrace>) -> Self
+pub fn engine::FormatPreferences::formats(&self) -> &[zencodec::format::ImageFormat]
+pub fn engine::FormatPreferences::ordered(impl core::iter::traits::collect::IntoIterator<Item = zencodec::format::ImageFormat>) -> engine::EngineResult<Self>
+pub engine::Inspect::depth: engine::ProbeDepth
+pub engine::Inspect::expected_format: core::option::Option<zencodec::format::ImageFormat>
+pub const fn engine::Inspect::new(engine::ProbeDepth) -> Self [also: (root)]
+pub const fn engine::Inspect::with_expected_format(self, zencodec::format::ImageFormat) -> Self [also: (root)]
+pub engine::Inspection::envelope: engine::MediaEnvelope
+pub engine::Inspection::image_info: core::option::Option<zencodec::info::ImageInfo>
+pub engine::Inspection::probed_by: core::option::Option<zencodec::set::role::RegistrationId>
+pub struct engine::JobResources
+pub fn engine::JobResources::check_stop(&self) -> core::result::Result<(), enough::reason::StopReason>
+pub const fn engine::JobResources::limits(&self) -> &zencodec::limits::ResourceLimits
+pub fn engine::JobResources::new(zencodec::limits::ResourceLimits, zencodec::storage::StorageBudget, how_far::pulse::SharedPulse) -> Self
+pub const fn engine::JobResources::pulse(&self) -> &how_far::pulse::SharedPulse
+pub const fn engine::JobResources::storage(&self) -> &zencodec::storage::StorageBudget
+pub engine::MediaEnvelope::frame_count: core::option::Option<u32>
+pub engine::MediaEnvelope::has_alpha: bool
+pub engine::MediaEnvelope::has_gain_map: bool
+pub engine::MediaEnvelope::has_non_video_tracks: bool
+pub engine::MediaEnvelope::height: u32
+pub engine::MediaEnvelope::image_format: core::option::Option<zencodec::format::ImageFormat>
+pub engine::MediaEnvelope::kind: engine::MediaKind
+pub engine::MediaEnvelope::orientation: zenpixels::orientation::Orientation
+pub engine::MediaEnvelope::width: u32
+pub fn engine::MediaEnvelope::from_image_info(&zencodec::info::ImageInfo) -> Self
+pub engine::MetricScorerMetadata::backend: &'static str
+pub engine::MetricScorerMetadata::build: core::option::Option<&'static str>
+pub engine::MetricScorerMetadata::config: alloc::vec::Vec<(alloc::string::String, alloc::string::String)>
+pub engine::MetricScorerMetadata::crate_name: &'static str
+pub engine::MetricScorerMetadata::crate_version: &'static str
+pub engine::MetricScorerMetadata::family: &'static str
+pub engine::MetricScorerMetadata::reference: alloc::string::String
+pub engine::MetricScorerMetadata::score_revision: u32
+pub engine::MetricScorerMetadata::variant: core::option::Option<&'static str>
+pub engine::MetricTarget::metric: engine::Metric
+pub engine::MetricTarget::revision: core::option::Option<alloc::string::String>
+pub engine::MetricTarget::value: f32
+pub fn engine::MetricTarget::new(engine::Metric, f32) -> engine::EngineResult<Self>
+pub fn engine::MetricTarget::validate(&self) -> engine::EngineResult<()>
+pub fn engine::MetricTarget::with_revision(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub engine::OutputIntent::alpha: engine::AlphaPolicy
+pub engine::OutputIntent::chroma: engine::ChromaPolicy
+pub engine::OutputIntent::codec_options: engine::CodecOptions
+pub engine::OutputIntent::coding: engine::Coding
+pub engine::OutputIntent::color: engine::ColorTarget
+pub engine::OutputIntent::color_emit: zencodec::color::ColorEmitPolicy
+pub engine::OutputIntent::effort: engine::Effort
+pub engine::OutputIntent::gain_map: engine::GainMapEncodePolicy
+pub engine::OutputIntent::metadata: engine::MetadataPolicy
+pub engine::OutputIntent::orientation: engine::OrientationMode
+pub engine::OutputIntent::publication: engine::PublicationMode
+pub engine::OutputIntent::sequence: engine::SequencePolicy
+pub engine::OutputIntent::target: engine::TargetFormat
+pub engine::OutputIntent::tone_map: engine::ToneMapPolicy
+pub engine::OutputIntent::tracks: engine::TrackPolicy
+pub engine::OutputIntent::unspecified_color: engine::UnspecifiedColor
+pub fn engine::OutputIntent::format(zencodec::format::ImageFormat) -> Self
+pub fn engine::OutputIntent::new(engine::TargetFormat) -> Self
+pub fn engine::OutputIntent::validate(&self) -> engine::EngineResult<()>
+pub const fn engine::OutputIntent::with_alpha(self, engine::AlphaPolicy) -> Self [also: (root)]
+pub const fn engine::OutputIntent::with_chroma(self, engine::ChromaPolicy) -> Self [also: (root)]
+pub fn engine::OutputIntent::with_codec_options(self, engine::CodecOptions) -> Self
+pub fn engine::OutputIntent::with_coding(self, engine::Coding) -> Self
+pub fn engine::OutputIntent::with_color(self, engine::ColorTarget) -> Self
+pub const fn engine::OutputIntent::with_color_emit(self, zencodec::color::ColorEmitPolicy) -> Self [also: (root)]
+pub const fn engine::OutputIntent::with_effort(self, engine::Effort) -> Self [also: (root)]
+pub const fn engine::OutputIntent::with_gain_map(self, engine::GainMapEncodePolicy) -> Self [also: (root)]
+pub const fn engine::OutputIntent::with_metadata(self, engine::MetadataPolicy) -> Self [also: (root)]
+pub const fn engine::OutputIntent::with_orientation(self, engine::OrientationMode) -> Self [also: (root)]
+pub const fn engine::OutputIntent::with_publication(self, engine::PublicationMode) -> Self [also: (root)]
+pub const fn engine::OutputIntent::with_sequence(self, engine::SequencePolicy) -> Self [also: (root)]
+pub const fn engine::OutputIntent::with_tone_map(self, engine::ToneMapPolicy) -> Self [also: (root)]
+pub fn engine::OutputIntent::with_tracks(self, engine::TrackPolicy) -> Self
+pub const fn engine::OutputIntent::with_unspecified_color(self, engine::UnspecifiedColor) -> Self [also: (root)]
+pub fn engine::PreparedDecode<'io>::provider_id(&self) -> &zencodec::set::role::RegistrationId
+pub fn engine::PreparedDecode<'io>::run(self) -> engine::EngineResult<engine::Completion<zencodec::output::DecodeOutput>>
+pub const fn engine::ProbedInput<'io>::bytes(&self) -> &'io [u8] [also: (root)]
+pub fn engine::ProbedInput<'io>::inspection(&self) -> &engine::Inspection
+pub engine::RegisteredMetricInfo::max_attempts: core::num::nonzero::NonZeroU32
+pub engine::RegisteredMetricInfo::metric: engine::Metric
+pub engine::RegisteredMetricInfo::scorer: &'a alloc::rcs::arc::Arc<dyn engine::MetricScorer>
+pub engine::RouteReport::aim_estimated_quality: core::option::Option<f32>
+pub engine::RouteReport::aim_metric: core::option::Option<engine::Metric>
+pub engine::RouteReport::aim_revision: core::option::Option<alloc::string::String>
+pub engine::RouteReport::aim_target: core::option::Option<f32>
+pub engine::RouteReport::cms_id: core::option::Option<alloc::string::String>
+pub engine::RouteReport::decoder: core::option::Option<zencodec::set::role::RegistrationId>
+pub engine::RouteReport::demuxer: core::option::Option<zencodec::set::role::RegistrationId>
+pub engine::RouteReport::encoder: core::option::Option<zencodec::set::role::RegistrationId>
+pub engine::RouteReport::gain_map: engine::GainMapEffect
+pub engine::RouteReport::muxer: core::option::Option<zencodec::set::role::RegistrationId>
+pub engine::RouteReport::output_format: core::option::Option<zencodec::format::ImageFormat>
+pub engine::RouteReport::route: core::option::Option<engine::RouteKind>
+pub engine::RouteReport::selected_primary: bool
+pub engine::RouteReport::tone_mapped: bool
+pub engine::RouteReport::unknown_workspace_components: alloc::vec::Vec<alloc::string::String>
+pub engine::RouteReport::verified_metric: core::option::Option<engine::Metric>
+pub engine::RouteReport::verified_quality: core::option::Option<f32>
+pub engine::RouteReport::verified_revision: core::option::Option<alloc::string::String>
+pub engine::RouteReport::verified_score: core::option::Option<f32>
+pub engine::RouteReport::verified_score_f64: core::option::Option<f64>
+pub engine::RouteReport::verified_target: core::option::Option<f32>
+pub engine::RouteReport::verify_attempts: u32
+pub engine::RouteReport::warnings: alloc::vec::Vec<alloc::string::String>
+pub fn engine::Run<'a>::new() -> Self
+pub const fn engine::Run<'a>::pulse(&self) -> &how_far::pulse::SharedPulse [also: (root)]
+pub fn engine::Run<'a>::with_color_services(self, zenpixels_convert::cms::ColorServices) -> Self
+pub fn engine::Run<'a>::with_limits(self, zencodec::limits::ResourceLimits) -> Self
+pub const fn engine::Run<'a>::with_policy_set(self, zencodec::operation::policy::PolicySet) -> Self [also: (root)]
+pub fn engine::Run<'a>::with_pulse(self, how_far::pulse::SharedPulse) -> Self
+pub const fn engine::Run<'a>::with_routing(self, &'a routing::Routing) -> Self [also: (root)]
+pub fn engine::Run<'a>::with_storage(self, zencodec::storage::StorageBudget) -> Self
+pub fn engine::Run<'a>::with_trace(self, core::num::nonzero::NonZeroU32) -> Self
+pub const fn engine::Run<'a>::with_workspace_policy(self, engine::WorkspacePolicy) -> Self [also: (root)]
+pub const fn engine::Run<'a>::workspace_policy(&self) -> engine::WorkspacePolicy [also: (root)]
+pub const engine::SelectionTrace::MAX_CAP: usize
+pub fn engine::SelectionTrace::events(&self) -> &[engine::SelectionEvent]
+pub const fn engine::SelectionTrace::omitted(&self) -> u64 [also: (root)]
+pub fn engine::SelectionTrace::push(&mut self, engine::SelectionEvent)
+pub fn engine::SelectionTrace::with_limit(usize) -> Self
+pub engine::ToneMap::gamut: engine::GamutMode
+pub engine::ToneMap::hlg: core::option::Option<zenpixels::hdr::HlgRendering>
+pub engine::ToneMap::method: engine::ToneMapMethod
+pub engine::ToneMap::source_peak: zenpixels::hdr::PeakSource
+pub engine::ToneMap::target_peak: zenpixels::hdr::Nits
+pub engine::ToneMap::target_primaries: zenpixels::color::Primaries
+pub engine::ToneMap::white: zenpixels::hdr::DiffuseWhite
+pub fn engine::ToneMap::sdr(engine::ToneMapMethod, zenpixels::hdr::PeakSource, zenpixels::hdr::DiffuseWhite, zenpixels::hdr::Nits) -> engine::EngineResult<Self>
+pub const fn engine::ToneMap::with_gamut(self, engine::GamutMode) -> Self [also: (root)]
+pub const fn engine::ToneMap::with_hlg(self, zenpixels::hdr::HlgRendering) -> Self [also: (root)]
+pub const fn engine::ToneMap::with_target_primaries(self, zenpixels::color::Primaries) -> Self [also: (root)]
+pub trait engine::EncodedTransformFactory: core::marker::Send + core::marker::Sync
+pub fn engine::EncodedTransformFactory::describe(&self) -> &'static str
+pub fn engine::EncodedTransformFactory::transform_bytes(&self, &[u8], core::option::Option<&dyn how_far::pulse::Pulse>) -> core::result::Result<alloc::vec::Vec<u8>, zencodec::traits::BoxedError>
+pub fn engine::MetricScorer::comparison_format(&self) -> zenpixels::color::PixelFormat
+pub fn engine::MetricScorer::estimated_scratch_bytes(&self, u32, u32) -> u64
+pub fn engine::MetricScorer::metadata(&self) -> core::option::Option<engine::MetricScorerMetadata>
+pub fn engine::MetricScorer::metric(&self) -> engine::Metric
+pub fn engine::MetricScorer::prepare_reference(&self, zenpixels::raster::PixelView<'_>, &engine::JobResources) -> engine::EngineResult<core::option::Option<alloc::boxed::Box<dyn engine::PreparedMetricScorer>>>
+pub fn engine::MetricScorer::revision(&self) -> &'static str
+pub fn engine::MetricScorer::score(&self, zenpixels::raster::PixelView<'_>, zenpixels::raster::PixelView<'_>, &engine::JobResources) -> engine::EngineResult<f32>
+pub fn engine::MetricScorer::score_f64(&self, zenpixels::raster::PixelView<'_>, zenpixels::raster::PixelView<'_>, &engine::JobResources) -> engine::EngineResult<f64>
+pub fn engine::PreparedMetricScorer::score_candidate_f64(&mut self, zenpixels::raster::PixelView<'_>, &engine::JobResources) -> engine::EngineResult<f64>
+pub fn engine::default_engine_limits() -> zencodec::limits::ResourceLimits
 pub mod estimate
 pub use estimate::ComputeEnvironment
 pub use estimate::ImageCharacteristics
@@ -252,7 +574,7 @@ pub estimate::EncodeBudget::cores: core::option::Option<u32>
 pub estimate::EncodeBudget::peak_mem_bytes: core::option::Option<u64>
 pub estimate::EncodeBudget::wall_ms: core::option::Option<u64>
 pub mod gainmap
-pub use gainmap::GainMapChannel
+pub use gainmap::GainMapComponent
 pub use gainmap::GainMapParams
 pub use gainmap::GainMapPresence
 pub mod intent
@@ -359,6 +681,48 @@ pub fn quality::QualityIntent::webp_quality(&self) -> f32
 pub fn quality::QualityIntent::with_effort(self, u32) -> Self
 pub fn quality::QualityIntent::with_lossless(self, bool) -> Self
 pub fn quality::adjust_quality_for_dpr(f32, f32) -> f32
+pub mod routing
+pub routing::RoutingError::ConflictingRequire
+pub routing::RoutingError::ConflictingRequire::child: zencodec::set::role::RegistrationId
+pub routing::RoutingError::ConflictingRequire::key: routing::RuleKey
+pub routing::RoutingError::ConflictingRequire::parent: zencodec::set::role::RegistrationId
+pub routing::RoutingError::RequiredProviderDenied
+pub routing::RoutingError::RequiredProviderDenied::id: zencodec::set::role::RegistrationId
+pub routing::RoutingError::RequiredProviderDenied::key: routing::RuleKey
+pub routing::RuleKey::Cms
+pub routing::RuleKey::EncodedTransform(zencodec::format::ImageFormat, zencodec::format::ImageFormat)
+pub routing::RuleKey::ImageDecode(zencodec::format::ImageFormat)
+pub routing::RuleKey::ImageEncode(zencodec::format::ImageFormat)
+pub fn routing::Routing::allows_fallback(&self, &routing::RuleKey) -> bool
+pub fn routing::Routing::denying(self, routing::RuleKey, zencodec::set::role::RegistrationId) -> core::result::Result<Self, routing::RoutingError>
+pub fn routing::Routing::denying_input_format(self, zencodec::format::ImageFormat) -> Self
+pub fn routing::Routing::denying_output_format(self, zencodec::format::ImageFormat) -> Self
+pub fn routing::Routing::merge(&self, &Self) -> core::result::Result<Self, routing::RoutingError>
+pub fn routing::Routing::merge_under(&self, &Self) -> core::result::Result<Self, routing::RoutingError>
+pub fn routing::Routing::permits_input_format(&self, zencodec::format::ImageFormat) -> bool
+pub fn routing::Routing::permits_output_format(&self, zencodec::format::ImageFormat) -> bool
+pub fn routing::Routing::permits_provider(&self, &routing::RuleKey, &zencodec::set::role::RegistrationId) -> bool
+pub fn routing::Routing::preferring(self, routing::RuleKey, impl core::iter::traits::collect::IntoIterator<Item = zencodec::set::role::RegistrationId>) -> Self
+pub fn routing::Routing::rank_candidates<T>(&self, &routing::RuleKey, impl core::iter::traits::collect::IntoIterator<Item = (zencodec::set::role::RegistrationId, T)>) -> alloc::vec::Vec<(zencodec::set::role::RegistrationId, T)>
+pub fn routing::Routing::requiring(self, routing::RuleKey, zencodec::set::role::RegistrationId) -> core::result::Result<Self, routing::RoutingError>
+pub fn routing::Routing::rule(&self, &routing::RuleKey) -> core::option::Option<&routing::Rule>
+pub fn routing::Routing::unrestricted() -> Self
+pub fn routing::Routing::with_input_formats(self, impl core::iter::traits::collect::IntoIterator<Item = zencodec::format::ImageFormat>) -> Self
+pub fn routing::Routing::with_output_formats(self, impl core::iter::traits::collect::IntoIterator<Item = zencodec::format::ImageFormat>) -> Self
+pub fn routing::Routing::with_rule(self, routing::RuleKey, routing::Rule) -> core::result::Result<Self, routing::RoutingError>
+pub routing::Rule::allow_fallback: bool
+pub routing::Rule::deny: alloc::collections::btree::set::BTreeSet<zencodec::set::role::RegistrationId>
+pub routing::Rule::prefer: alloc::vec::Vec<zencodec::set::role::RegistrationId>
+pub routing::Rule::require: core::option::Option<zencodec::set::role::RegistrationId>
+pub fn routing::Rule::denying(self, zencodec::set::role::RegistrationId) -> Self
+pub fn routing::Rule::merge(&self, &routing::RuleKey, &Self) -> core::result::Result<Self, routing::RoutingError>
+pub fn routing::Rule::new() -> Self
+pub fn routing::Rule::permits(&self, &zencodec::set::role::RegistrationId) -> bool
+pub fn routing::Rule::preference_rank(&self, &zencodec::set::role::RegistrationId) -> core::option::Option<usize>
+pub fn routing::Rule::validate(&self, &routing::RuleKey) -> core::result::Result<(), routing::RoutingError>
+pub fn routing::Rule::with_allow_fallback(self, bool) -> Self
+pub fn routing::Rule::with_prefer(self, impl core::iter::traits::collect::IntoIterator<Item = zencodec::set::role::RegistrationId>) -> Self
+pub fn routing::Rule::with_require(self, zencodec::set::role::RegistrationId) -> Self
 pub mod select
 pub struct select::FormatSelection
 pub select::FormatSelection::format: zencodec::format::ImageFormat
@@ -459,7 +823,6 @@ pub transcode::TranscodeOptions::metadata_policy: zencodec::metadata::MetadataPo
 pub transcode::TranscodeOptions::orientation: zencodec::orientation::OrientationHint
 pub transcode::TranscodeOptions::pulse: core::option::Option<how_far::pulse::SharedPulse>
 pub transcode::TranscodeOptions::supplements: transcode::SupplementPolicy
-pub transcode::TranscodeOptions::tone_map: core::option::Option<ToneMapPolicy>
 pub fn transcode::TranscodeOptions::new() -> Self
 pub fn transcode::TranscodeOptions::with_animation(self, transcode::AnimationPolicy) -> Self
 pub fn transcode::TranscodeOptions::with_color(self, transcode::TranscodeColor) -> Self
@@ -470,17 +833,20 @@ pub fn transcode::TranscodeOptions::with_metadata_policy(self, zencodec::metadat
 pub fn transcode::TranscodeOptions::with_orientation(self, zencodec::orientation::OrientationHint) -> Self
 pub fn transcode::TranscodeOptions::with_pulse(self, how_far::pulse::SharedPulse) -> Self
 pub fn transcode::TranscodeOptions::with_supplements(self, transcode::SupplementPolicy) -> Self
-pub fn transcode::TranscodeOptions::with_tone_map_policy(self, ToneMapPolicy) -> Self
 pub transcode::TranscodeOutput::data: alloc::vec::Vec<u8>
 pub transcode::TranscodeOutput::format: zencodec::format::ImageFormat
 pub transcode::TranscodeOutput::mime_type: &'static str
 pub fn transcode::TranscodeSink<'a>::consume_output(&mut self, usize)
 pub fn transcode::TranscodeSink<'a>::finish_encode(self) -> core::result::Result<zencodec::output::EncodeOutput, alloc::boxed::Box<(dyn core::error::Error + core::marker::Send + core::marker::Sync)>>
-pub fn transcode::TranscodeSink<'a>::new(alloc::boxed::Box<(dyn zencodec::traits::dyn_encoding::DynEncoder + 'a)>, &'static [zenpixels::color::PixelFormat]) -> Self
+pub fn transcode::TranscodeSink<'a>::new(alloc::boxed::Box<(dyn DynStreamingEncoder + 'a)>, &'static [zenpixels::color::PixelFormat]) -> Self
 pub fn transcode::TranscodeSink<'a>::output_timing(&self) -> core::option::Option<zencodec::output::OutputTiming>
 pub fn transcode::TranscodeSink<'a>::pending_output(&self) -> &[u8]
 pub fn transcode::TranscodeSink<'a>::take_pending_output(&mut self, &mut alloc::vec::Vec<u8>)
 pub fn transcode::TranscodeSink<'a>::with_writer(self, impl core::ops::function::FnMut(&[u8]) -> core::result::Result<(), zencodec::sink::SinkError> + core::marker::Send + 'a) -> Self
+#[non_exhaustive] pub enum AlphaPolicy [also: engine]
+pub AlphaPolicy::FlattenSrgb([u8; 3])
+pub AlphaPolicy::Preserve
+pub AlphaPolicy::RequireOpaque
 #[non_exhaustive] pub enum AnimationPolicy [also: transcode]
 pub AnimationPolicy::FirstFrame
 pub AnimationPolicy::Refuse
@@ -488,6 +854,14 @@ pub enum BoolKeep [also: intent]
 pub BoolKeep::False
 pub BoolKeep::Keep
 pub BoolKeep::True
+#[non_exhaustive] pub enum ChromaPolicy [also: engine]
+pub ChromaPolicy::Auto
+pub ChromaPolicy::Preserve
+pub ChromaPolicy::Require(engine::ChromaSampling)
+#[non_exhaustive] pub enum ChromaSampling [also: engine]
+pub ChromaSampling::Cs420
+pub ChromaSampling::Cs422
+pub ChromaSampling::Cs444
 #[non_exhaustive] pub enum CodecError
 pub CodecError::Codec
 pub CodecError::Codec::format: zencodec::format::ImageFormat
@@ -535,6 +909,29 @@ pub fn codec_id::CodecId::format(&self) -> zencodec::format::ImageFormat
 pub fn codec_id::CodecId::is_decoder(&self) -> bool
 pub fn codec_id::CodecId::is_encoder(&self) -> bool
 pub fn codec_id::CodecId::name(&self) -> &'static str
+#[non_exhaustive] pub enum Coding [also: engine]
+pub Coding::AimFor(engine::MetricTarget)
+pub Coding::Auto
+pub Coding::CalibratedQuality(f32)
+pub Coding::ExactJpegRoundTrip
+pub Coding::KeepBytes
+pub Coding::Lossless
+pub Coding::LosslessOrKeep
+pub Coding::QualityProfile
+pub Coding::QualityProfile::dpr: f32
+pub Coding::QualityProfile::level: engine::QualityLevel
+pub Coding::Verify(engine::MetricTarget)
+#[non_exhaustive] pub enum ColorTarget [also: engine]
+pub ColorTarget::ConvertTo(zenpixels::color::PixelFormat)
+pub ColorTarget::Preserve
+#[non_exhaustive] pub enum DecodeOrientation [also: engine]
+pub DecodeOrientation::Apply
+pub DecodeOrientation::Ignore
+pub DecodeOrientation::KeepStored
+#[non_exhaustive] pub enum Effort [also: engine]
+pub Effort::Balanced
+pub Effort::Fast
+pub Effort::Thorough
 pub enum EncodeSpeed [also: speed]
 pub EncodeSpeed::Fastest
 pub EncodeSpeed::Offline
@@ -546,10 +943,115 @@ pub fn speed::EncodeSpeed::from_name(&str) -> core::option::Option<Self>
 pub fn speed::EncodeSpeed::generic_effort(self, zencodec::format::ImageFormat) -> u32
 pub fn speed::EncodeSpeed::name(self) -> &'static str
 pub fn speed::EncodeSpeed::threading(self) -> zencodec::limits::ThreadingPolicy
+#[non_exhaustive] pub enum Failure [also: engine]
+pub Failure::BackendFailure
+pub Failure::CorruptOutput
+pub Failure::DeniedFormat(zencodec::format::ImageFormat)
+pub Failure::InvalidData
+pub Failure::InvalidRequest
+pub Failure::Io
+pub Failure::MissingCms
+pub Failure::NoBackend(zencodec::format::ImageFormat)
+pub Failure::NoMediaBackend
+pub Failure::PolicyRefusal
+pub Failure::ResourceLimit
+pub Failure::Stopped(enough::reason::StopReason)
+pub Failure::TargetUnmet
+pub Failure::UnknownInterpretation
+pub Failure::UnrecognizedFormat
+pub Failure::UnsupportedEffect
 pub enum FormatChoice [also: intent]
 pub FormatChoice::Auto
 pub FormatChoice::Keep
 pub FormatChoice::Specific(zencodec::format::ImageFormat)
+#[non_exhaustive] pub enum GainMapAction [also: engine]
+pub GainMapAction::BaseOnly
+pub GainMapAction::Carry
+pub GainMapAction::Carry::fidelity: engine::GainMapFidelity
+pub GainMapAction::Reconstruct
+pub GainMapAction::Reconstruct::rendition: engine::GainMapRendition
+#[non_exhaustive] pub enum GainMapEffect [also: engine]
+pub GainMapEffect::Absent
+pub GainMapEffect::Dropped
+pub GainMapEffect::Preserved
+pub GainMapEffect::Reconstructed
+pub GainMapEffect::Synthesized
+#[non_exhaustive] pub enum GainMapEncodePolicy [also: engine]
+pub GainMapEncodePolicy::Drop
+pub GainMapEncodePolicy::Preserve
+pub GainMapEncodePolicy::Require
+#[non_exhaustive] pub enum GainMapFidelity [also: engine]
+pub GainMapFidelity::ExactRegistration
+pub GainMapFidelity::Resample
+#[non_exhaustive] pub enum GainMapRendition [also: engine]
+pub GainMapRendition::Alternate
+pub GainMapRendition::Base
+pub GainMapRendition::DisplayHeadroomStops(f32)
+#[non_exhaustive] pub enum GamutMode [also: engine]
+pub GamutMode::Clip
+pub GamutMode::Compress
+pub GamutMode::Preserve
+#[non_exhaustive] pub enum LoopCount [also: engine]
+pub LoopCount::Infinite
+pub LoopCount::Plays(core::num::nonzero::NonZeroU32)
+pub LoopCount::Unspecified
+#[non_exhaustive] pub enum LoopPolicy [also: engine]
+pub LoopPolicy::Preserve
+pub LoopPolicy::Set(engine::LoopCount)
+#[non_exhaustive] pub enum MediaKind [also: engine]
+pub MediaKind::Animation
+pub MediaKind::Pages
+pub MediaKind::Still
+pub MediaKind::Video
+#[non_exhaustive] pub enum Metric [also: engine]
+pub Metric::ButteraugliMax
+pub Metric::Ssimulacra2
+pub Metric::ZensimA
+pub Metric::ZensimB
+pub fn engine::Metric::satisfies(self, f32, f32) -> bool
+pub fn engine::Metric::satisfies_f64(self, f64, f64) -> bool
+pub fn engine::Metric::validate_target_value(self, f32) -> engine::EngineResult<()>
+pub enum OptionMode [also: engine]
+pub OptionMode::Advisory
+pub OptionMode::Strict
+#[non_exhaustive] pub enum OptionValue [also: engine]
+pub OptionValue::Bool(bool)
+pub OptionValue::Float(f64)
+pub OptionValue::Int(i64)
+pub OptionValue::Text(alloc::string::String)
+#[non_exhaustive] pub enum OrientationMode [also: engine]
+pub OrientationMode::Bake
+pub OrientationMode::PreserveStored
+#[non_exhaustive] pub enum OutputMetadataPolicy
+pub OutputMetadataPolicy::ColorAndRotation
+pub OutputMetadataPolicy::Custom(zencodec::metadata::MetadataFields)
+pub OutputMetadataPolicy::Preserve
+pub OutputMetadataPolicy::PreserveBytes
+pub OutputMetadataPolicy::StripAll
+pub OutputMetadataPolicy::Web
+pub fn engine::MetadataPolicy::to_zencodec(self) -> zencodec::metadata::MetadataPolicy
+#[non_exhaustive] pub enum OutputToneMapPolicy
+pub OutputToneMapPolicy::MapToSdr(engine::ToneMap)
+pub OutputToneMapPolicy::RequireCompatible
+pub enum PrepareError<L> [also: engine]
+pub PrepareError::Capability
+pub PrepareError::Capability::cause: whereat::at::At<engine::EngineError>
+pub PrepareError::Capability::lease: L
+pub PrepareError::Terminal(whereat::at::At<engine::EngineError>)
+pub fn engine::PrepareError<L>::into_error(self) -> whereat::at::At<engine::EngineError>
+pub enum ProbeDepth [also: engine]
+pub ProbeDepth::Header
+pub ProbeDepth::Interpretation
+pub ProbeDepth::Inventory
+pub enum PublicationMode [also: engine]
+pub PublicationMode::Incremental
+pub PublicationMode::Verified
+#[non_exhaustive] pub enum QualityLevel [also: engine]
+pub QualityLevel::Good
+pub QualityLevel::High
+pub QualityLevel::Low
+pub QualityLevel::VisuallyLossless
+pub fn engine::QualityLevel::calibrated_quality(self, f32) -> f32
 #[non_exhaustive] pub enum QualityProfile [also: quality]
 pub QualityProfile::Good
 pub QualityProfile::High
@@ -568,16 +1070,96 @@ pub enum QualityTarget [also: transcode]
 pub QualityTarget::Absolute(f32)
 pub QualityTarget::Relative(f32)
 pub fn transcode::QualityTarget::score(self) -> f32
+#[non_exhaustive] pub enum RejectReason [also: engine]
+pub RejectReason::Denied
+pub RejectReason::Limits
+pub RejectReason::MissingCapability
+pub RejectReason::Semantics
+pub RejectReason::Unbuildable
+pub RejectReason::Unproven
+#[non_exhaustive] pub enum RouteKind [also: engine]
+pub RouteKind::Animation
+pub RouteKind::Encoded
+pub RouteKind::Media
+pub RouteKind::Passthrough
+pub RouteKind::Raster
+pub RouteKind::Rows
+#[non_exhaustive] pub enum RoutingError [also: routing]
+pub RoutingError::ConflictingRequire
+pub RoutingError::ConflictingRequire::child: zencodec::set::role::RegistrationId
+pub RoutingError::ConflictingRequire::key: routing::RuleKey
+pub RoutingError::ConflictingRequire::parent: zencodec::set::role::RegistrationId
+pub RoutingError::RequiredProviderDenied
+pub RoutingError::RequiredProviderDenied::id: zencodec::set::role::RegistrationId
+pub RoutingError::RequiredProviderDenied::key: routing::RuleKey
+#[non_exhaustive] pub enum RuleKey [also: routing]
+pub RuleKey::Cms
+pub RuleKey::EncodedTransform(zencodec::format::ImageFormat, zencodec::format::ImageFormat)
+pub RuleKey::ImageDecode(zencodec::format::ImageFormat)
+pub RuleKey::ImageEncode(zencodec::format::ImageFormat)
+#[non_exhaustive] pub enum SelectionEvent [also: engine]
+pub SelectionEvent::AssumedSrgb
+pub SelectionEvent::CmsUsed
+pub SelectionEvent::CmsUsed::id: alloc::string::String
+pub SelectionEvent::CmsUsed::revision: alloc::string::String
+pub SelectionEvent::DetectedImage(zencodec::format::ImageFormat)
+pub SelectionEvent::MetricMeasured
+pub SelectionEvent::MetricMeasured::attempt: u32
+pub SelectionEvent::MetricMeasured::metric: engine::Metric
+pub SelectionEvent::MetricMeasured::observed: f32
+pub SelectionEvent::MetricMeasured::target: f32
+pub SelectionEvent::Rejected
+pub SelectionEvent::Rejected::id: core::option::Option<zencodec::set::role::RegistrationId>
+pub SelectionEvent::Rejected::reason: engine::RejectReason
+pub SelectionEvent::Selected
+pub SelectionEvent::Selected::id: zencodec::set::role::RegistrationId
+pub SelectionEvent::Selected::route: engine::RouteKind
+pub SelectionEvent::UnknownWorkspaceAdmitted
+pub SelectionEvent::UnknownWorkspaceAdmitted::component: alloc::string::String
+#[non_exhaustive] pub enum SequencePolicy [also: engine]
+pub SequencePolicy::FirstPresentation
+pub SequencePolicy::Preserve
+pub SequencePolicy::Preserve::loops: engine::LoopPolicy
+pub SequencePolicy::Preserve::timing: engine::TimingPolicy
+#[non_exhaustive] pub enum Stage [also: engine]
+pub Stage::Admit
+pub Stage::Execute
+pub Stage::Inspect
+pub Stage::Prepare
+pub Stage::Publish
+pub Stage::Verify
 pub enum SupplementPolicy [also: transcode]
 pub SupplementPolicy::Only(transcode::SupplementSet)
 pub SupplementPolicy::Preserve
 pub SupplementPolicy::Strip
-#[non_exhaustive] pub enum ToneMapPolicy
-pub ToneMapPolicy::Bt2408
-pub ToneMapPolicy::Preserve
+#[non_exhaustive] pub enum TargetFormat [also: engine]
+pub TargetFormat::Auto(engine::FormatPreferences)
+pub TargetFormat::Exact(zencodec::format::ImageFormat)
+pub TargetFormat::Keep
+#[non_exhaustive] pub enum TimingPolicy [also: engine]
+pub TimingPolicy::Exact
+pub TimingPolicy::QuantizeEndpoints
+pub TimingPolicy::QuantizeEndpoints::max_boundary_error: zencodec::animation::FrameDuration
+#[non_exhaustive] pub enum ToneMapMethod [also: engine]
+pub ToneMapMethod::Bt2408
+pub ToneMapMethod::Bt2446A
+pub ToneMapMethod::Bt2446B
+pub ToneMapMethod::Bt2446C
+#[non_exhaustive] pub enum TrackPolicy [also: engine]
+pub TrackPolicy::DropNonVideo
+pub TrackPolicy::Preserve
+pub TrackPolicy::Select
+pub TrackPolicy::Select::copy: alloc::vec::Vec<u32>
+pub TrackPolicy::Select::video: u32
 #[non_exhaustive] pub enum TranscodeColor [also: transcode]
 pub TranscodeColor::Preserve
 pub TranscodeColor::Srgb8
+#[non_exhaustive] pub enum UnspecifiedColor [also: engine]
+pub UnspecifiedColor::AssumeSrgb
+pub UnspecifiedColor::Refuse
+pub enum WorkspacePolicy [also: engine]
+pub WorkspacePolicy::BestEffort
+pub WorkspacePolicy::Strict
 pub struct AllowedFormats
 pub fn AllowedFormats::all() -> Self
 pub fn AllowedFormats::can_decode(&self, zencodec::format::ImageFormat) -> bool
@@ -609,6 +1191,11 @@ pub fn intent::CodecIntent::with_matte(self, [u8; 3]) -> Self
 pub fn intent::CodecIntent::with_quality_dpr(self, f32) -> Self
 pub fn intent::CodecIntent::with_quality_fallback(self, f32) -> Self
 pub fn intent::CodecIntent::with_quality_profile(self, quality::QualityProfile) -> Self
+pub struct CodecOptions [also: engine]
+pub CodecOptions::mode: engine::OptionMode
+pub CodecOptions::namespaces: alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::collections::btree::map::BTreeMap<alloc::string::String, engine::OptionValue>>
+pub fn engine::CodecOptions::new() -> Self
+pub fn engine::CodecOptions::set(self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>, engine::OptionValue) -> Self
 #[non_exhaustive] pub struct CodecPolicy [also: policy]
 pub fn policy::CodecPolicy::allowed_formats(&self) -> core::option::Option<&FormatSet>
 pub fn policy::CodecPolicy::effective_priority(&self, codec_id::CodecId, i32, zencodec::format::ImageFormat) -> i32
@@ -626,10 +1213,23 @@ pub fn policy::CodecPolicy::with_allowed_formats(self, FormatSet) -> Self
 pub fn policy::CodecPolicy::with_disabled(self, codec_id::CodecId) -> Self
 pub fn policy::CodecPolicy::with_fallback(self, bool) -> Self
 pub fn policy::CodecPolicy::with_preference(self, zencodec::format::ImageFormat, &[codec_id::CodecId]) -> Self
+pub struct Completion<T> [also: engine]
+pub Completion::decisions: alloc::boxed::Box<zencodec::operation::policy::OperationReport>
+pub Completion::output: T
+pub Completion::report: engine::RouteReport
+pub Completion::trace: core::option::Option<engine::SelectionTrace>
 pub struct ConfiguredJob
 pub ConfiguredJob::format: zencodec::format::ImageFormat
 pub ConfiguredJob::job: alloc::boxed::Box<dyn zencodec::traits::dyn_encoding::DynEncodeJob>
 pub ConfiguredJob::supported: &'static [zenpixels::color::PixelFormat]
+pub struct DecodeNeeds [also: engine]
+pub DecodeNeeds::extract_gain_map: bool
+pub DecodeNeeds::orientation: engine::DecodeOrientation
+pub DecodeNeeds::output_format: core::option::Option<zenpixels::color::PixelFormat>
+pub DecodeNeeds::select_primary: bool
+pub fn engine::DecodeNeeds::primary() -> Self
+pub fn engine::DecodeNeeds::still() -> Self
+pub fn engine::DecodeNeeds::with_output(self, zenpixels::color::PixelFormat) -> Self
 pub struct DecodeRequest<'a>
 pub fn DecodeRequest<'a>::animation_frame_decoder(self) -> Result<alloc::boxed::Box<dyn zencodec::traits::dyn_decoding::DynAnimationFrameDecoder>>
 pub fn DecodeRequest<'a>::build_streaming_decoder(self) -> Result<alloc::boxed::Box<(dyn zencodec::traits::dyn_decoding::DynStreamingDecoder + 'static)>>
@@ -637,7 +1237,7 @@ pub fn DecodeRequest<'a>::decode_full_frame(self) -> Result<zencodec::output::De
 pub fn DecodeRequest<'a>::estimate(&self) -> Result<zencodec::estimate::ResourceEstimate>
 pub fn DecodeRequest<'a>::new(&'a [u8]) -> Self
 pub fn DecodeRequest<'a>::probe(&self) -> Result<zencodec::info::ImageInfo>
-pub fn DecodeRequest<'a>::push_decode(self, &mut dyn zencodec::sink::DecodeRowSink) -> Result<zencodec::cost::OutputInfo>
+pub fn DecodeRequest<'a>::push_decode(self, &mut dyn zencodec::sink::DecodeRowSink) -> Result<zencodec::output_info::OutputInfo>
 pub fn DecodeRequest<'a>::reconstruct_gain_map_hdr(self, core::option::Option<f32>) -> Self
 pub fn DecodeRequest<'a>::with_codec_config(self, &'a config::CodecConfig) -> Self
 pub fn DecodeRequest<'a>::with_decode_policy(self, zencodec::policy::DecodePolicy) -> Self
@@ -661,7 +1261,7 @@ pub fn EncodeRequest<'a>::animation_frame_encoder(self, u32, u32) -> Result<allo
 pub fn EncodeRequest<'a>::auto() -> Self
 pub fn EncodeRequest<'a>::build_job(self, u32, u32) -> Result<ConfiguredJob>
 pub fn EncodeRequest<'a>::build_streaming_encoder(self, u32, u32) -> Result<StreamingEncoder>
-pub fn EncodeRequest<'a>::encode(self, zenpixels::buffer::PixelView<'_>) -> Result<zencodec::output::EncodeOutput>
+pub fn EncodeRequest<'a>::encode(self, zenpixels::raster::PixelView<'_>) -> Result<zencodec::output::EncodeOutput>
 pub fn EncodeRequest<'a>::encode_full_frame_bgra8(self, imgref::ImgRef<'_, rgb::formats::bgra::Bgra<u8>>) -> Result<zencodec::output::EncodeOutput>
 pub fn EncodeRequest<'a>::encode_full_frame_bgrx8(self, imgref::ImgRef<'_, rgb::formats::bgra::Bgra<u8>>) -> Result<zencodec::output::EncodeOutput>
 pub fn EncodeRequest<'a>::encode_full_frame_gray8(self, imgref::ImgRef<'_, rgb::formats::gray::Gray_v08<u8>>) -> Result<zencodec::output::EncodeOutput>
@@ -695,7 +1295,41 @@ pub fn EncodeRequest<'a>::with_quality(self, f32) -> Self
 pub fn EncodeRequest<'a>::with_quality_profile(self, quality::QualityProfile) -> Self
 pub fn EncodeRequest<'a>::with_registry(self, AllowedFormats) -> Self
 pub fn EncodeRequest<'a>::with_speed(self, speed::EncodeSpeed) -> Self
-pub fn EncodeRequest<'a>::with_tone_map_policy(self, ToneMapPolicy) -> Self
+pub struct Encoded [also: engine]
+pub fn engine::Encoded::as_bytes(&self) -> &[u8]
+pub fn engine::Encoded::image(alloc::vec::Vec<u8>, zencodec::format::ImageFormat) -> Self
+pub fn engine::Encoded::into_vec(self) -> alloc::vec::Vec<u8>
+pub struct Engine [also: engine]
+pub fn engine::Engine::decode(&self, &engine::DecodeNeeds, &[u8], &engine::Run<'_>) -> engine::EngineResult<engine::Completion<zencodec::output::DecodeOutput>>
+pub fn engine::Engine::decode_offers(&self, &engine::ProbedInput<'_>, &engine::DecodeNeeds, &engine::Run<'_>) -> engine::EngineResult<alloc::vec::Vec<engine::DecodeOffer>>
+pub fn engine::Engine::encode_offers(&self, &engine::OutputIntent, &engine::MediaEnvelope, &engine::Run<'_>) -> engine::EngineResult<alloc::vec::Vec<engine::EncodeOffer>>
+pub fn engine::Engine::encode_pixels(&self, &engine::OutputIntent, zenpixels::raster::PixelView<'_>, &zencodec::metadata::Metadata, core::option::Option<zencodec::format::ImageFormat>, &engine::Run<'_>) -> engine::EngineResult<engine::Completion<engine::Encoded>>
+pub fn engine::Engine::inspect(&self, &engine::Inspect, &[u8], &engine::Run<'_>) -> engine::EngineResult<engine::Completion<engine::Inspection>>
+pub fn engine::Engine::metric_scorer(&self, engine::Metric) -> core::option::Option<engine::RegisteredMetricInfo<'_>>
+pub fn engine::Engine::new(zencodec::set::CodecSet) -> engine::EngineResult<Self>
+pub fn engine::Engine::prepare_decode<'io>(&self, engine::DecodeOffer, engine::ProbedInput<'io>, engine::DecodeNeeds, &engine::Run<'_>) -> engine::PrepareResult<engine::PreparedDecode<'io>, engine::ProbedInput<'io>>
+pub fn engine::Engine::probe<'io>(&self, &'io [u8], &engine::Run<'_>) -> engine::EngineResult<engine::ProbedInput<'io>>
+pub fn engine::Engine::registered_metric_scorers(&self) -> impl core::iter::traits::iterator::Iterator<Item = engine::RegisteredMetricInfo<'_>>
+pub fn engine::Engine::resolve_run(&self, &engine::Run<'_>) -> engine::EngineResult<engine::EffectiveRun>
+pub fn engine::Engine::transcode(&self, &engine::OutputIntent, &[u8], &engine::Run<'_>) -> engine::EngineResult<engine::Completion<engine::Encoded>>
+pub fn engine::Engine::with_color_services(self, zenpixels_convert::cms::ColorServices) -> Self
+pub fn engine::Engine::with_limits(self, zencodec::limits::ResourceLimits) -> engine::EngineResult<Self>
+pub fn engine::Engine::with_metric_scorer(self, alloc::rcs::arc::Arc<dyn engine::MetricScorer>, core::num::nonzero::NonZeroU32) -> engine::EngineResult<Self>
+pub fn engine::Engine::with_routing(self, routing::Routing) -> Self
+pub fn engine::Engine::with_storage_limits(self, usize, usize) -> engine::EngineResult<Self>
+pub struct EngineError(_) [also: engine]
+pub fn engine::EngineError::committed_bytes(&self) -> u64
+pub fn engine::EngineError::decisions(&self) -> &zencodec::operation::policy::OperationReport
+pub fn engine::EngineError::failure(&self) -> &engine::Failure
+pub fn engine::EngineError::message(&self) -> &str
+pub fn engine::EngineError::route_report(&self) -> &engine::RouteReport
+pub fn engine::EngineError::simple(engine::Stage, engine::Failure, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn engine::EngineError::stage(&self) -> engine::Stage
+pub fn engine::EngineError::trace(&self) -> core::option::Option<&engine::SelectionTrace>
+pub fn engine::EngineError::with_boxed_cause(self, alloc::boxed::Box<(dyn core::error::Error + core::marker::Send + core::marker::Sync)>) -> Self
+pub fn engine::EngineError::with_cause(self, impl core::error::Error + core::marker::Send + core::marker::Sync + 'static) -> Self
+pub fn engine::EngineError::with_committed_bytes(self, u64) -> Self
+pub fn engine::EngineError::with_diagnostics(self, engine::RouteReport, core::option::Option<engine::SelectionTrace>) -> Self
 #[non_exhaustive] pub struct FormatDecision [also: decision]
 pub FormatDecision::format: zencodec::format::ImageFormat
 pub FormatDecision::hints: alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>
@@ -720,6 +1354,9 @@ pub fn decision::FormatDecision::with_lossless(self, bool) -> Self
 pub fn decision::FormatDecision::with_matte(self, [u8; 3]) -> Self
 pub fn decision::FormatDecision::with_quality(self, quality::QualityIntent) -> Self
 pub fn decision::FormatDecision::with_trace(self, alloc::vec::Vec<trace::SelectionStep>) -> Self
+pub struct FormatPreferences [also: engine]
+pub fn engine::FormatPreferences::formats(&self) -> &[zencodec::format::ImageFormat]
+pub fn engine::FormatPreferences::ordered(impl core::iter::traits::collect::IntoIterator<Item = zencodec::format::ImageFormat>) -> engine::EngineResult<Self>
 pub struct FormatSet(_)
 pub const FormatSet::EMPTY: Self
 pub fn FormatSet::all() -> Self
@@ -751,6 +1388,65 @@ pub fn select::ImageFacts::with_hdr(self, bool) -> Self
 pub fn select::ImageFacts::with_lossless_source(self, bool) -> Self
 pub fn select::ImageFacts::with_pixel_count(self, u64) -> Self
 pub fn select::ImageFacts::with_source_format(self, zencodec::format::ImageFormat) -> Self
+pub struct Inspect [also: engine]
+pub Inspect::depth: engine::ProbeDepth
+pub Inspect::expected_format: core::option::Option<zencodec::format::ImageFormat>
+pub struct Inspection [also: engine]
+pub Inspection::envelope: engine::MediaEnvelope
+pub Inspection::image_info: core::option::Option<zencodec::info::ImageInfo>
+pub Inspection::probed_by: core::option::Option<zencodec::set::role::RegistrationId>
+pub struct MediaEnvelope [also: engine]
+pub MediaEnvelope::frame_count: core::option::Option<u32>
+pub MediaEnvelope::has_alpha: bool
+pub MediaEnvelope::has_gain_map: bool
+pub MediaEnvelope::has_non_video_tracks: bool
+pub MediaEnvelope::height: u32
+pub MediaEnvelope::image_format: core::option::Option<zencodec::format::ImageFormat>
+pub MediaEnvelope::kind: engine::MediaKind
+pub MediaEnvelope::orientation: zenpixels::orientation::Orientation
+pub MediaEnvelope::width: u32
+pub fn engine::MediaEnvelope::from_image_info(&zencodec::info::ImageInfo) -> Self
+pub struct MetricScorerMetadata [also: engine]
+pub MetricScorerMetadata::backend: &'static str
+pub MetricScorerMetadata::build: core::option::Option<&'static str>
+pub MetricScorerMetadata::config: alloc::vec::Vec<(alloc::string::String, alloc::string::String)>
+pub MetricScorerMetadata::crate_name: &'static str
+pub MetricScorerMetadata::crate_version: &'static str
+pub MetricScorerMetadata::family: &'static str
+pub MetricScorerMetadata::reference: alloc::string::String
+pub MetricScorerMetadata::score_revision: u32
+pub MetricScorerMetadata::variant: core::option::Option<&'static str>
+pub struct MetricTarget [also: engine]
+pub MetricTarget::metric: engine::Metric
+pub MetricTarget::revision: core::option::Option<alloc::string::String>
+pub MetricTarget::value: f32
+pub fn engine::MetricTarget::new(engine::Metric, f32) -> engine::EngineResult<Self>
+pub fn engine::MetricTarget::validate(&self) -> engine::EngineResult<()>
+pub fn engine::MetricTarget::with_revision(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub struct OutputIntent [also: engine]
+pub OutputIntent::alpha: engine::AlphaPolicy
+pub OutputIntent::chroma: engine::ChromaPolicy
+pub OutputIntent::codec_options: engine::CodecOptions
+pub OutputIntent::coding: engine::Coding
+pub OutputIntent::color: engine::ColorTarget
+pub OutputIntent::color_emit: zencodec::color::ColorEmitPolicy
+pub OutputIntent::effort: engine::Effort
+pub OutputIntent::gain_map: engine::GainMapEncodePolicy
+pub OutputIntent::metadata: engine::MetadataPolicy
+pub OutputIntent::orientation: engine::OrientationMode
+pub OutputIntent::publication: engine::PublicationMode
+pub OutputIntent::sequence: engine::SequencePolicy
+pub OutputIntent::target: engine::TargetFormat
+pub OutputIntent::tone_map: engine::ToneMapPolicy
+pub OutputIntent::tracks: engine::TrackPolicy
+pub OutputIntent::unspecified_color: engine::UnspecifiedColor
+pub fn engine::OutputIntent::format(zencodec::format::ImageFormat) -> Self
+pub fn engine::OutputIntent::new(engine::TargetFormat) -> Self
+pub fn engine::OutputIntent::validate(&self) -> engine::EngineResult<()>
+pub fn engine::OutputIntent::with_codec_options(self, engine::CodecOptions) -> Self
+pub fn engine::OutputIntent::with_coding(self, engine::Coding) -> Self
+pub fn engine::OutputIntent::with_color(self, engine::ColorTarget) -> Self
+pub fn engine::OutputIntent::with_tracks(self, engine::TrackPolicy) -> Self
 #[non_exhaustive] pub struct PerCodecHints [also: intent]
 pub PerCodecHints::avif: alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>
 pub PerCodecHints::gif: alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>
@@ -762,6 +1458,11 @@ pub fn intent::PerCodecHints::for_format(&self, zencodec::format::ImageFormat) -
 pub fn intent::PerCodecHints::for_format_mut(&mut self, zencodec::format::ImageFormat) -> core::option::Option<&mut alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>>
 pub fn intent::PerCodecHints::is_empty(&self) -> bool
 pub fn intent::PerCodecHints::new() -> Self
+pub struct PreparedDecode<'io> [also: engine]
+pub fn engine::PreparedDecode<'io>::provider_id(&self) -> &zencodec::set::role::RegistrationId
+pub fn engine::PreparedDecode<'io>::run(self) -> engine::EngineResult<engine::Completion<zencodec::output::DecodeOutput>>
+pub struct ProbedInput<'io> [also: engine]
+pub fn engine::ProbedInput<'io>::inspection(&self) -> &engine::Inspection
 #[non_exhaustive] pub struct QualityIntent [also: quality]
 pub QualityIntent::effort: core::option::Option<u32>
 pub QualityIntent::lossless: bool
@@ -779,7 +1480,79 @@ pub fn quality::QualityIntent::webp_method(&self) -> u8
 pub fn quality::QualityIntent::webp_quality(&self) -> f32
 pub fn quality::QualityIntent::with_effort(self, u32) -> Self
 pub fn quality::QualityIntent::with_lossless(self, bool) -> Self
-pub struct SelectionTrace [also: trace]
+pub struct RegisteredMetricInfo<'a> [also: engine]
+pub RegisteredMetricInfo::max_attempts: core::num::nonzero::NonZeroU32
+pub RegisteredMetricInfo::metric: engine::Metric
+pub RegisteredMetricInfo::scorer: &'a alloc::rcs::arc::Arc<dyn engine::MetricScorer>
+pub struct RouteReport [also: engine]
+pub RouteReport::aim_estimated_quality: core::option::Option<f32>
+pub RouteReport::aim_metric: core::option::Option<engine::Metric>
+pub RouteReport::aim_revision: core::option::Option<alloc::string::String>
+pub RouteReport::aim_target: core::option::Option<f32>
+pub RouteReport::cms_id: core::option::Option<alloc::string::String>
+pub RouteReport::decoder: core::option::Option<zencodec::set::role::RegistrationId>
+pub RouteReport::demuxer: core::option::Option<zencodec::set::role::RegistrationId>
+pub RouteReport::encoder: core::option::Option<zencodec::set::role::RegistrationId>
+pub RouteReport::gain_map: engine::GainMapEffect
+pub RouteReport::muxer: core::option::Option<zencodec::set::role::RegistrationId>
+pub RouteReport::output_format: core::option::Option<zencodec::format::ImageFormat>
+pub RouteReport::route: core::option::Option<engine::RouteKind>
+pub RouteReport::selected_primary: bool
+pub RouteReport::tone_mapped: bool
+pub RouteReport::unknown_workspace_components: alloc::vec::Vec<alloc::string::String>
+pub RouteReport::verified_metric: core::option::Option<engine::Metric>
+pub RouteReport::verified_quality: core::option::Option<f32>
+pub RouteReport::verified_revision: core::option::Option<alloc::string::String>
+pub RouteReport::verified_score: core::option::Option<f32>
+pub RouteReport::verified_score_f64: core::option::Option<f64>
+pub RouteReport::verified_target: core::option::Option<f32>
+pub RouteReport::verify_attempts: u32
+pub RouteReport::warnings: alloc::vec::Vec<alloc::string::String>
+pub struct RouteTrace
+pub const engine::SelectionTrace::MAX_CAP: usize
+pub fn engine::SelectionTrace::events(&self) -> &[engine::SelectionEvent]
+pub fn engine::SelectionTrace::push(&mut self, engine::SelectionEvent)
+pub fn engine::SelectionTrace::with_limit(usize) -> Self
+pub struct Routing [also: routing]
+pub fn routing::Routing::allows_fallback(&self, &routing::RuleKey) -> bool
+pub fn routing::Routing::denying(self, routing::RuleKey, zencodec::set::role::RegistrationId) -> core::result::Result<Self, routing::RoutingError>
+pub fn routing::Routing::denying_input_format(self, zencodec::format::ImageFormat) -> Self
+pub fn routing::Routing::denying_output_format(self, zencodec::format::ImageFormat) -> Self
+pub fn routing::Routing::merge(&self, &Self) -> core::result::Result<Self, routing::RoutingError>
+pub fn routing::Routing::merge_under(&self, &Self) -> core::result::Result<Self, routing::RoutingError>
+pub fn routing::Routing::permits_input_format(&self, zencodec::format::ImageFormat) -> bool
+pub fn routing::Routing::permits_output_format(&self, zencodec::format::ImageFormat) -> bool
+pub fn routing::Routing::permits_provider(&self, &routing::RuleKey, &zencodec::set::role::RegistrationId) -> bool
+pub fn routing::Routing::preferring(self, routing::RuleKey, impl core::iter::traits::collect::IntoIterator<Item = zencodec::set::role::RegistrationId>) -> Self
+pub fn routing::Routing::rank_candidates<T>(&self, &routing::RuleKey, impl core::iter::traits::collect::IntoIterator<Item = (zencodec::set::role::RegistrationId, T)>) -> alloc::vec::Vec<(zencodec::set::role::RegistrationId, T)>
+pub fn routing::Routing::requiring(self, routing::RuleKey, zencodec::set::role::RegistrationId) -> core::result::Result<Self, routing::RoutingError>
+pub fn routing::Routing::rule(&self, &routing::RuleKey) -> core::option::Option<&routing::Rule>
+pub fn routing::Routing::unrestricted() -> Self
+pub fn routing::Routing::with_input_formats(self, impl core::iter::traits::collect::IntoIterator<Item = zencodec::format::ImageFormat>) -> Self
+pub fn routing::Routing::with_output_formats(self, impl core::iter::traits::collect::IntoIterator<Item = zencodec::format::ImageFormat>) -> Self
+pub fn routing::Routing::with_rule(self, routing::RuleKey, routing::Rule) -> core::result::Result<Self, routing::RoutingError>
+pub struct Rule [also: routing]
+pub Rule::allow_fallback: bool
+pub Rule::deny: alloc::collections::btree::set::BTreeSet<zencodec::set::role::RegistrationId>
+pub Rule::prefer: alloc::vec::Vec<zencodec::set::role::RegistrationId>
+pub Rule::require: core::option::Option<zencodec::set::role::RegistrationId>
+pub fn routing::Rule::denying(self, zencodec::set::role::RegistrationId) -> Self
+pub fn routing::Rule::merge(&self, &routing::RuleKey, &Self) -> core::result::Result<Self, routing::RoutingError>
+pub fn routing::Rule::new() -> Self
+pub fn routing::Rule::permits(&self, &zencodec::set::role::RegistrationId) -> bool
+pub fn routing::Rule::preference_rank(&self, &zencodec::set::role::RegistrationId) -> core::option::Option<usize>
+pub fn routing::Rule::validate(&self, &routing::RuleKey) -> core::result::Result<(), routing::RoutingError>
+pub fn routing::Rule::with_allow_fallback(self, bool) -> Self
+pub fn routing::Rule::with_prefer(self, impl core::iter::traits::collect::IntoIterator<Item = zencodec::set::role::RegistrationId>) -> Self
+pub fn routing::Rule::with_require(self, zencodec::set::role::RegistrationId) -> Self
+pub struct Run<'a> [also: engine]
+pub fn engine::Run<'a>::new() -> Self
+pub fn engine::Run<'a>::with_color_services(self, zenpixels_convert::cms::ColorServices) -> Self
+pub fn engine::Run<'a>::with_limits(self, zencodec::limits::ResourceLimits) -> Self
+pub fn engine::Run<'a>::with_pulse(self, how_far::pulse::SharedPulse) -> Self
+pub fn engine::Run<'a>::with_storage(self, zencodec::storage::StorageBudget) -> Self
+pub fn engine::Run<'a>::with_trace(self, core::num::nonzero::NonZeroU32) -> Self
+pub struct SelectionTrace [also: engine, trace]
 pub fn trace::SelectionTrace::chosen_decoder(&self) -> core::option::Option<codec_id::CodecId>
 pub fn trace::SelectionTrace::chosen_encoder(&self) -> core::option::Option<codec_id::CodecId>
 pub fn trace::SelectionTrace::chosen_format(&self) -> core::option::Option<zencodec::format::ImageFormat>
@@ -790,7 +1563,7 @@ pub fn trace::SelectionTrace::new() -> Self
 pub fn trace::SelectionTrace::push(&mut self, trace::SelectionStep)
 pub fn trace::SelectionTrace::steps(&self) -> &[trace::SelectionStep]
 pub struct StreamingEncoder
-pub StreamingEncoder::encoder: alloc::boxed::Box<(dyn zencodec::traits::dyn_encoding::DynEncoder + core::marker::Send)>
+pub StreamingEncoder::encoder: alloc::boxed::Box<(dyn DynStreamingEncoder + core::marker::Send)>
 pub StreamingEncoder::format: zencodec::format::ImageFormat
 pub StreamingEncoder::supported: &'static [zenpixels::color::PixelFormat]
 pub struct SupplementSet(_) [also: transcode]
@@ -800,6 +1573,15 @@ pub const transcode::SupplementSet::THUMBNAIL: Self
 pub fn transcode::SupplementSet::contains(self, Self) -> bool
 pub fn transcode::SupplementSet::is_empty(self) -> bool
 pub fn transcode::SupplementSet::union(self, Self) -> Self
+pub struct ToneMap [also: engine]
+pub ToneMap::gamut: engine::GamutMode
+pub ToneMap::hlg: core::option::Option<zenpixels::hdr::HlgRendering>
+pub ToneMap::method: engine::ToneMapMethod
+pub ToneMap::source_peak: zenpixels::hdr::PeakSource
+pub ToneMap::target_peak: zenpixels::hdr::Nits
+pub ToneMap::target_primaries: zenpixels::color::Primaries
+pub ToneMap::white: zenpixels::hdr::DiffuseWhite
+pub fn engine::ToneMap::sdr(engine::ToneMapMethod, zenpixels::hdr::PeakSource, zenpixels::hdr::DiffuseWhite, zenpixels::hdr::Nits) -> engine::EngineResult<Self>
 #[non_exhaustive] pub struct TranscodeOptions [also: transcode]
 pub TranscodeOptions::animation: transcode::AnimationPolicy
 pub TranscodeOptions::color: transcode::TranscodeColor
@@ -810,7 +1592,6 @@ pub TranscodeOptions::metadata_policy: zencodec::metadata::MetadataPolicy
 pub TranscodeOptions::orientation: zencodec::orientation::OrientationHint
 pub TranscodeOptions::pulse: core::option::Option<how_far::pulse::SharedPulse>
 pub TranscodeOptions::supplements: transcode::SupplementPolicy
-pub TranscodeOptions::tone_map: core::option::Option<ToneMapPolicy>
 pub fn transcode::TranscodeOptions::new() -> Self
 pub fn transcode::TranscodeOptions::with_animation(self, transcode::AnimationPolicy) -> Self
 pub fn transcode::TranscodeOptions::with_color(self, transcode::TranscodeColor) -> Self
@@ -821,7 +1602,6 @@ pub fn transcode::TranscodeOptions::with_metadata_policy(self, zencodec::metadat
 pub fn transcode::TranscodeOptions::with_orientation(self, zencodec::orientation::OrientationHint) -> Self
 pub fn transcode::TranscodeOptions::with_pulse(self, how_far::pulse::SharedPulse) -> Self
 pub fn transcode::TranscodeOptions::with_supplements(self, transcode::SupplementPolicy) -> Self
-pub fn transcode::TranscodeOptions::with_tone_map_policy(self, ToneMapPolicy) -> Self
 #[non_exhaustive] pub struct TranscodeOutput [also: transcode]
 pub TranscodeOutput::data: alloc::vec::Vec<u8>
 pub TranscodeOutput::format: zencodec::format::ImageFormat
@@ -829,18 +1609,40 @@ pub TranscodeOutput::mime_type: &'static str
 pub struct TranscodeSink<'a> [also: transcode]
 pub fn transcode::TranscodeSink<'a>::consume_output(&mut self, usize)
 pub fn transcode::TranscodeSink<'a>::finish_encode(self) -> core::result::Result<zencodec::output::EncodeOutput, alloc::boxed::Box<(dyn core::error::Error + core::marker::Send + core::marker::Sync)>>
-pub fn transcode::TranscodeSink<'a>::new(alloc::boxed::Box<(dyn zencodec::traits::dyn_encoding::DynEncoder + 'a)>, &'static [zenpixels::color::PixelFormat]) -> Self
+pub fn transcode::TranscodeSink<'a>::new(alloc::boxed::Box<(dyn DynStreamingEncoder + 'a)>, &'static [zenpixels::color::PixelFormat]) -> Self
 pub fn transcode::TranscodeSink<'a>::output_timing(&self) -> core::option::Option<zencodec::output::OutputTiming>
 pub fn transcode::TranscodeSink<'a>::pending_output(&self) -> &[u8]
 pub fn transcode::TranscodeSink<'a>::take_pending_output(&mut self, &mut alloc::vec::Vec<u8>)
 pub fn transcode::TranscodeSink<'a>::with_writer(self, impl core::ops::function::FnMut(&[u8]) -> core::result::Result<(), zencodec::sink::SinkError> + core::marker::Send + 'a) -> Self
+pub const AIM_SEED_REVISION: &str [also: engine]
 pub trait AnyEncoder: core::marker::Send + core::marker::Sync
-pub fn AnyEncoder::encode_pixels(&self, zenpixels::buffer::PixelView<'_>, core::option::Option<zencodec::metadata::Metadata>, core::option::Option<&zencodec::limits::ResourceLimits>, how_far::pulse::SharedPulse) -> Result<zencodec::output::EncodeOutput>
+pub fn AnyEncoder::encode_pixels(&self, zenpixels::raster::PixelView<'_>, core::option::Option<zencodec::metadata::Metadata>, core::option::Option<&zencodec::limits::ResourceLimits>, how_far::pulse::SharedPulse) -> Result<zencodec::output::EncodeOutput>
 pub fn AnyEncoder::format(&self) -> zencodec::format::ImageFormat
 pub fn AnyEncoder::supported_pixel_formats(&self) -> &'static [zenpixels::color::PixelFormat]
+pub trait DynStreamingEncoder: core::marker::Send
+pub fn DynStreamingEncoder::begin(&mut self, u32, u32, zenpixels::color::PixelFormat) -> core::result::Result<zencodec::output::OutputTiming, zencodec::traits::BoxedError>
+pub fn DynStreamingEncoder::consume_output(&mut self, usize)
+pub fn DynStreamingEncoder::encode(alloc::boxed::Box<Self>, zenpixels::raster::PixelView<'_>) -> core::result::Result<zencodec::output::EncodeOutput, zencodec::traits::BoxedError>
+pub fn DynStreamingEncoder::encode_in_place(alloc::boxed::Box<Self>, zenpixels::raster::PixelViewMut<'_>) -> core::result::Result<zencodec::output::EncodeOutput, zencodec::traits::BoxedError>
+pub fn DynStreamingEncoder::finish(alloc::boxed::Box<Self>) -> core::result::Result<zencodec::output::EncodeOutput, zencodec::traits::BoxedError>
+pub fn DynStreamingEncoder::pending_output(&self) -> &[u8]
+pub fn DynStreamingEncoder::preferred_strip_height(&self) -> u32
+pub fn DynStreamingEncoder::push_rows(&mut self, zenpixels::raster::PixelView<'_>) -> core::result::Result<(), zencodec::traits::BoxedError>
+pub fn DynStreamingEncoder::take_output(&mut self, &mut alloc::vec::Vec<u8>)
 pub trait FormatPicker [also: select]
 pub fn FormatPicker::pick(&self, &[f32], &[zencodec::format::ImageFormat]) -> core::option::Option<zencodec::format::ImageFormat>
 pub fn FormatPicker::pick_with_penalties(&self, &[f32], &[zencodec::format::ImageFormat], &[f32]) -> core::option::Option<zencodec::format::ImageFormat>
+pub trait MetricScorer: core::marker::Send + core::marker::Sync [also: engine]
+pub fn MetricScorer::comparison_format(&self) -> zenpixels::color::PixelFormat
+pub fn MetricScorer::estimated_scratch_bytes(&self, u32, u32) -> u64
+pub fn MetricScorer::metadata(&self) -> core::option::Option<engine::MetricScorerMetadata>
+pub fn MetricScorer::metric(&self) -> engine::Metric
+pub fn MetricScorer::prepare_reference(&self, zenpixels::raster::PixelView<'_>, &engine::JobResources) -> engine::EngineResult<core::option::Option<alloc::boxed::Box<dyn engine::PreparedMetricScorer>>>
+pub fn MetricScorer::revision(&self) -> &'static str
+pub fn MetricScorer::score(&self, zenpixels::raster::PixelView<'_>, zenpixels::raster::PixelView<'_>, &engine::JobResources) -> engine::EngineResult<f32>
+pub fn MetricScorer::score_f64(&self, zenpixels::raster::PixelView<'_>, zenpixels::raster::PixelView<'_>, &engine::JobResources) -> engine::EngineResult<f64>
+pub trait PreparedMetricScorer: core::marker::Send [also: engine]
+pub fn PreparedMetricScorer::score_candidate_f64(&mut self, zenpixels::raster::PixelView<'_>, &engine::JobResources) -> engine::EngineResult<f64>
 pub trait SourceColorExt [also: color]
 pub fn SourceColorExt::is_srgb(&self) -> bool
 pub fn check_estimate_against_limits(&zencodec::estimate::ResourceEstimate, &zencodec::estimate::ImageCharacteristics, &zencodec::limits::ResourceLimits) -> Result<()> [also: estimate]
@@ -850,32 +1652,98 @@ pub fn decode_info(&[u8]) -> Result<zencodec::info::ImageInfo>
 pub fn decode_info_with_config(&[u8], core::option::Option<&config::CodecConfig>) -> Result<zencodec::info::ImageInfo>
 pub fn estimate_decode(zencodec::format::ImageFormat, &zencodec::estimate::ImageCharacteristics, &zencodec::estimate::ComputeEnvironment) -> zencodec::estimate::ResourceEstimate [also: estimate]
 pub fn estimate_encode(zencodec::format::ImageFormat, &quality::QualityIntent, core::option::Option<&config::CodecConfig>, &zencodec::estimate::ImageCharacteristics, &zencodec::estimate::ComputeEnvironment) -> Result<zencodec::estimate::ResourceEstimate> [also: estimate]
+pub fn filter_metadata(&zencodec::metadata::Metadata, &zencodec::metadata::MetadataPolicy) -> zencodec::metadata::Metadata
 pub fn from_bytes(&[u8]) -> Result<zencodec::info::ImageInfo>
 pub fn from_bytes_format(&[u8], zencodec::format::ImageFormat) -> Result<zencodec::info::ImageInfo>
 pub fn from_bytes_with_registry(&[u8], &AllowedFormats) -> Result<zencodec::info::ImageInfo>
 pub fn icc_profile_is_srgb(&[u8]) -> bool [also: color]
-pub fn jpeg_codec_config_for_preset(&str, f32) -> core::option::Option<config::CodecConfig>
 pub fn peak_job_bytes(&zencodec::estimate::ResourceEstimate, &zencodec::estimate::ResourceEstimate, &zencodec::estimate::ImageCharacteristics) -> (u64, u64) [also: estimate]
 pub fn plan_encode_effort(zencodec::format::ImageFormat, &quality::QualityIntent, core::option::Option<&config::CodecConfig>, &zencodec::estimate::ImageCharacteristics, &estimate::EncodeBudget) -> Result<estimate::EffortPlan> [also: estimate]
 pub fn probe(&[u8], &AllowedFormats) -> Result<zencodec::info::ImageInfo>
-pub fn push_decode(&[u8], &mut dyn zencodec::sink::DecodeRowSink, &AllowedFormats) -> Result<zencodec::cost::OutputInfo>
+pub fn push_decode(&[u8], &mut dyn zencodec::sink::DecodeRowSink, &AllowedFormats) -> Result<zencodec::output_info::OutputInfo>
 pub fn select_format_from_intent(&intent::CodecIntent, &select::ImageFacts, &AllowedFormats, &policy::CodecPolicy) -> Result<decision::FormatDecision> [also: select]
 pub fn select_format_from_intent_with_picker(&intent::CodecIntent, &select::ImageFacts, &AllowedFormats, &policy::CodecPolicy, core::option::Option<&dyn select::FormatPicker>, core::option::Option<&[f32]>) -> Result<decision::FormatDecision> [also: select]
 pub fn streaming_encoder(zencodec::format::ImageFormat, &decision::FormatDecision, u32, u32, core::option::Option<zencodec::metadata::Metadata>, &AllowedFormats) -> Result<StreamingEncoder>
+pub fn to_bgra8<S: zenpixels::pixel::PixelSource + ?core::marker::Sized>(&S) -> core::result::Result<zenpixels::raster::PixelBuf, whereat::at::At<zenpixels_convert::error::ConvertError>>
+pub fn to_gray8_if_opaque<S: zenpixels::pixel::PixelSource + ?core::marker::Sized>(&S) -> core::result::Result<zenpixels::raster::PixelBuf, whereat::at::At<zenpixels_convert::error::ConvertError>>
+pub fn to_rgb8_if_opaque<S: zenpixels::pixel::PixelSource + ?core::marker::Sized>(&S) -> core::result::Result<zenpixels::raster::PixelBuf, whereat::at::At<zenpixels_convert::error::ConvertError>>
+pub fn to_rgba8<S: zenpixels::pixel::PixelSource + ?core::marker::Sized>(&S) -> core::result::Result<zenpixels::raster::PixelBuf, whereat::at::At<zenpixels_convert::error::ConvertError>>
 pub fn transcode(&[u8], &decision::FormatDecision, &transcode::TranscodeOptions, &AllowedFormats) -> Result<transcode::TranscodeOutput> [also: transcode]
 pub fn transcode_to_quality(&[u8], zencodec::format::ImageFormat, transcode::QualityTarget, &transcode::TranscodeOptions, &AllowedFormats) -> Result<transcode::TranscodeOutput> [also: transcode]
+pub type EngineResult<T> = core::result::Result<T, whereat::at::At<engine::EngineError>> [also: engine]
+pub type PrepareResult<T, L> = core::result::Result<T, engine::PrepareError<L>> [also: engine]
 pub type Result<T> = core::result::Result<T, whereat::at::At<CodecError>>
 pub type TranscodeWriter<'a> = alloc::boxed::Box<(dyn core::ops::function::FnMut(&[u8]) -> core::result::Result<(), zencodec::sink::SinkError> + core::marker::Send + 'a)> [also: transcode]
 
-## trait impls (29 types)
+## trait impls (93 types)
 
 AllowedFormats: Clone, Copy, Debug, Default
 CodecError: Debug, Display, Error, From<enough::reason::StopReason>
 FormatSet: Clone, Copy, Debug, Default, Eq, PartialEq
-ToneMapPolicy: Clone, Copy, Debug, Default, Eq, PartialEq
 codec_id::CodecId: Clone, Copy, Debug, Display, Eq, Hash, PartialEq
 config::CodecConfig: Debug, Default
 decision::FormatDecision: Clone, Debug, Default
+engine::AlphaPolicy: Clone, Copy, Debug, Default, Eq, Hash, PartialEq
+engine::ChromaPolicy: Clone, Copy, Debug, Default, Eq, Hash, PartialEq
+engine::ChromaSampling: Clone, Copy, Debug, Eq, Hash, PartialEq
+engine::CodecOptions: Clone, Debug, Default, PartialEq
+engine::Coding: Clone, Debug, Default, PartialEq
+engine::ColorTarget: Clone, Debug, Default, Eq, PartialEq
+engine::Completion<T>: Clone, Debug
+engine::DecodeNeeds: Clone, Debug, Default
+engine::DecodeOffer: Clone, Debug
+engine::DecodeOrientation: Clone, Copy, Debug, Default, Eq, Hash, PartialEq
+engine::Effort: Clone, Copy, Debug, Default, Eq, Hash, PartialEq
+engine::EncodeOffer: Clone, Debug
+engine::Encoded: Clone, Debug
+engine::EncodedTransformRole: zencodec::set::role::FactoryRole
+engine::Engine: Clone
+engine::EngineError: Debug, Display, Error, From<routing::RoutingError>
+engine::Failure: Clone, Debug, Eq, PartialEq
+engine::FormatPreferences: Clone, Debug, Eq, PartialEq
+engine::GainMapAction: Clone, Copy, Debug, PartialEq
+engine::GainMapEffect: Clone, Copy, Debug, Default, Eq, Hash, PartialEq
+engine::GainMapEncodePolicy: Clone, Copy, Debug, Default, Eq, Hash, PartialEq
+engine::GainMapFidelity: Clone, Copy, Debug, Default, Eq, Hash, PartialEq
+engine::GainMapRendition: Clone, Copy, Debug, PartialEq
+engine::GamutMode: Clone, Copy, Debug, Default, Eq, Hash, PartialEq
+engine::Inspect: Clone, Debug
+engine::Inspection: Clone, Debug
+engine::JobResources: Clone, Debug
+engine::LoopCount: Clone, Copy, Debug, Default, Eq, Hash, PartialEq
+engine::LoopPolicy: Clone, Copy, Debug, Default, Eq, Hash, PartialEq
+engine::MediaEnvelope: Clone, Debug
+engine::MediaKind: Clone, Copy, Debug, Eq, Hash, PartialEq
+engine::MetadataPolicy: Clone, Copy, Debug, Default, Eq, PartialEq
+engine::Metric: Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd
+engine::MetricScorerMetadata: Clone, Debug, Eq, PartialEq
+engine::MetricTarget: Clone, Debug, PartialEq
+engine::OptionMode: Clone, Copy, Debug, Default, Eq, Hash, PartialEq
+engine::OptionValue: Clone, Debug, PartialEq
+engine::OrientationMode: Clone, Copy, Debug, Default, Eq, Hash, PartialEq
+engine::OutputIntent: Clone, Debug, PartialEq
+engine::PrepareError<L>: Debug
+engine::ProbeDepth: Clone, Copy, Debug, Default, Eq, Hash, PartialEq
+engine::PublicationMode: Clone, Copy, Debug, Default, Eq, Hash, PartialEq
+engine::QualityLevel: Clone, Copy, Debug, Default, Eq, Hash, PartialEq
+engine::RegisteredMetricInfo<'a>: Clone, Copy
+engine::RejectReason: Clone, Copy, Debug, Eq, Hash, PartialEq
+engine::RouteKind: Clone, Copy, Debug, Eq, Hash, PartialEq
+engine::RouteReport: Clone, Debug, Default, PartialEq
+engine::Run<'_>: Default
+engine::Run<'a>: Clone
+engine::SelectionEvent: Clone, Debug, PartialEq
+engine::SelectionTrace: Clone, Debug, Default, PartialEq
+engine::SequencePolicy: Clone, Copy, Debug, Default, Eq, PartialEq
+engine::Stage: Clone, Copy, Debug, Eq, Hash, PartialEq
+engine::TargetFormat: Clone, Debug, Eq, PartialEq
+engine::TimingPolicy: Clone, Copy, Debug, Default, Eq, PartialEq
+engine::ToneMap: Clone, Copy, Debug, PartialEq
+engine::ToneMapMethod: Clone, Copy, Debug, Default, Eq, Hash, PartialEq
+engine::ToneMapPolicy: Clone, Copy, Debug, Default, PartialEq
+engine::TrackPolicy: Clone, Debug, Default, Eq, PartialEq
+engine::UnspecifiedColor: Clone, Copy, Debug, Default, Eq, Hash, PartialEq
+engine::WorkspacePolicy: Clone, Copy, Debug, Default, Eq, Hash, PartialEq
 estimate::EffortPlan: Clone, Debug
 estimate::EncodeBudget: Clone, Debug, Default, PartialEq
 intent::BoolKeep: Clone, Copy, Debug, Eq, PartialEq
@@ -885,6 +1753,10 @@ intent::PerCodecHints: Clone, Debug, Default
 policy::CodecPolicy: Clone, Debug, Default
 quality::QualityIntent: Clone, Debug, Default
 quality::QualityProfile: Clone, Copy, Debug, Default, PartialEq
+routing::Routing: Clone, Debug, Default, Eq, PartialEq
+routing::RoutingError: Clone, Debug, Display, Eq, Error, PartialEq
+routing::Rule: Clone, Debug, Default, Eq, PartialEq
+routing::RuleKey: Clone, Debug, Eq, Hash, PartialEq
 select::ImageFacts: Clone, Debug, Default
 speed::EncodeSpeed: Clone, Copy, Debug, Display, Eq, Hash, PartialEq
 trace::SelectionStep: Clone, Debug, Display
@@ -902,12 +1774,24 @@ impl<C> AnyEncoder for C where C: zencodec::traits::encoding::EncoderConfig, <<C
 
 ## auto traits
 
-25 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
+79 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
 CodecError: !RefUnwindSafe !UnwindSafe
 ConfiguredJob: !RefUnwindSafe !Send !Sync !UnwindSafe
 DecodeRequest<'a>: !RefUnwindSafe !UnwindSafe
 EncodeRequest<'a>: !RefUnwindSafe !UnwindSafe
 StreamingEncoder: !RefUnwindSafe !Sync !UnwindSafe
-config::CodecConfig: !RefUnwindSafe !UnwindSafe
+engine::Completion<T>: !Freeze !RefUnwindSafe !Send !Sync !Unpin !UnwindSafe
+engine::DecodeOffer: !RefUnwindSafe !UnwindSafe
+engine::EffectiveRun: !RefUnwindSafe !UnwindSafe
+engine::EncodeOffer: !RefUnwindSafe !UnwindSafe
+engine::Engine: !RefUnwindSafe !UnwindSafe
+engine::EngineError: !RefUnwindSafe !UnwindSafe
+engine::Inspection: !RefUnwindSafe !UnwindSafe
+engine::JobResources: !RefUnwindSafe !UnwindSafe
+engine::PrepareError<L>: !Freeze !RefUnwindSafe !Send !Sync !Unpin !UnwindSafe
+engine::PreparedDecode<'io>: !RefUnwindSafe !UnwindSafe
+engine::ProbedInput<'io>: !RefUnwindSafe !UnwindSafe
+engine::RegisteredMetricInfo<'a>: !RefUnwindSafe !UnwindSafe
+engine::Run<'a>: !RefUnwindSafe !UnwindSafe
 transcode::TranscodeOptions: !RefUnwindSafe !UnwindSafe
 transcode::TranscodeSink<'a>: !RefUnwindSafe !Sync !UnwindSafe
