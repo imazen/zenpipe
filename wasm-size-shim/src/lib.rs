@@ -136,28 +136,42 @@ fn generic_decode(config: &dyn DynDecoderConfig, data: &[u8], ow: *mut u32, oh: 
 }
 
 // === PNG ===
-#[unsafe(no_mangle)] pub extern "C" fn png_encode(sp:*const u8,sl:u32,w:u32,h:u32)->*mut u8{
-    let s=unsafe{core::slice::from_raw_parts(sp,sl as usize)};
+#[unsafe(no_mangle)]
+pub extern "C" fn png_encode(sp: *const u8, sl: u32, w: u32, h: u32) -> *mut u8 {
+    let s = unsafe { core::slice::from_raw_parts(sp, sl as usize) };
     let cfg = zenpng::PngEncoderConfig::default();
     let job = cfg.dyn_job();
-    let Ok(mut enc) = job.into_encoder() else { return core::ptr::null_mut() };
-    let slice = zenpixels::PixelView::new(s, w, h, w as usize * 4, &zenpixels::formats::RGBA8_SRGB).unwrap();
-    let _ = enc.push_rows(slice);
-    match enc.finish() { Ok(out) => ret(out.data().to_vec()), Err(_) => core::ptr::null_mut() }
+    let Ok(enc) = job.into_encoder() else {
+        return core::ptr::null_mut();
+    };
+    let pixels =
+        zenpixels::PixelView::new(s, w, h, w as usize * 4, &zenpixels::formats::RGBA8_SRGB)
+            .unwrap();
+    match enc.encode(pixels) {
+        Ok(out) => ret(out.data().to_vec()),
+        Err(_) => core::ptr::null_mut(),
+    }
 }
 #[unsafe(no_mangle)] pub extern "C" fn png_decode(p:*const u8,l:u32,ow:*mut u32,oh:*mut u32)->*mut u8{
     generic_decode(&zenpng::PngDecoderConfig::default(), unsafe{core::slice::from_raw_parts(p,l as usize)}, ow, oh)
 }
 
 // === WebP ===
-#[unsafe(no_mangle)] pub extern "C" fn webp_encode(sp:*const u8,sl:u32,w:u32,h:u32,q:u32)->*mut u8{
-    let s=unsafe{core::slice::from_raw_parts(sp,sl as usize)};
+#[unsafe(no_mangle)]
+pub extern "C" fn webp_encode(sp: *const u8, sl: u32, w: u32, h: u32, q: u32) -> *mut u8 {
+    let s = unsafe { core::slice::from_raw_parts(sp, sl as usize) };
     let cfg = zenwebp::zencodec::WebpEncoderConfig::lossy().with_quality(q as f32);
     let job = cfg.dyn_job();
-    let Ok(mut enc) = job.into_encoder() else { return core::ptr::null_mut() };
-    let slice = zenpixels::PixelView::new(s, w, h, w as usize * 4, &zenpixels::formats::RGBA8_SRGB).unwrap();
-    let _ = enc.push_rows(slice);
-    match enc.finish() { Ok(out) => ret(out.data().to_vec()), Err(_) => core::ptr::null_mut() }
+    let Ok(enc) = job.into_encoder() else {
+        return core::ptr::null_mut();
+    };
+    let pixels =
+        zenpixels::PixelView::new(s, w, h, w as usize * 4, &zenpixels::formats::RGBA8_SRGB)
+            .unwrap();
+    match enc.encode(pixels) {
+        Ok(out) => ret(out.data().to_vec()),
+        Err(_) => core::ptr::null_mut(),
+    }
 }
 #[unsafe(no_mangle)] pub extern "C" fn webp_decode(p:*const u8,l:u32,ow:*mut u32,oh:*mut u32)->*mut u8{
     generic_decode(&zenwebp::zencodec::WebpDecoderConfig::default(), unsafe{core::slice::from_raw_parts(p,l as usize)}, ow, oh)

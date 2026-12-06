@@ -838,7 +838,7 @@ fn structural_prefixes_distinguish_payload_from_trailer() {
         PrefixCase {
             end: payload_end - 1,
             outcome: PrefixOutcome::Reject(ExpectedError::Category(
-                zencodec::ErrorCategory::Image(zencodec::ImageError::UnexpectedEof),
+                zencodec::ErrorCategory::Image(zencodec::errors::ImageError::UnexpectedEof),
             )),
         },
         PrefixCase {
