@@ -70,7 +70,7 @@ impl zencodec::decode::DecodeRowSink for CollectingSink {
             strip.width,
             strip.height,
             row_bytes,
-            fmt,
+            &*fmt,
         )
         .map_err(|e| Box::new(e) as zencodec::decode::SinkError)
     }
