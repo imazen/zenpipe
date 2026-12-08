@@ -214,7 +214,7 @@ impl CollectSink {
 
 impl zenpipe::Sink for CollectSink {
     fn consume(&mut self, strip: &Strip<'_>) -> zenpipe::PipeResult<()> {
-        self.bytes += strip.as_strided_bytes().len();
+        self.bytes += strip.as_strided().unwrap().0.len();
         Ok(())
     }
     fn finish(&mut self) -> zenpipe::PipeResult<()> {

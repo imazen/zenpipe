@@ -133,10 +133,11 @@ pub(crate) fn extract_gainmap(
     };
 
     let gm_output = decode_gainmap_jpeg(&gm_info.jpeg_data, limits, pulse)?;
-    let gm_rgb8 = zenpixels_convert::ImagePlan::convert(
+    let gm_rgb8 = zenpixels_convert::PixelPlan::convert(
         &gm_output.pixels(),
         &zenpixels::PixelFormat::RGB8_SRGB,
-        &zenpixels_convert::ConvertPolicy::permissive(),
+        &zenpixels_convert::ConvertPolicy::codec_fit()
+            .with_alpha(zenpixels_convert::AlphaPolicy::DiscardUnchecked),
     )
     .map_err(|e| {
         at!(CodecError::InvalidInput(alloc::format!(

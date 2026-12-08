@@ -209,19 +209,20 @@ pub(crate) fn normalize_unknown_format(fmt: &PixelFormat) -> Option<PixelFormat>
 }
 
 fn relabel_view_zero_copy<'a>(pixels: PixelView<'a>, format: PixelFormat) -> PixelView<'a> {
-    let mut out = PixelView::new_with_format_cow(
-        pixels.as_strided_bytes(),
+    let (raw_bytes, raw_stride) = pixels.as_strided().expect("contiguous PixelView");
+    let mut out = PixelView::new(
+        raw_bytes,
         pixels.width(),
         pixels.height(),
-        pixels.stride_bytes(),
-        zenpixels::FormatCow::from_owned(format),
+        raw_stride,
+        format,
     )
     .expect("relabeling view preserves layout and geometry")
     .with_assumed_claims(pixels.attached_claims())
     .with_hdr(pixels.hdr())
     .with_orientation(pixels.orientation());
     if let Some(origin) = pixels.origin() {
-        out = out.with_origin(origin);
+        out = out.with_origin_owned(origin.clone());
     }
     out
 }
@@ -342,7 +343,7 @@ where
             })?;
             let pixels = match &oriented {
                 Some(b) => b.as_view(),
-                None => pixels.as_view(),
+                None => pixels.reborrow(),
             };
             crate::row_contract::check_dimensions(format, pixels.width(), pixels.height())
                 .map_err(|e| at!(CodecError::InvalidInput(alloc::format!("{e}"))))?;
@@ -365,7 +366,7 @@ where
             #[cfg(feature = "tonemap")]
             let (pixels, upright) = match &toned {
                 Some((b, m)) => (b.as_view(), m.clone()),
-                None => (pixels.as_view(), upright),
+                None => (pixels.reborrow(), upright),
             };
             // A pixel-format change that changes the colour space converts
             // from the described colour and re-describes the result.
@@ -381,7 +382,7 @@ where
             })?;
             let (pixels, upright) = match &fitted {
                 Some((b, m)) => (b.as_view(), Some(m.clone())),
-                None => (pixels.as_view(), upright),
+                None => (pixels.reborrow(), upright),
             };
             // Fit the colour description to what this format carries,
             // converting the pixels when it can't carry theirs.
@@ -406,7 +407,7 @@ where
             };
             let pixels = match &converted {
                 Some(b) => b.as_view(),
-                None => pixels.as_view(),
+                None => pixels.reborrow(),
             };
             // Negotiate the cheapest pixel format the encoder accepts;
             // zero-copy when it already accepts these pixels.
@@ -543,7 +544,7 @@ where
         })?;
         let pixels = match &oriented {
             Some(b) => b.as_view(),
-            None => pixels.as_view(),
+            None => pixels.reborrow(),
         };
         // A pixel-format change that changes the colour space converts from
         // the described colour and re-describes the result.
@@ -560,7 +561,7 @@ where
         })?;
         let (pixels, metadata) = match &fitted {
             Some((b, m)) => (b.as_view(), Some(m.clone())),
-            None => (pixels.as_view(), metadata),
+            None => (pixels.reborrow(), metadata),
         };
 
         // Negotiate pixel format -- convert input to something the encoder supports
@@ -1445,7 +1446,7 @@ fn with_rendered<R>(
     };
     let pixels = toned
         .as_ref()
-        .map_or_else(|| pixels.as_view(), |buf| buf.as_view());
+        .map_or_else(|| pixels.reborrow(), |buf| buf.as_view());
     let pixels = normalize_unknown_for_encode(pixels, supported);
     let (_, adapted) = zenpixels_convert::OutputPlan::adapt_for_encode(
         pixels,

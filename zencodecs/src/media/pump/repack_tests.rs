@@ -151,8 +151,9 @@ fn assert_repacked_chroma<S: StorageSample>(
         assert_eq!(mapped.plane_count(), 2);
         let chroma = mapped.plane(1).unwrap();
         assert_eq!(chroma.format(), chroma_format);
-        assert_eq!(chroma.stride_bytes(), 4 * word_bytes);
-        assert_eq!(chroma.data().len(), 8 * word_bytes);
+        let (chroma_data, chroma_stride) = chroma.as_strided().unwrap();
+        assert_eq!(chroma_stride, 4 * word_bytes);
+        assert_eq!(chroma_data.len(), 8 * word_bytes);
         for (y, expected) in active.iter().enumerate() {
             assert_eq!(chroma.row_raw_words::<S>(y as u32).unwrap(), expected);
         }

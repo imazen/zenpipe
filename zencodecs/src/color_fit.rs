@@ -353,11 +353,14 @@ fn convert_to(
         Source::Icc(icc) => ColorOrigin::from_icc(icc.clone()),
         Source::Cicp(c) => ColorOrigin::from_cicp(*c),
     };
+    let (src_bytes, src_stride) = pixels
+        .as_strided()
+        .ok_or_else(|| alloc::string::String::from("banded pixels require contiguous view"))?;
     let src_view = PixelView::new(
-        pixels.as_strided_bytes(),
+        src_bytes,
         pixels.width(),
         pixels.height(),
-        pixels.stride_bytes(),
+        src_stride,
         &src_fmt,
     )
     .map_err(|e| e.to_string())?

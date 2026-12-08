@@ -145,8 +145,8 @@ impl Source for TracingSource {
         match upstream_strip {
             Some(strip) => {
                 let rows = strip.height();
-                let stride = strip.stride_bytes();
-                let data = strip.as_strided_bytes();
+                let stride = strip.as_strided().unwrap().1;
+                let data = strip.as_strided().unwrap().0;
                 let bpp = self.format.layout().bytes_per_pixel();
 
                 // Record timing.

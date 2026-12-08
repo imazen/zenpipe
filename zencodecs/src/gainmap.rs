@@ -418,7 +418,7 @@ fn prepare_hdr_png(
             )))
         })?;
     let policy = zenpixels_convert::ConvertPolicy::working_linear().with_diffuse_white(white);
-    let pq = zenpixels_convert::ImagePlan::convert(&pixels, &target, &policy)
+    let pq = zenpixels_convert::PixelPlan::convert(&pixels, &target, &policy)
         .map_err(|e| at!(CodecError::InvalidInput(alloc::format!("PQ quantize: {e}"))))?;
 
     // Explicit full scan, with the same luminance anchor used by quantization.

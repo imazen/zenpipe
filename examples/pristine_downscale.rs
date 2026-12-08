@@ -199,7 +199,7 @@ fn render(src: &Path, ratio: u32, filter: Filter) -> Result<Rendered, String> {
     // So anything that is not 8-bit is linearized here with its OWN curve,
     // resampled as linear f32, and re-encoded. That keeps one code path honest
     // for SDR and HDR instead of silently mis-resampling the HDR half.
-    let src_bytes = pixels.as_strided_bytes();
+    let src_bytes = pixels.as_strided().unwrap().0;
     let bpp = descriptor.layout.bytes_per_pixel();
     let channels = descriptor.layout.channels();
     let is_u8 = descriptor.layout.sample == SampleType::U8;
@@ -219,7 +219,7 @@ fn render(src: &Path, ratio: u32, filter: Filter) -> Result<Rendered, String> {
             ));
         }
         let curve = curve_for(format_transfer(&descriptor))?;
-        let stride = pixels.stride_bytes();
+        let stride = pixels.as_strided().unwrap().1;
 
         // u16 -> linear f32, via the source's real transfer curve.
         let mut lin = Vec::with_capacity((src_w as usize) * (src_h as usize) * channels);
@@ -287,7 +287,7 @@ fn render(src: &Path, ratio: u32, filter: Filter) -> Result<Rendered, String> {
     // as. A descriptor difference alone does not: an untagged PNG legitimately
     // reads back as `transfer: Unknown` because PNG has no chunk saying "sRGB"
     // unless one is written, and that is the normal case for 8-bit sRGB.
-    let wrote = check_px.as_strided_bytes();
+    let wrote = check_px.as_strided().unwrap().0;
     if wrote.len() != resized.len() || wrote != resized.as_slice() {
         let diff = wrote
             .iter()

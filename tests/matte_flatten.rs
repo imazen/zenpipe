@@ -24,7 +24,7 @@ fn decode_first_pixel(jpeg: &[u8]) -> [u8; 3] {
         .decode_full_frame()
         .expect("decode output");
     let px = decoded.pixels();
-    let b = px.as_strided_bytes();
+    let b = px.as_strided().unwrap().0;
     [b[0], b[1], b[2]]
 }
 

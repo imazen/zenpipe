@@ -21,10 +21,10 @@ jxl-oxide = { version = "0.12.6", default-features = false, features = ["moxcms"
 moxcms = "0.8.1"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-zenjxl-decoder = { git = "https://github.com/imazen/zenjxl-decoder", rev = "025852d2d13dc49b42fc484703d8c5bf6f4fa013", default-features = false, features = ["cms", "jpeg"] }
+zenjxl-decoder = { git = "https://github.com/imazen/zenjxl-decoder", rev = "927c70a656aba18a2be1a3eba2eff70e89e3e6ca", default-features = false, features = ["cms", "jpeg"] }
 
 [dev-dependencies]
-jxl-encoder = { git = "https://github.com/imazen/jxl-encoder", rev = "459e86b79b3ea15ab3575404c8faae5db4c2c399", default-features = false, features = ["std"] }
+jxl-encoder = { git = "https://github.com/imazen/jxl-encoder", rev = "8f373cfd2342e7e6bd4af97567be0fd067949c3d", default-features = false, features = ["std"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "=0.2.129"

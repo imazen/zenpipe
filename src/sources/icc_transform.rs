@@ -148,7 +148,7 @@ impl Source for IccTransformSource {
         let width = strip.width();
         let height = strip.height();
         let dst_stride = crate::format::aligned_stride(&self.format, width);
-        let src_stride = strip.stride_bytes();
+        let src_stride = strip.as_strided().unwrap().1;
         let total_bytes = crate::limits::checked_stride_buffer(dst_stride, height)?;
 
         self.buf.resize(total_bytes, 0);
@@ -159,7 +159,7 @@ impl Source for IccTransformSource {
         // pre-fix code did — caused either OOB reads (if src_stride <
         // dst_stride) or silent truncation (if src_stride > dst_stride).
         let row_bytes = dst_stride.min(src_stride);
-        let src_bytes = strip.as_strided_bytes();
+        let src_bytes = strip.as_strided().unwrap().0;
         for r in 0..height {
             let src_start = (r as usize).checked_mul(src_stride).ok_or_else(|| {
                 at!(PipeError::LimitExceeded(alloc::format!(

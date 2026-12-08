@@ -299,7 +299,7 @@ fn composite_matte(buffer: zenpixels::PixelBuf, matte: [u8; 3]) -> Result<zenpix
     let rgba = if *buffer.format() == PixelFormat::RGBA8_SRGB {
         buffer
     } else {
-        zenpixels_convert::ImagePlan::convert(
+        zenpixels_convert::PixelPlan::convert(
             &buffer.as_view(),
             &PixelFormat::RGBA8_SRGB,
             &zenpixels_convert::ConvertPolicy::permissive(),
@@ -553,7 +553,7 @@ pub fn transcode(
                         let rgba = if *toned.format() == PixelFormat::RGBA8_SRGB {
                             toned
                         } else {
-                            zenpixels_convert::ImagePlan::convert(
+                            zenpixels_convert::PixelPlan::convert(
                                 &toned.as_view(),
                                 &PixelFormat::RGBA8_SRGB,
                                 &zenpixels_convert::ConvertPolicy::permissive(),

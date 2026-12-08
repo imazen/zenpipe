@@ -461,10 +461,10 @@ impl crate::Sink for EncoderSink<'_> {
         }
 
         let pixels = match zenpixels::PixelView::new(
-            strip.as_strided_bytes(),
+            strip.as_strided().unwrap().0,
             strip.width(),
             strip.height(),
-            strip.stride_bytes(),
+            strip.as_strided().unwrap().1,
             &self.format,
         ) {
             Ok(pixels) => pixels,

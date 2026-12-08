@@ -110,7 +110,7 @@ fn main() {
     let config = CodecConfig::default().with_jpeg_encoder(encoder_config);
 
     let (w, h) = (decoded.width() as usize, decoded.height() as usize);
-    let rgb_buf = zenpixels_convert::ImagePlan::convert(
+    let rgb_buf = zenpixels_convert::PixelPlan::convert(
         &decoded.pixels(),
         zenpixels::PixelFormat::RGB8_SRGB,
         &zenpixels_convert::ConvertPolicy::permissive(),

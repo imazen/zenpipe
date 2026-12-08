@@ -51,7 +51,7 @@ pub fn decode_native(bytes: &[u8]) -> Result<NativeDecodeOutput, String> {
     // Convert decoded pixels to tightly-packed RGBA8 sRGB.
     let dst_desc = PixelFormat::RGBA8_SRGB;
     let pixels = output.pixels();
-    let src_stride = pixels.stride_bytes();
+    let src_stride = pixels.as_strided().unwrap().1;
     let src_bpp = src_desc.layout().bytes_per_pixel();
     let src_row_bytes = width as usize * src_bpp;
     let dst_row_bytes = width as usize * 4;
@@ -59,12 +59,14 @@ pub fn decode_native(bytes: &[u8]) -> Result<NativeDecodeOutput, String> {
     let data = if src_desc == dst_desc {
         // Fast path: already RGBA8 sRGB
         if src_stride == dst_row_bytes {
-            pixels.as_strided_bytes()[..dst_row_bytes * height as usize].to_vec()
+            pixels.as_strided().unwrap().0[..dst_row_bytes * height as usize].to_vec()
         } else {
             let mut packed = Vec::with_capacity(dst_row_bytes * height as usize);
             for y in 0..height as usize {
                 let start = y * src_stride;
-                packed.extend_from_slice(&pixels.as_strided_bytes()[start..start + dst_row_bytes]);
+                packed.extend_from_slice(
+                    &pixels.as_strided().unwrap().0[start..start + dst_row_bytes],
+                );
             }
             packed
         }
@@ -78,7 +80,7 @@ pub fn decode_native(bytes: &[u8]) -> Result<NativeDecodeOutput, String> {
         )
         .map_err(|e| format!("pixel conversion {src_desc:?} → {dst_desc:?}: {e}"))?;
         let mut packed = vec![0u8; dst_row_bytes * height as usize];
-        let src_data = pixels.as_strided_bytes();
+        let src_data = pixels.as_strided().unwrap().0;
         for y in 0..height as usize {
             let src_start = y * src_stride;
             let dst_start = y * dst_row_bytes;

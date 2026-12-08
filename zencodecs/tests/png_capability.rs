@@ -117,7 +117,7 @@ fn png_rgba8_round_trip_is_lossless_pixel_byte_equal() {
     let decoded = decode_full(&bytes);
 
     let pixels = decoded.pixels();
-    let actual: &[u8] = pixels.as_strided_bytes();
+    let actual: &[u8] = pixels.as_strided().unwrap().0;
     let original: &[u8] = bytemuck::cast_slice(img.buf());
     assert_eq!(
         actual.len(),
@@ -170,7 +170,7 @@ fn png_rgba16_round_trip_is_lossless_pixel_byte_equal() {
         fmt.layout().sample()
     );
 
-    let actual: &[u8] = decoded.pixels().as_strided_bytes();
+    let actual: &[u8] = decoded.pixels().as_strided().unwrap().0;
     let original: &[u8] = bytemuck::cast_slice(img.buf());
     assert_eq!(
         actual.len(),

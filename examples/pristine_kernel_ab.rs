@@ -51,7 +51,7 @@ fn to_rgb8_bytes(data: &[u8]) -> Result<(Vec<u8>, u32, u32), String> {
     let converted = if *buf.format() == zenpixels::formats::RGB8_SRGB {
         buf
     } else {
-        zenpixels_convert::ImagePlan::build(
+        zenpixels_convert::PixelPlan::build(
             buf.format(),
             &zenpixels::formats::RGB8_SRGB,
             &zenpixels_convert::ConvertPolicy::permissive(),

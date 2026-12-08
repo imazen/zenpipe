@@ -45,7 +45,7 @@ fn bench_image(path: &str) {
     let mpx = (w as f64 * h as f64) / 1_000_000.0;
     println!("  {w}x{h} ({mpx:.1} MP) {:?}", decoded.format());
 
-    let rgb_buf = zenpixels_convert::ImagePlan::convert(
+    let rgb_buf = zenpixels_convert::PixelPlan::convert(
         &decoded.pixels(),
         zenpixels::PixelFormat::RGB8_SRGB,
         &zenpixels_convert::ConvertPolicy::permissive(),

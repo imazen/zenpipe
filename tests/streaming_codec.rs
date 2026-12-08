@@ -94,8 +94,8 @@ fn stream_4k_jpeg_decode_encode() {
 
     while let Some((_y, pixels)) = decoder.next_batch().expect("next_batch") {
         let rows: u32 = pixels.height();
-        let data = pixels.as_strided_bytes();
-        let stride_bytes = pixels.stride_bytes();
+        let data = pixels.as_strided().unwrap().0;
+        let stride_bytes = pixels.as_strided().unwrap().1;
 
         encoder
             .push(data, rows as usize, stride_bytes, zencodec::Unstoppable)

@@ -13,22 +13,22 @@ description = "Frozen consumer graph for zencodec's checked JPEG/PNG guide"
 
 [dependencies]
 zencodec = { version = "0.2.0", features = ["std"] }
-zencodec-io = { git = "https://github.com/imazen/zencodec", rev = "3f4fd14feb9bdfed041e426aaa569b236a201158", features = ["std", "tokio"] }
+zencodec-io = { git = "https://github.com/imazen/zencodec", rev = "352d9186d2f2ae17729d4273a6cbc55eff00e7a1", features = ["std", "tokio"] }
 zencodecs = { git = "https://github.com/imazen/zenpipe", rev = "874a3856841bfcf5f8e223ec62d75a159fa42895", default-features = false, features = ["std", "cms", "jpeg", "png", "checked-transcode-async"] }
 zenpixels = ">=0.2.16, <0.4.0"
 zenpixels-convert = { version = ">=0.2.16, <0.4.0", features = ["cms-moxcms"] }
 
 [patch.crates-io]
 # zencodec 0.2 (the Pulse contract and shared encode-planning hooks) is unpublished.
-zencodec = { git = "https://github.com/imazen/zencodec", rev = "3f4fd14feb9bdfed041e426aaa569b236a201158" }
+zencodec = { git = "https://github.com/imazen/zencodec", rev = "352d9186d2f2ae17729d4273a6cbc55eff00e7a1" }
 # The native JPEG/PNG review branches that implement it.
-zenjpeg = { git = "https://github.com/imazen/zenjpeg", rev = "8672e549793a7e1b515f292bd9fd77109118cb83" }
-zenpng = { git = "https://github.com/imazen/zenpng", rev = "5422b6d213e41f9764e7c4cf98e5c44eb8acbd85" }
+zenjpeg = { git = "https://github.com/imazen/zenjpeg", rev = "cd32d5947cd0110c539198946448bd2bce0bf3f5" }
+zenpng = { git = "https://github.com/imazen/zenpng", rev = "f4503a696431177fd38c9300b37b538dc2a0f029" }
 # zenjpeg's gain-map support; the published 0.6.0 still links zencodec 0.1.
-ultrahdr-core = { git = "https://github.com/imazen/ultrahdr", rev = "cc57c57abc491001c69ca85dab8213102df93825" }
+ultrahdr-core = { git = "https://github.com/imazen/ultrahdr", rev = "8170c9ece3da60e16eff97752c485b905b53259b" }
 # Prepared row conversion with current color context. The guide (zencodec
 # 79676215) calls ConvertOptions::retain_channels, which the codecs' pin
 # (f8596aae) lacks; zenpixels output-plan 86d0e2d3 (PR 92, 15 commits on top of
 # f8596aae) has it.
-zenpixels = { git = "https://github.com/imazen/zenpixels", rev = "86d0e2d30406a006bf8332f142029b7f58353086" }
-zenpixels-convert = { git = "https://github.com/imazen/zenpixels", rev = "86d0e2d30406a006bf8332f142029b7f58353086" }
+zenpixels = { git = "https://github.com/imazen/zenpixels", rev = "d60e1abe71d6dbdab84b7872efc3214544797220" }
+zenpixels-convert = { git = "https://github.com/imazen/zenpixels", rev = "d60e1abe71d6dbdab84b7872efc3214544797220" }

@@ -716,7 +716,7 @@ fn corpus_jxl_roundtrip() {
         let h = decoded.height();
 
         // Use RGB8 for JXL to avoid alpha decode bug
-        let rgb_buf = zenpixels_convert::ImagePlan::convert(
+        let rgb_buf = zenpixels_convert::PixelPlan::convert(
             &decoded.pixels(),
             zenpixels::PixelFormat::RGB8_SRGB,
             &zenpixels_convert::ConvertPolicy::permissive(),

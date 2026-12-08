@@ -81,8 +81,8 @@ impl Source for FilterSource {
         let pixels = w as usize * h as usize;
 
         // Apply filter pipeline directly from upstream strip data.
-        // strip.as_strided_bytes() borrows self.upstream; pipeline/dst_buf/ctx are disjoint fields.
-        let in_f32: &[f32] = bytemuck::cast_slice(strip.as_strided_bytes());
+        // strip.as_strided().unwrap().0 borrows self.upstream; pipeline/dst_buf/ctx are disjoint fields.
+        let in_f32: &[f32] = bytemuck::cast_slice(strip.as_strided().unwrap().0);
         self.dst_buf.resize(pixels * 4, 0.0);
         self.pipeline
             .apply(in_f32, &mut self.dst_buf, w, h, 4, &mut self.ctx)

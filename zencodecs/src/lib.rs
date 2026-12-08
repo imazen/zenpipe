@@ -290,28 +290,28 @@ pub use zencodec::encode::{
 pub fn to_rgb8_if_opaque<S: zenpixels_convert::PixelSource + ?Sized>(
     src: &S,
 ) -> core::result::Result<zenpixels::PixelBuf, whereat::At<zenpixels_convert::ConvertError>> {
-    zenpixels_convert::ImagePlan::to_rgb8_if_opaque(src)
+    zenpixels_convert::PixelPlan::to_rgb8_if_opaque(src)
 }
 
 /// Convert pixels to RGBA8 sRGB.
 pub fn to_rgba8<S: zenpixels_convert::PixelSource + ?Sized>(
     src: &S,
 ) -> core::result::Result<zenpixels::PixelBuf, whereat::At<zenpixels_convert::ConvertError>> {
-    zenpixels_convert::ImagePlan::to_rgba8(src)
+    zenpixels_convert::PixelPlan::to_rgba8(src)
 }
 
 /// Convert pixels to BGRA8 sRGB.
 pub fn to_bgra8<S: zenpixels_convert::PixelSource + ?Sized>(
     src: &S,
 ) -> core::result::Result<zenpixels::PixelBuf, whereat::At<zenpixels_convert::ConvertError>> {
-    zenpixels_convert::ImagePlan::to_bgra8(src)
+    zenpixels_convert::PixelPlan::to_bgra8(src)
 }
 
 /// Convert pixels to Gray8 sRGB if opaque, or RGBA8 sRGB if translucent.
 pub fn to_gray8_if_opaque<S: zenpixels_convert::PixelSource + ?Sized>(
     src: &S,
 ) -> core::result::Result<zenpixels::PixelBuf, whereat::At<zenpixels_convert::ConvertError>> {
-    zenpixels_convert::ImagePlan::to_gray8_if_opaque(src)
+    zenpixels_convert::PixelPlan::to_gray8_if_opaque(src)
 }
 
 #[cfg(feature = "png")]

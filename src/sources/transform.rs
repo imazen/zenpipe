@@ -104,27 +104,32 @@ impl Source for TransformSource {
 
         if self.ops.is_empty() {
             // No ops — copy to buf_a for lifetime management.
-            self.buf_a.resize(strip.as_strided_bytes().len(), 0);
-            self.buf_a.copy_from_slice(strip.as_strided_bytes());
+            self.buf_a.resize(strip.as_strided().unwrap().0.len(), 0);
+            self.buf_a.copy_from_slice(strip.as_strided().unwrap().0);
             return Ok(Some(
                 Strip::new(
                     &self.buf_a,
                     width,
                     height,
-                    strip.stride_bytes(),
+                    strip.as_strided().unwrap().1,
                     &self.output_format,
                 )
                 .pipe_err()?,
             ));
         }
 
-        // Apply first op directly from strip.as_strided_bytes() → buf_b, skipping the
+        // Apply first op directly from strip.as_strided().unwrap().0 → buf_b, skipping the
         // buf_a copy. This saves one full memcpy per strip.
         let first_op = &mut self.ops[0];
         let out_size =
             crate::format::aligned_stride(&first_op.output_format(), width) * height as usize;
         self.buf_b.resize(out_size, 0);
-        first_op.apply(strip.as_strided_bytes(), &mut self.buf_b, width, height);
+        first_op.apply(
+            strip.as_strided().unwrap().0,
+            &mut self.buf_b,
+            width,
+            height,
+        );
         let mut current_is_a = false;
 
         // Remaining ops ping-pong between buf_a and buf_b.

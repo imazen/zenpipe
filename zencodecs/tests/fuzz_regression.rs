@@ -157,7 +157,7 @@ impl zencodec::decode::DecodeRowSink for CountingSink {
             strip.width,
             strip.height,
             stride,
-            fmt,
+            &*fmt,
         )
         .map_err(|e| -> zencodec::decode::SinkError { format!("{e}").into() })
     }

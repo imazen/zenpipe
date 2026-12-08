@@ -333,7 +333,7 @@ fn decode_gain_map_roundtrip_reconstruct_hdr() {
     };
     let width = output.width();
     let height = output.height();
-    let rgb8 = zenpixels_convert::ImagePlan::convert(
+    let rgb8 = zenpixels_convert::PixelPlan::convert(
         &output.pixels(),
         zenpixels::PixelFormat::RGB8_SRGB,
         &zenpixels_convert::ConvertPolicy::permissive(),
@@ -364,7 +364,7 @@ fn decode_gain_map_roundtrip_reconstruct_hdr() {
         Unstoppable,
     )
     .expect("apply_gainmap failed");
-    let hdr_data = hdr_result.as_view().as_strided_bytes().to_vec();
+    let hdr_data = hdr_result.as_view().as_strided().unwrap().0.to_vec();
 
     // HDR output is linear f32 RGBA: 4 floats per pixel = 16 bytes per pixel
     let expected_len = width as usize * height as usize * 16;
@@ -477,7 +477,7 @@ fn reconstruct_hdr_returns_hdr_pixels() {
         .decode_full_frame()
         .expect("SDR decode failed");
     let (w, h) = (sdr.width(), sdr.height());
-    let sdr_bytes = sdr.into_buffer().as_view().as_strided_bytes().len();
+    let sdr_bytes = sdr.into_buffer().as_view().as_strided().unwrap().0.len();
 
     // Registry-driven reconstruction at the gain map's encoded maximum.
     let hdr = DecodeRequest::new(encoded.data())
@@ -491,7 +491,7 @@ fn reconstruct_hdr_returns_hdr_pixels() {
     // Reconstructed HDR is a float pixel format — strictly wider than the SDR
     // u8 base. (If reconstruction had silently fallen back to the SDR base the
     // byte counts would match — so `>` is the load-bearing signal.)
-    let hdr_bytes = hdr.into_buffer().as_view().as_strided_bytes().len();
+    let hdr_bytes = hdr.into_buffer().as_view().as_strided().unwrap().0.len();
     assert!(
         hdr_bytes > sdr_bytes,
         "HDR reconstruction should yield wider float pixels: hdr={hdr_bytes} sdr={sdr_bytes}"

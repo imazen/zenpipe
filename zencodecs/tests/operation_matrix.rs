@@ -361,19 +361,14 @@ fn normalize_unknown_color<'a>(view: PixelView<'a>) -> PixelView<'a> {
         _ => return view,
     };
     let norm = PixelFormat::new(fmt.layout(), color).expect("normalized view format");
-    let mut out = PixelView::new_with_format_cow(
-        view.as_strided_bytes(),
-        view.width(),
-        view.height(),
-        view.stride_bytes(),
-        zenpixels::FormatCow::from_owned(norm),
-    )
-    .expect("relabel view")
-    .with_assumed_claims(view.attached_claims())
-    .with_hdr(view.hdr())
-    .with_orientation(view.orientation());
+    let (raw_bytes, raw_stride) = view.as_strided().expect("contiguous PixelView");
+    let mut out = PixelView::new(raw_bytes, view.width(), view.height(), raw_stride, norm)
+        .expect("relabel view")
+        .with_assumed_claims(view.attached_claims())
+        .with_hdr(view.hdr())
+        .with_orientation(view.orientation());
     if let Some(origin) = view.origin() {
-        out = out.with_origin(origin);
+        out = out.with_origin_owned(origin.clone());
     }
     out
 }
@@ -383,7 +378,7 @@ fn decode_rgb(bytes: &[u8]) -> Result<Vec<rgb::Rgb<u8>>, String> {
         .decode_full_frame()
         .map_err(|e| e.to_string())?;
     let view = normalize_unknown_color(image.pixels());
-    let rgb = zenpixels_convert::ImagePlan::convert(
+    let rgb = zenpixels_convert::PixelPlan::convert(
         &view,
         PixelFormat::RGB8_SRGB,
         &zenpixels_convert::ConvertPolicy::permissive(),
@@ -685,7 +680,7 @@ fn exhaustive_registered_still_routes_and_fidelity_targets() {
                         return Err("wrong dimensions".into());
                     }
                     let view = normalize_unknown_color(decoded.pixels());
-                    let actual: Vec<rgb::Rgb<u8>> = zenpixels_convert::ImagePlan::convert(
+                    let actual: Vec<rgb::Rgb<u8>> = zenpixels_convert::PixelPlan::convert(
                         &view,
                         PixelFormat::RGB8_SRGB,
                         &zenpixels_convert::ConvertPolicy::permissive(),

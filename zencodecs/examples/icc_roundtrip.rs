@@ -8,7 +8,7 @@
 use zencodecs::{DecodeRequest, EncodeRequest, ImageFormat};
 
 fn to_rgb8_img(decoded: &zencodecs::DecodeOutput) -> imgref::ImgVec<rgb::Rgb<u8>> {
-    let rgb_buf = zenpixels_convert::ImagePlan::convert(
+    let rgb_buf = zenpixels_convert::PixelPlan::convert(
         &decoded.pixels(),
         zenpixels::PixelFormat::RGB8_SRGB,
         &zenpixels_convert::ConvertPolicy::permissive(),

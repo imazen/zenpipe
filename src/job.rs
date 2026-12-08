@@ -197,7 +197,7 @@ fn decode_pixels_raw(data: &[u8]) -> crate::PipeResult<RawDecodedPixels> {
     let pixels = decoded.pixels();
     let w = decoded.width();
     let h = decoded.height();
-    let pixel_data = pixels.as_strided_bytes().to_vec();
+    let pixel_data = pixels.as_strided().unwrap().0.to_vec();
 
     Ok(RawDecodedPixels {
         data: pixel_data,
@@ -1401,7 +1401,7 @@ impl<'a> ImageJob<'a> {
                 let h = decoded.height();
                 let format: PixelFormat = pixels.format().clone();
 
-                let data = pixels.as_strided_bytes().to_vec();
+                let data = pixels.as_strided().unwrap().0.to_vec();
                 let source = crate::sources::MaterializedSource::from_data(data, w, h, format);
                 Ok(Box::new(source))
             }
@@ -1434,7 +1434,7 @@ impl<'a> ImageJob<'a> {
         let w = decoded.width();
         let h = decoded.height();
         let format: PixelFormat = pixels.format().clone();
-        let data = pixels.as_strided_bytes().to_vec();
+        let data = pixels.as_strided().unwrap().0.to_vec();
         Ok(Box::new(crate::sources::MaterializedSource::from_data(
             data, w, h, format,
         )))
@@ -1471,7 +1471,7 @@ impl<'a> ImageJob<'a> {
         let w = decoded.width();
         let h = decoded.height();
         let format: PixelFormat = pixels.format().clone();
-        let pixel_data = pixels.as_strided_bytes().to_vec();
+        let pixel_data = pixels.as_strided().unwrap().0.to_vec();
         let source = crate::sources::MaterializedSource::from_data(pixel_data, w, h, format);
 
         // Convert gain map to SidecarStream.

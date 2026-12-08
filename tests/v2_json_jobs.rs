@@ -1227,10 +1227,10 @@ fn sample_png(data: &[u8], x: u32, y: u32) -> [u8; 4] {
         .decode_full_frame()
         .expect("decode output");
     let px = decoded.pixels();
-    let bytes = px.as_strided_bytes();
+    let bytes = px.as_strided().unwrap().0;
     let desc = px.format();
     let bpp = desc.layout.bytes_per_pixel();
-    let stride = px.stride_bytes();
+    let stride = px.as_strided().unwrap().1;
     let off = y as usize * stride + x as usize * bpp;
     let mut out = [0u8, 0, 0, 255];
     out[..bpp.min(4)].copy_from_slice(&bytes[off..off + bpp.min(4)]);

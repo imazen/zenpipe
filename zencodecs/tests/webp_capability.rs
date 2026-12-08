@@ -144,7 +144,7 @@ fn webp_lossless_round_trip_is_lossless() {
     assert_eq!(decoded.info().height, 16);
     // Lossless flag should round-trip, or at minimum: pixel byte-equality.
     let pixels = decoded.pixels();
-    let actual: &[u8] = pixels.as_strided_bytes();
+    let actual: &[u8] = pixels.as_strided().unwrap().0;
     let original: &[u8] = bytemuck::cast_slice(img.buf());
     // Both should be the same length and (in the lossless case) byte-equal.
     assert_eq!(

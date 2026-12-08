@@ -122,8 +122,8 @@ impl EdgeReplicateSource {
         };
 
         let mut pending = PendingStrip {
-            data: strip.as_strided_bytes().to_vec(),
-            stride: strip.stride_bytes(),
+            data: strip.as_strided().unwrap().0.to_vec(),
+            stride: strip.as_strided().unwrap().1,
             total_rows: strip.height(),
             next_row: 0,
         };

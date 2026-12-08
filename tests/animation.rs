@@ -60,7 +60,7 @@ fn build_test_gif(frame_count: usize, width: u16, height: u16) -> Vec<u8> {
 fn drain(source: &mut dyn Source) -> Vec<u8> {
     let mut out = Vec::new();
     while let Ok(Some(strip)) = source.next() {
-        out.extend_from_slice(strip.as_strided_bytes());
+        out.extend_from_slice(strip.as_strided().unwrap().0);
     }
     out
 }
@@ -185,7 +185,7 @@ fn frame_sink_encode_2_frames() {
         .render_next_frame_owned(None)
         .unwrap()
         .expect("missing frame 0");
-    let px0 = frame0.pixels().as_strided_bytes();
+    let px0 = frame0.pixels().as_strided().unwrap().0;
     // Sample first pixel (RGBA)
     assert!(px0.len() >= 4, "frame 0 pixel data too short");
     let (r0, g0, b0) = (px0[0], px0[1], px0[2]);
@@ -199,7 +199,7 @@ fn frame_sink_encode_2_frames() {
         .render_next_frame_owned(None)
         .unwrap()
         .expect("missing frame 1");
-    let px1 = frame1.pixels().as_strided_bytes();
+    let px1 = frame1.pixels().as_strided().unwrap().0;
     assert!(px1.len() >= 4, "frame 1 pixel data too short");
     let (r1, g1, b1) = (px1[0], px1[1], px1[2]);
     assert!(
@@ -243,7 +243,7 @@ fn transcode_gif_passthrough() {
             .render_next_frame_owned(None)
             .unwrap()
             .unwrap_or_else(|| panic!("missing frame {i}"));
-        let px = frame.pixels().as_strided_bytes();
+        let px = frame.pixels().as_strided().unwrap().0;
         assert!(px.len() >= 4, "frame {i} pixel data too short");
 
         // build_test_gif produces gray = (i+1)*255/frame_count for each frame
@@ -309,7 +309,7 @@ fn transcode_gif_with_crop() {
             .render_next_frame_owned(None)
             .unwrap()
             .unwrap_or_else(|| panic!("missing cropped frame {i}"));
-        let px = frame.pixels().as_strided_bytes();
+        let px = frame.pixels().as_strided().unwrap().0;
         assert!(px.len() >= 4, "cropped frame {i} pixel data too short");
 
         let expected_gray = ((i + 1) * 255 / crop_frame_count) as u8;
@@ -1002,7 +1002,7 @@ mod pulse_forwarding {
                     frame.duration(),
                     zencodec::animation::FrameDuration::from_millis(100)
                 );
-                assert_pixel_gray(frame.pixels().as_strided_bytes(), i, 3);
+                assert_pixel_gray(frame.pixels().as_strided().unwrap().0, i, 3);
             }
             assert!(verify.render_next_frame_owned(None).unwrap().is_none());
         }

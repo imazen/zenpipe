@@ -726,7 +726,7 @@ impl zencodec::decode::DecodeRowSink for CollectSink {
         self.buf.resize(stride * strip.height as usize, 0);
         let fmt = self.pending_format.insert(pixel_format.clone());
         Ok(
-            zenpixels::PixelViewMut::new(&mut self.buf, strip.width, strip.height, stride, fmt)
+            zenpixels::PixelViewMut::new(&mut self.buf, strip.width, strip.height, stride, &*fmt)
                 .expect("buffer sized correctly"),
         )
     }

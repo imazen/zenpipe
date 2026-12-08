@@ -11,7 +11,7 @@ use zenpipe::{Source, format};
 fn drain(source: &mut dyn Source) -> Vec<u8> {
     let mut out = Vec::new();
     while let Ok(Some(strip)) = source.next() {
-        out.extend_from_slice(strip.as_strided_bytes());
+        out.extend_from_slice(strip.as_strided().unwrap().0);
     }
     out
 }
