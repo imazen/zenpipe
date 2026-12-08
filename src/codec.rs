@@ -460,18 +460,12 @@ impl crate::Sink for EncoderSink<'_> {
             return Err(at!(PipeError::Op("encoder already finished".to_string())));
         }
 
-        let pixels = match zenpixels::PixelView::new(
-            strip.as_strided().unwrap().0,
-            strip.width(),
-            strip.height(),
-            strip.as_strided().unwrap().1,
-            &self.format,
-        ) {
+        let pixels = match strip.clone().with_format(&self.format) {
             Ok(pixels) => pixels,
             Err(e) => {
                 self.abort();
                 return Err(at!(PipeError::Op(alloc::format!(
-                    "PixelView construction failed: {e}"
+                    "PixelView re-tagging failed: {e}"
                 ))));
             }
         };

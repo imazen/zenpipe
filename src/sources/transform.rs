@@ -104,32 +104,22 @@ impl Source for TransformSource {
 
         if self.ops.is_empty() {
             // No ops — copy to buf_a for lifetime management.
-            self.buf_a.resize(strip.as_strided().unwrap().0.len(), 0);
-            self.buf_a.copy_from_slice(strip.as_strided().unwrap().0);
+            let (bytes, stride) = strip.to_strided_bytes().pipe_err()?;
+            self.buf_a.clear();
+            self.buf_a.extend_from_slice(&bytes);
             return Ok(Some(
-                Strip::new(
-                    &self.buf_a,
-                    width,
-                    height,
-                    strip.as_strided().unwrap().1,
-                    &self.output_format,
-                )
-                .pipe_err()?,
+                Strip::new(&self.buf_a, width, height, stride, &self.output_format).pipe_err()?,
             ));
         }
 
-        // Apply first op directly from strip.as_strided().unwrap().0 → buf_b, skipping the
-        // buf_a copy. This saves one full memcpy per strip.
+        // Apply first op directly from contiguous upstream bytes → buf_b,
+        // skipping the buf_a copy when upstream is already tight.
         let first_op = &mut self.ops[0];
         let out_size =
             crate::format::aligned_stride(&first_op.output_format(), width) * height as usize;
         self.buf_b.resize(out_size, 0);
-        first_op.apply(
-            strip.as_strided().unwrap().0,
-            &mut self.buf_b,
-            width,
-            height,
-        );
+        let in_bytes = strip.to_contiguous_bytes().pipe_err()?;
+        first_op.apply(&in_bytes, &mut self.buf_b, width, height);
         let mut current_is_a = false;
 
         // Remaining ops ping-pong between buf_a and buf_b.

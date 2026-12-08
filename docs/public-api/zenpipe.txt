@@ -6,7 +6,7 @@
 # impls omitted; re-export duplicates annotated `[also: path]`.
 # DO NOT EDIT BY HAND — commit regenerated changes with the code.
 #
-# files: zenpipe.txt 884 lines (supported surface) | zenpipe.features.txt 1074 added (features: job,job-ultrahdr,nodes-all,io-tokio,json-schema) | zenpipe.internal.txt 42 lines (42 hidden + 0 excluded-feature)
+# files: zenpipe.txt 885 lines (supported surface) | zenpipe.features.txt 1074 added (features: job,job-ultrahdr,nodes-all,io-tokio,json-schema) | zenpipe.internal.txt 42 lines (42 hidden + 0 excluded-feature)
 
 ## summary
 #
@@ -14,7 +14,7 @@
 #   pub types (struct/enum/trait/alias)       114
 #   pub consts/statics                         16
 #   free functions                              8
-#   inherent methods                          216
+#   inherent methods                          217
 #   struct fields                             281
 #   enum variants                             138
 #   re-exports                                 29
@@ -33,11 +33,11 @@
 #   limits                           39
 #   ops                              15
 #   sidecar                          25
-#   sources                          62
+#   sources                          63
 #   tiles                            73
 #   watermark                        35
 
-## items (789 lines)
+## items (790 lines)
 
 pub mod zenpipe
 pub use AlphaMode
@@ -608,6 +608,7 @@ pub struct sources::MaterializedSource
 pub fn sources::MaterializedSource::data(&self) -> &[u8]
 pub fn sources::MaterializedSource::data_mut(&mut self) -> &mut [u8]
 pub fn sources::MaterializedSource::from_data(alloc::vec::Vec<u8>, u32, u32, zenpixels::color::PixelFormat) -> Self
+pub fn sources::MaterializedSource::from_pixel_buf(zenpixels::pixel::buf::PixelBuf) -> PipeResult<Self>
 pub fn sources::MaterializedSource::from_source(alloc::boxed::Box<dyn Source>) -> PipeResult<Self>
 pub fn sources::MaterializedSource::from_source_checked(alloc::boxed::Box<dyn Source>, &limits::Limits) -> PipeResult<Self>
 pub fn sources::MaterializedSource::from_source_with_pulse(alloc::boxed::Box<dyn Source>, core::option::Option<&dyn how_far::pulse::Pulse>) -> PipeResult<Self>

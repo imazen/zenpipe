@@ -72,32 +72,17 @@ impl IccTransformSource {
         cms: &C,
     ) -> crate::PipeResult<Self> {
         let format = upstream.format();
-        let layout = format.layout();
-        let alpha = format.color().alpha();
-        let color_channels = layout.order().channels() as u8
-            - u8::from(layout.order().has_alpha_slot() || layout.order().has_padding_slot());
         let src_icc_arc: Arc<[u8]> = Arc::from(src_icc);
         let dst_icc_arc: Arc<[u8]> = Arc::from(dst_icc);
-        let src_fmt = PixelFormat::new(
-            layout,
-            zenpixels::ColorSpace::Icc {
-                profile: src_icc_arc,
-                color_channels,
-                intent: zenpixels::RenderingIntent::Perceptual,
-                alpha,
-            },
-        )
-        .map_err(|error| at!(PipeError::Op(error.to_string())))?;
-        let dst_fmt = PixelFormat::new(
-            layout,
-            zenpixels::ColorSpace::Icc {
-                profile: Arc::clone(&dst_icc_arc),
-                color_channels,
-                intent: zenpixels::RenderingIntent::Perceptual,
-                alpha,
-            },
-        )
-        .map_err(|error| at!(PipeError::Op(error.to_string())))?;
+        let src_fmt = format
+            .with_icc(src_icc_arc, zenpixels::RenderingIntent::Perceptual)
+            .map_err(|error| at!(PipeError::Op(error.to_string())))?;
+        let dst_fmt = format
+            .with_icc(
+                Arc::clone(&dst_icc_arc),
+                zenpixels::RenderingIntent::Perceptual,
+            )
+            .map_err(|error| at!(PipeError::Op(error.to_string())))?;
 
         let transform = cms
             .build_transform(&src_fmt, &dst_fmt, None)
@@ -148,42 +133,21 @@ impl Source for IccTransformSource {
         let width = strip.width();
         let height = strip.height();
         let dst_stride = crate::format::aligned_stride(&self.format, width);
-        let src_stride = strip.as_strided().unwrap().1;
         let total_bytes = crate::limits::checked_stride_buffer(dst_stride, height)?;
 
         self.buf.resize(total_bytes, 0);
 
-        // Use the ROW length the CMS expects (dst_stride covers `width`
-        // pixels at the destination format) for the slice it transforms,
-        // but slice the source by ITS stride. Mixing the two — as the
-        // pre-fix code did — caused either OOB reads (if src_stride <
-        // dst_stride) or silent truncation (if src_stride > dst_stride).
-        let row_bytes = dst_stride.min(src_stride);
-        let src_bytes = strip.as_strided().unwrap().0;
         for r in 0..height {
-            let src_start = (r as usize).checked_mul(src_stride).ok_or_else(|| {
-                at!(PipeError::LimitExceeded(alloc::format!(
-                    "icc src offset overflow: r={r} src_stride={src_stride}"
-                )))
-            })?;
+            let src_row = strip.row(r);
+            let row_bytes = dst_stride.min(src_row.len());
             let dst_start = (r as usize).checked_mul(dst_stride).ok_or_else(|| {
                 at!(PipeError::LimitExceeded(alloc::format!(
                     "icc dst offset overflow: r={r} dst_stride={dst_stride}"
                 )))
             })?;
-            // Defensive bound check — upstream may lie about row length.
-            let src_end = src_start
-                .checked_add(row_bytes)
-                .filter(|&end| end <= src_bytes.len())
-                .ok_or_else(|| {
-                    at!(PipeError::DimensionMismatch(alloc::format!(
-                        "icc upstream row {r} out of bounds: need {row_bytes} bytes from offset {src_start} of {len}",
-                        len = src_bytes.len()
-                    )))
-                })?;
             self.transform
                 .transform_row(
-                    &src_bytes[src_start..src_end],
+                    &src_row[..row_bytes],
                     &mut self.buf[dst_start..dst_start + row_bytes],
                     width,
                 )

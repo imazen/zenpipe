@@ -43,7 +43,6 @@ use whereat::at;
 use whereat::at_crate;
 
 use crate::error::PipeError;
-use crate::format::PixelFormat;
 use crate::limits::Limits;
 
 // ─── I/O slot model ───
@@ -194,10 +193,13 @@ fn decode_pixels_raw(data: &[u8]) -> crate::PipeResult<RawDecodedPixels> {
     let decoded = at_crate!(zencodecs::DecodeRequest::new(data).decode_full_frame())
         .map_err_at(codec_err_to_pipe)?;
 
-    let pixels = decoded.pixels();
     let w = decoded.width();
     let h = decoded.height();
-    let pixel_data = pixels.as_strided().unwrap().0.to_vec();
+    let pixel_data = decoded.into_buffer().into_vec::<u8>().map_err(|e| {
+        at!(crate::error::PipeError::Op(alloc::format!(
+            "decode_pixels_raw: {e}"
+        )))
+    })?;
 
     Ok(RawDecodedPixels {
         data: pixel_data,
@@ -1396,13 +1398,8 @@ impl<'a> ImageJob<'a> {
                 let decoded =
                     at_crate!(fallback.decode_full_frame()).map_err_at(codec_err_to_pipe)?;
 
-                let pixels = decoded.pixels();
-                let w = decoded.width();
-                let h = decoded.height();
-                let format: PixelFormat = pixels.format().clone();
-
-                let data = pixels.as_strided().unwrap().0.to_vec();
-                let source = crate::sources::MaterializedSource::from_data(data, w, h, format);
+                let source =
+                    crate::sources::MaterializedSource::from_pixel_buf(decoded.into_buffer())?;
                 Ok(Box::new(source))
             }
         }
@@ -1430,14 +1427,8 @@ impl<'a> ImageJob<'a> {
         }
         request = request.with_pulse(self.control());
         let decoded = at_crate!(request.decode_full_frame()).map_err_at(codec_err_to_pipe)?;
-        let pixels = decoded.pixels();
-        let w = decoded.width();
-        let h = decoded.height();
-        let format: PixelFormat = pixels.format().clone();
-        let data = pixels.as_strided().unwrap().0.to_vec();
-        Ok(Box::new(crate::sources::MaterializedSource::from_data(
-            data, w, h, format,
-        )))
+        let source = crate::sources::MaterializedSource::from_pixel_buf(decoded.into_buffer())?;
+        Ok(Box::new(source))
     }
 
     /// Decode source AND extract gain map in one call.
@@ -1467,12 +1458,7 @@ impl<'a> ImageJob<'a> {
             at_crate!(request.decode_gain_map()).map_err_at(codec_err_to_pipe)?;
 
         // Convert base image to Source.
-        let pixels = decoded.pixels();
-        let w = decoded.width();
-        let h = decoded.height();
-        let format: PixelFormat = pixels.format().clone();
-        let pixel_data = pixels.as_strided().unwrap().0.to_vec();
-        let source = crate::sources::MaterializedSource::from_data(pixel_data, w, h, format);
+        let source = crate::sources::MaterializedSource::from_pixel_buf(decoded.into_buffer())?;
 
         // Convert gain map to SidecarStream.
         let sidecar = gain_map.map(|gm| {

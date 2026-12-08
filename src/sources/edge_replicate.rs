@@ -121,9 +121,11 @@ impl EdgeReplicateSource {
             return Ok(None);
         };
 
+        use crate::strip::BufferResultExt as _;
+        let (bytes, stride) = strip.to_strided_bytes().pipe_err()?;
         let mut pending = PendingStrip {
-            data: strip.as_strided().unwrap().0.to_vec(),
-            stride: strip.as_strided().unwrap().1,
+            data: bytes.into_owned(),
+            stride,
             total_rows: strip.height(),
             next_row: 0,
         };

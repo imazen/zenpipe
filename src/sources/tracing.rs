@@ -145,8 +145,6 @@ impl Source for TracingSource {
         match upstream_strip {
             Some(strip) => {
                 let rows = strip.height();
-                let stride = strip.as_strided().unwrap().1;
-                let data = strip.as_strided().unwrap().0;
                 let bpp = self.format.layout().bytes_per_pixel();
 
                 // Record timing.
@@ -198,18 +196,16 @@ impl Source for TracingSource {
                 // Accumulate for dump if active.
                 #[cfg(feature = "std")]
                 if let Some(ref mut dump) = self.dump_buf {
-                    dump.extend_from_slice(data);
+                    for r in 0..rows {
+                        dump.extend_from_slice(strip.row(r));
+                    }
                 }
 
                 // Copy to our buffer for re-emission (row by row).
                 self.buf.reset();
                 self.buf.reconfigure(self.width, rows, self.format.clone());
                 for r in 0..rows {
-                    let row_start = r as usize * stride;
-                    let row_end = row_start + self.width as usize * bpp;
-                    if row_end <= data.len() {
-                        self.buf.push_row(&data[row_start..row_end]);
-                    }
+                    self.buf.push_row(strip.row(r));
                 }
 
                 Ok(Some(self.buf.as_strip()))

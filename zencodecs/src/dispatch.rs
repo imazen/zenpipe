@@ -209,20 +209,14 @@ pub(crate) fn normalize_unknown_format(fmt: &PixelFormat) -> Option<PixelFormat>
 }
 
 fn relabel_view_zero_copy<'a>(pixels: PixelView<'a>, format: PixelFormat) -> PixelView<'a> {
-    let (raw_bytes, raw_stride) = pixels.as_strided().expect("contiguous PixelView");
-    let mut out = PixelView::new(
-        raw_bytes,
-        pixels.width(),
-        pixels.height(),
-        raw_stride,
-        format,
-    )
-    .expect("relabeling view preserves layout and geometry")
-    .with_assumed_claims(pixels.attached_claims())
-    .with_hdr(pixels.hdr())
-    .with_orientation(pixels.orientation());
-    if let Some(origin) = pixels.origin() {
-        out = out.with_origin_owned(origin.clone());
+    let origin = pixels.origin().cloned();
+    let claims = pixels.attached_claims();
+    let mut out = pixels
+        .with_format(format)
+        .expect("relabeling view preserves layout and geometry")
+        .with_assumed_claims(claims);
+    if let Some(origin) = origin {
+        out = out.with_origin_owned(origin);
     }
     out
 }

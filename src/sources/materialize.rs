@@ -148,6 +148,22 @@ impl MaterializedSource {
         }
     }
 
+    /// Create from an owned [`zenpixels::PixelBuf`], handling strided and
+    /// banded buffers without copying row padding or panicking.
+    ///
+    /// Zero-copy when `buf` is already a tight single-slab byte buffer.
+    pub fn from_pixel_buf(buf: zenpixels::PixelBuf) -> crate::PipeResult<Self> {
+        let width = buf.width();
+        let height = buf.height();
+        let format = buf.format().clone();
+        let data = buf.into_vec::<u8>().map_err(|e| {
+            at!(crate::error::PipeError::Op(alloc::format!(
+                "MaterializedSource::from_pixel_buf: {e}"
+            )))
+        })?;
+        Ok(Self::from_data(data, width, height, format))
+    }
+
     /// Set output strip height.
     pub fn with_strip_height(mut self, h: u32) -> Self {
         self.strip_height = h.min(self.height);
@@ -342,5 +358,69 @@ mod tests {
         assert_eq!(s3.height(), 2);
 
         assert!(src.next().unwrap().is_none());
+    }
+
+    use zenpixels::{BandSizing, PixelBuf, RowAlign};
+
+    #[test]
+    fn from_pixel_buf_handles_strided_and_banded_inputs() {
+        let width = 13u32;
+        let height = 11u32;
+        let fmt = crate::format::RGB8_SRGB;
+        let row_bytes = width as usize * 3;
+        let mut expected = alloc::vec::Vec::with_capacity(row_bytes * height as usize);
+        for y in 0..height {
+            for x in 0..width {
+                expected.push((y * 17 + x * 3) as u8);
+                expected.push((y * 7 + x * 11 + 5) as u8);
+                expected.push((y * 23 + x * 5 + 9) as u8);
+            }
+        }
+
+        // 1. Strided single-slab buffer (64-byte row alignment -> 64 > 39 row_bytes)
+        let mut strided = PixelBuf::new_aligned(width, height, fmt.clone(), RowAlign::Cache64)
+            .expect("aligned buf");
+        assert!(strided.as_view().as_strided().unwrap().1 > row_bytes);
+        {
+            let mut v = strided.as_view_mut();
+            for y in 0..height {
+                let start = y as usize * row_bytes;
+                v.row_mut(y)
+                    .copy_from_slice(&expected[start..start + row_bytes]);
+            }
+        }
+        let mut mat_strided = MaterializedSource::from_pixel_buf(strided)
+            .expect("from_pixel_buf strided")
+            .with_strip_height(4);
+        let mut out_strided = alloc::vec::Vec::new();
+        while let Some(strip) = mat_strided.next().expect("strip") {
+            for r in 0..strip.height() {
+                out_strided.extend_from_slice(strip.row(r));
+            }
+        }
+        assert_eq!(out_strided, expected);
+
+        // 2. Banded multi-slab buffer (3 rows per band -> 4 bands)
+        let mut banded = PixelBuf::new_banded(width, height, fmt, BandSizing::RowsPerBand(3))
+            .expect("banded buf");
+        assert!(banded.as_view().as_strided().is_none());
+        {
+            let mut v = banded.as_view_mut();
+            for y in 0..height {
+                let start = y as usize * row_bytes;
+                v.row_mut(y)
+                    .copy_from_slice(&expected[start..start + row_bytes]);
+            }
+        }
+        let mut mat_banded = MaterializedSource::from_pixel_buf(banded)
+            .expect("from_pixel_buf banded")
+            .with_strip_height(5);
+        let mut out_banded = alloc::vec::Vec::new();
+        while let Some(strip) = mat_banded.next().expect("strip") {
+            for r in 0..strip.height() {
+                out_banded.extend_from_slice(strip.row(r));
+            }
+        }
+        assert_eq!(out_banded, expected);
     }
 }

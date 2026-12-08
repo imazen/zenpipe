@@ -66,17 +66,11 @@ use zenpixels::{ColorSpace, PixelFormat, PixelView, Primaries, SampleType, Trans
 use zenresize::{Bt709, Filter, Hlg, Pq, ResizeConfig, Resizer, Srgb, TransferCurve};
 
 fn format_primaries(fmt: &PixelFormat) -> Primaries {
-    match fmt.color {
-        ColorSpace::Rgb { primaries, .. } => primaries,
-        _ => Primaries::Unknown,
-    }
+    fmt.primaries().unwrap_or(Primaries::Unknown)
 }
 
 fn format_transfer(fmt: &PixelFormat) -> Transfer {
-    match fmt.color {
-        ColorSpace::Rgb { transfer, .. } | ColorSpace::Gray { transfer, .. } => transfer,
-        _ => Transfer::Unknown,
-    }
+    fmt.transfer().unwrap_or(Transfer::Unknown)
 }
 
 fn filter_by_name(name: &str) -> Option<Filter> {
@@ -144,17 +138,17 @@ fn render(src: &Path, ratio: u32, filter: Filter) -> Result<Rendered, String> {
     if info_cicp.is_some() {
         let src_primaries = decoded.info().color_primaries();
         if format_primaries(&descriptor) != src_primaries
-            && let Some(c) = descriptor.color.clone().try_with_primaries(src_primaries)
+            && let Ok(d) = descriptor.clone().with_primaries(src_primaries)
         {
-            descriptor.color = c;
+            descriptor = d;
         }
     }
     let src_transfer = decoded.info().transfer_function();
     if format_transfer(&descriptor) == Transfer::Unknown
         && src_transfer != Transfer::Unknown
-        && let Some(c) = descriptor.color.clone().try_with_transfer(src_transfer)
+        && let Ok(d) = descriptor.clone().with_transfer(src_transfer)
     {
-        descriptor.color = c;
+        descriptor = d;
     }
     // Only after the container has had its say: an untagged JPEG genuinely IS
     // sRGB by web convention, and most of this corpus is untagged. zenresize
@@ -163,21 +157,18 @@ fn render(src: &Path, ratio: u32, filter: Filter) -> Result<Rendered, String> {
     // per row -- an assumed transfer is a fact about the reference set a
     // consumer needs, not an implementation detail to bury.
     let transfer_assumed = format_transfer(&descriptor) == Transfer::Unknown
-        || (matches!(descriptor.color, ColorSpace::Rgb { .. })
+        || (matches!(descriptor.color(), ColorSpace::Rgb { .. })
             && format_primaries(&descriptor) == Primaries::Unknown);
     if format_transfer(&descriptor) == Transfer::Unknown
-        && let Some(c) = descriptor.color.clone().try_with_transfer(Transfer::Srgb)
+        && let Ok(d) = descriptor.clone().with_transfer(Transfer::Srgb)
     {
-        descriptor.color = c;
+        descriptor = d;
     }
-    if matches!(descriptor.color, ColorSpace::Rgb { .. })
+    if matches!(descriptor.color(), ColorSpace::Rgb { .. })
         && format_primaries(&descriptor) == Primaries::Unknown
-        && let Some(c) = descriptor
-            .color
-            .clone()
-            .try_with_primaries(Primaries::Bt709)
+        && let Ok(d) = descriptor.clone().with_primaries(Primaries::Bt709)
     {
-        descriptor.color = c;
+        descriptor = d;
     }
 
     // Whole blocks only — a partial MCU cannot have its AC cancelled.
@@ -199,32 +190,32 @@ fn render(src: &Path, ratio: u32, filter: Filter) -> Result<Rendered, String> {
     // So anything that is not 8-bit is linearized here with its OWN curve,
     // resampled as linear f32, and re-encoded. That keeps one code path honest
     // for SDR and HDR instead of silently mis-resampling the HDR half.
-    let src_bytes = pixels.as_strided().unwrap().0;
-    let bpp = descriptor.layout.bytes_per_pixel();
-    let channels = descriptor.layout.channels();
-    let is_u8 = descriptor.layout.sample == SampleType::U8;
+    let channels = descriptor.layout().channels();
+    let is_u8 = descriptor.layout().sample() == SampleType::U8;
 
     let (resized, out_desc) = if is_u8 {
+        let src_bytes = pixels
+            .to_contiguous_bytes()
+            .map_err(|e| format!("contiguous pixels: {e}"))?;
         let config = ResizeConfig::builder(src_w, src_h, out_w, out_h)
             .filter(filter)
             .format(descriptor.clone())
             .crop(0, 0, crop_w, crop_h)
             .build();
-        (Resizer::new(&config).resize(src_bytes), descriptor)
+        (Resizer::new(&config).resize(&src_bytes), descriptor)
     } else {
-        if descriptor.layout.sample != SampleType::U16 {
+        if descriptor.layout().sample() != SampleType::U16 {
             return Err(format!(
                 "unsupported sample type {:?}; only U8 and U16 sources are handled",
-                descriptor.layout.sample
+                descriptor.layout().sample()
             ));
         }
         let curve = curve_for(format_transfer(&descriptor))?;
-        let stride = pixels.as_strided().unwrap().1;
 
         // u16 -> linear f32, via the source's real transfer curve.
         let mut lin = Vec::with_capacity((src_w as usize) * (src_h as usize) * channels);
-        for y in 0..src_h as usize {
-            let row = &src_bytes[y * stride..y * stride + (src_w as usize) * bpp];
+        for y in 0..src_h {
+            let row = pixels.row(y);
             for c in row.as_chunks::<2>().0 {
                 let v = u16::from_ne_bytes(*c) as f32 / 65535.0;
                 lin.push(curve.to_linear(v));
@@ -253,7 +244,7 @@ fn render(src: &Path, ratio: u32, filter: Filter) -> Result<Rendered, String> {
         (out16, descriptor)
     };
 
-    let out_stride = (out_w as usize) * out_desc.layout.bytes_per_pixel();
+    let out_stride = (out_w as usize) * out_desc.layout().bytes_per_pixel();
     let out_slice = PixelView::new(&resized, out_w, out_h, out_stride, &out_desc)
         .map_err(|e| format!("wrap resized: {e}"))?;
 
@@ -287,8 +278,10 @@ fn render(src: &Path, ratio: u32, filter: Filter) -> Result<Rendered, String> {
     // as. A descriptor difference alone does not: an untagged PNG legitimately
     // reads back as `transfer: Unknown` because PNG has no chunk saying "sRGB"
     // unless one is written, and that is the normal case for 8-bit sRGB.
-    let wrote = check_px.as_strided().unwrap().0;
-    if wrote.len() != resized.len() || wrote != resized.as_slice() {
+    if !check_px.tight_bytes_eq(&resized) {
+        let wrote = check_px
+            .to_contiguous_bytes()
+            .map_err(|e| format!("verify bytes: {e}"))?;
         let diff = wrote
             .iter()
             .zip(resized.iter())

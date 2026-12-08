@@ -353,19 +353,11 @@ fn convert_to(
         Source::Icc(icc) => ColorOrigin::from_icc(icc.clone()),
         Source::Cicp(c) => ColorOrigin::from_cicp(*c),
     };
-    let (src_bytes, src_stride) = pixels
-        .as_strided()
-        .ok_or_else(|| alloc::string::String::from("banded pixels require contiguous view"))?;
-    let src_view = PixelView::new(
-        src_bytes,
-        pixels.width(),
-        pixels.height(),
-        src_stride,
-        &src_fmt,
-    )
-    .map_err(|e| e.to_string())?
-    .with_origin(&origin)
-    .with_hdr(pixels.hdr());
+    let src_view = pixels
+        .clone()
+        .with_format(&src_fmt)
+        .map_err(|e| e.to_string())?
+        .with_origin(&origin);
     #[allow(unused_mut)]
     let mut policy = zenpixels_convert::ConvertPolicy::permissive();
     #[cfg(feature = "cms")]

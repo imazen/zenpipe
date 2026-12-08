@@ -446,9 +446,11 @@ impl ExpandCanvasSource {
 
         match self.upstream.next()? {
             Some(strip) => {
+                use crate::strip::BufferResultExt as _;
+                let (bytes, stride) = strip.to_strided_bytes().pipe_err()?;
                 self.pending = Some(PendingStrip {
-                    data: strip.as_strided().unwrap().0.to_vec(),
-                    stride: strip.as_strided().unwrap().1,
+                    data: bytes.into_owned(),
+                    stride,
                     height: strip.height(),
                     next_row: 0,
                 });

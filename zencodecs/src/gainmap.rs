@@ -391,16 +391,13 @@ fn prepare_hdr_png(
 )> {
     use crate::CodecError;
     use whereat::at;
-    use zenpixels::{ColorSpace, PixelFormat, Primaries, hdr::DiffuseWhite};
+    use zenpixels::{PixelFormat, Primaries, hdr::DiffuseWhite};
     use zenpixels_convert::measure::LightLevelMethod;
     // PQ (ST 2084) quantize. The diffuse-white anchor travels with the pixels
     // (`ColorSpace.white()`), set by the reconstruction.
     // Reconstruction may change the working primaries. Use current pixels,
     // not source-file provenance, for both conversion and output tags.
-    let primaries = match pixels.format().color() {
-        ColorSpace::Rgb { primaries, .. } => *primaries,
-        _ => Primaries::Unknown,
-    };
+    let primaries = pixels.format().primaries().unwrap_or(Primaries::Unknown);
     let primaries_code = primaries.to_cicp().ok_or_else(|| {
         at!(CodecError::InvalidInput(
             "reconstructed HDR has unresolved primaries".into()
@@ -408,7 +405,6 @@ fn prepare_hdr_png(
     })?;
     let white = pixels
         .format()
-        .color()
         .diffuse_white()
         .unwrap_or(DiffuseWhite::BT2408);
     let target = PixelFormat::RGB16_BT2100_PQ
