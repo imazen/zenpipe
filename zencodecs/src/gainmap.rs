@@ -325,6 +325,7 @@ mod tests {
     fn decoded_gainmap_jxl_hdr_base() {
         let forward = test_metadata();
         let reverse = forward
+            .clone()
             .with_headrooms(
                 forward.alternate_hdr_headroom(),
                 forward.base_hdr_headroom(),
