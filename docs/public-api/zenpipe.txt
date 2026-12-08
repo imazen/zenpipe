@@ -6,7 +6,7 @@
 # impls omitted; re-export duplicates annotated `[also: path]`.
 # DO NOT EDIT BY HAND — commit regenerated changes with the code.
 #
-# files: zenpipe.txt 884 lines (supported surface) | zenpipe.features.txt 1072 added (features: job,job-ultrahdr,nodes-all,io-tokio,json-schema) | zenpipe.internal.txt 42 lines (42 hidden + 0 excluded-feature)
+# files: zenpipe.txt 884 lines (supported surface) | zenpipe.features.txt 1074 added (features: job,job-ultrahdr,nodes-all,io-tokio,json-schema) | zenpipe.internal.txt 42 lines (42 hidden + 0 excluded-feature)
 
 ## summary
 #
@@ -827,7 +827,7 @@ pub fn Source::width(&self) -> u32
 pub fn execute(&mut dyn Source, &mut dyn Sink) -> PipeResult<()>
 pub fn execute_with_pulse(&mut dyn Source, &mut dyn Sink, core::option::Option<&dyn how_far::pulse::Pulse>) -> PipeResult<()>
 pub type PipeResult<T> = core::result::Result<T, whereat::at::At<PipeError>>
-pub type Strip<'a> = zenpixels::raster::PixelView<'a>
+pub type Strip<'a> = zenpixels::pixel::view::PixelView<'a>
 
 ## trait impls (71 types)
 

@@ -167,7 +167,7 @@ impl DecodedGainMap {
     /// The stored ISO 21496-1 parameters. [`GainMapMetadata`] is an alias for
     /// the canonical [`GainMapParams`] since ultrahdr-core 0.5.
     pub fn params(&self) -> GainMapParams {
-        self.metadata
+        self.metadata.clone()
     }
 
     /// Build a [`GainMapInfo`](zencodec::gainmap::GainMapInfo) describing this gain map

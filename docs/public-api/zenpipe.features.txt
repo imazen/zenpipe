@@ -18,8 +18,8 @@
 #   enum variants                              42
 #   re-exports                                  6
 #   trait roster entries (type × trait)       331
-#   auto-trait-complete types                 112
-#   auto-trait exceptions                      25
+#   auto-trait-complete types                 110
+#   auto-trait exceptions                      27
 #
 # per-module pub lines:
 #   (root)                          125
@@ -117,9 +117,9 @@ pub mod canonical::runtime
 pub enum canonical::runtime::InputBinding<'io>
 pub canonical::runtime::InputBinding::Bytes(&'io [u8])
 pub canonical::runtime::InputBinding::Frames
-pub canonical::runtime::InputBinding::Frames::frames: alloc::vec::Vec<(zenpixels::raster::PixelView<'io>, zencodec::animation::FrameDuration)>
+pub canonical::runtime::InputBinding::Frames::frames: alloc::vec::Vec<(zenpixels::pixel::view::PixelView<'io>, zencodec::animation::FrameDuration)>
 pub canonical::runtime::InputBinding::Frames::loops: zencodecs::engine::LoopCount
-pub canonical::runtime::InputBinding::Pixels(zenpixels::raster::PixelView<'io>)
+pub canonical::runtime::InputBinding::Pixels(zenpixels::pixel::view::PixelView<'io>)
 pub canonical::runtime::AdmissionReport::input_bytes: u64
 pub canonical::runtime::AdmissionReport::input_slots: alloc::vec::Vec<canonical::graph::SlotName>
 pub canonical::runtime::AdmissionReport::node_count: usize
@@ -128,8 +128,8 @@ pub canonical::runtime::AdmissionReport::output_slots: alloc::vec::Vec<canonical
 pub canonical::runtime::AdmissionReport::warnings: alloc::vec::Vec<alloc::string::String>
 pub fn canonical::runtime::Bindings<'io>::new() -> Self
 pub fn canonical::runtime::Bindings<'io>::with_bytes(self, &str, &'io [u8]) -> PipeResult<Self>
-pub fn canonical::runtime::Bindings<'io>::with_frames(self, &str, alloc::vec::Vec<(zenpixels::raster::PixelView<'io>, zencodec::animation::FrameDuration)>, zencodecs::engine::LoopCount) -> PipeResult<Self>
-pub fn canonical::runtime::Bindings<'io>::with_pixels(self, &str, zenpixels::raster::PixelView<'io>) -> PipeResult<Self>
+pub fn canonical::runtime::Bindings<'io>::with_frames(self, &str, alloc::vec::Vec<(zenpixels::pixel::view::PixelView<'io>, zencodec::animation::FrameDuration)>, zencodecs::engine::LoopCount) -> PipeResult<Self>
+pub fn canonical::runtime::Bindings<'io>::with_pixels(self, &str, zenpixels::pixel::view::PixelView<'io>) -> PipeResult<Self>
 pub canonical::runtime::HostServices::color_services: core::option::Option<zenpixels_convert::cms::ColorServices>
 pub canonical::runtime::HostServices::limits: core::option::Option<zencodec::limits::ResourceLimits>
 pub canonical::runtime::HostServices::routing: core::option::Option<zencodecs::routing::Routing>
@@ -149,7 +149,7 @@ pub canonical::runtime::OutputArtifact::frames: core::option::Option<u64>
 pub canonical::runtime::OutputArtifact::height: u32
 pub canonical::runtime::OutputArtifact::kind: &'static str
 pub canonical::runtime::OutputArtifact::mime: alloc::string::String
-pub canonical::runtime::OutputArtifact::pixels: core::option::Option<zenpixels::raster::PixelBuf>
+pub canonical::runtime::OutputArtifact::pixels: core::option::Option<zenpixels::pixel::buf::PixelBuf>
 pub canonical::runtime::OutputArtifact::report: zencodecs::engine::RouteReport
 pub canonical::runtime::OutputArtifact::slot: canonical::graph::SlotName
 pub canonical::runtime::OutputArtifact::video_codec: core::option::Option<alloc::string::String>
@@ -171,8 +171,8 @@ pub canonical::AdmissionReport::warnings: alloc::vec::Vec<alloc::string::String>
 pub struct canonical::Bindings<'io> [also: canonical::runtime]
 pub fn canonical::runtime::Bindings<'io>::new() -> Self
 pub fn canonical::runtime::Bindings<'io>::with_bytes(self, &str, &'io [u8]) -> PipeResult<Self>
-pub fn canonical::runtime::Bindings<'io>::with_frames(self, &str, alloc::vec::Vec<(zenpixels::raster::PixelView<'io>, zencodec::animation::FrameDuration)>, zencodecs::engine::LoopCount) -> PipeResult<Self>
-pub fn canonical::runtime::Bindings<'io>::with_pixels(self, &str, zenpixels::raster::PixelView<'io>) -> PipeResult<Self>
+pub fn canonical::runtime::Bindings<'io>::with_frames(self, &str, alloc::vec::Vec<(zenpixels::pixel::view::PixelView<'io>, zencodec::animation::FrameDuration)>, zencodecs::engine::LoopCount) -> PipeResult<Self>
+pub fn canonical::runtime::Bindings<'io>::with_pixels(self, &str, zenpixels::pixel::view::PixelView<'io>) -> PipeResult<Self>
 pub canonical::DecodeNodeOp::orientation: zencodecs::engine::DecodeOrientation
 pub canonical::EncodeNodeOp::intent: zencodecs::engine::OutputIntent
 pub canonical::GainMapNodeOp::action: zencodecs::engine::GainMapAction
@@ -195,7 +195,7 @@ pub canonical::OutputArtifact::frames: core::option::Option<u64>
 pub canonical::OutputArtifact::height: u32
 pub canonical::OutputArtifact::kind: &'static str
 pub canonical::OutputArtifact::mime: alloc::string::String
-pub canonical::OutputArtifact::pixels: core::option::Option<zenpixels::raster::PixelBuf>
+pub canonical::OutputArtifact::pixels: core::option::Option<zenpixels::pixel::buf::PixelBuf>
 pub canonical::OutputArtifact::report: zencodecs::engine::RouteReport
 pub canonical::OutputArtifact::slot: canonical::graph::SlotName
 pub canonical::OutputArtifact::video_codec: core::option::Option<alloc::string::String>
@@ -1097,14 +1097,16 @@ zennode_defs::SrotateRiapiDef: zennode::traits::NodeDef
 
 ## auto traits
 
-112 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
+110 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
 DagNode: !RefUnwindSafe !UnwindSafe
 EncodeConfig: !RefUnwindSafe !UnwindSafe
 PipelineCache: !RefUnwindSafe !UnwindSafe
 bridge::CompileResult: !RefUnwindSafe !Sync !UnwindSafe
 bridge::MaterializedImage: !RefUnwindSafe !UnwindSafe
 bridge::PipelineResult: !RefUnwindSafe !Sync !UnwindSafe
+canonical::runtime::Bindings<'io>: !RefUnwindSafe !UnwindSafe
 canonical::runtime::HostServices: !RefUnwindSafe !UnwindSafe
+canonical::runtime::InputBinding<'io>: !RefUnwindSafe !UnwindSafe
 canonical::runtime::JobResult: !RefUnwindSafe !UnwindSafe
 canonical::runtime::OutputArtifact: !RefUnwindSafe !UnwindSafe
 canonical::runtime::PipelineRuntime: !RefUnwindSafe !UnwindSafe

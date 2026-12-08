@@ -1025,9 +1025,9 @@ pub fn Filter::resize_phase(&self) -> ResizePhase
 pub fn Filter::scale_for_resolution(&mut self, f32)
 pub fn Filter::tag(&self) -> filter_compat::FilterTag
 pub trait PipelineBufferExt
-pub fn PipelineBufferExt::apply_buffer(&self, &zenpixels::raster::PixelBuf, &mut FilterContext) -> core::result::Result<zenpixels::raster::PixelBuf, whereat::at::At<ConvenienceError>>
-pub fn PipelineBufferExt::apply_buffer_linear(&self, &zenpixels::raster::PixelBuf, &mut FilterContext) -> core::result::Result<zenpixels::raster::PixelBuf, whereat::at::At<ConvenienceError>>
-pub fn apply_to_buffer(&Pipeline, &zenpixels::raster::PixelBuf, bool, &mut FilterContext) -> core::result::Result<zenpixels::raster::PixelBuf, whereat::at::At<ConvenienceError>>
+pub fn PipelineBufferExt::apply_buffer(&self, &zenpixels::pixel::buf::PixelBuf, &mut FilterContext) -> core::result::Result<zenpixels::pixel::buf::PixelBuf, whereat::at::At<ConvenienceError>>
+pub fn PipelineBufferExt::apply_buffer_linear(&self, &zenpixels::pixel::buf::PixelBuf, &mut FilterContext) -> core::result::Result<zenpixels::pixel::buf::PixelBuf, whereat::at::At<ConvenienceError>>
+pub fn apply_to_buffer(&Pipeline, &zenpixels::pixel::buf::PixelBuf, bool, &mut FilterContext) -> core::result::Result<zenpixels::pixel::buf::PixelBuf, whereat::at::At<ConvenienceError>>
 pub fn gather_from_oklab(&OklabPlanes, &mut [f32], u32, &zenpixels_convert::gamut::GamutMatrix, f32)
 pub fn gather_oklab_to_srgb_u8(&OklabPlanes, &mut [u8], u32, &zenpixels_convert::gamut::GamutMatrix)
 pub fn scatter_srgb_u8_to_oklab(&[u8], &mut OklabPlanes, u32, &zenpixels_convert::gamut::GamutMatrix)

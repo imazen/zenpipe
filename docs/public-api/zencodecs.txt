@@ -391,7 +391,7 @@ pub const fn engine::Engine::color_services(&self) -> &zenpixels_convert::cms::C
 pub fn engine::Engine::decode(&self, &engine::DecodeNeeds, &[u8], &engine::Run<'_>) -> engine::EngineResult<engine::Completion<zencodec::output::DecodeOutput>>
 pub fn engine::Engine::decode_offers(&self, &engine::ProbedInput<'_>, &engine::DecodeNeeds, &engine::Run<'_>) -> engine::EngineResult<alloc::vec::Vec<engine::DecodeOffer>>
 pub fn engine::Engine::encode_offers(&self, &engine::OutputIntent, &engine::MediaEnvelope, &engine::Run<'_>) -> engine::EngineResult<alloc::vec::Vec<engine::EncodeOffer>>
-pub fn engine::Engine::encode_pixels(&self, &engine::OutputIntent, zenpixels::raster::PixelView<'_>, &zencodec::metadata::Metadata, core::option::Option<zencodec::format::ImageFormat>, &engine::Run<'_>) -> engine::EngineResult<engine::Completion<engine::Encoded>>
+pub fn engine::Engine::encode_pixels(&self, &engine::OutputIntent, zenpixels::pixel::view::PixelView<'_>, &zencodec::metadata::Metadata, core::option::Option<zencodec::format::ImageFormat>, &engine::Run<'_>) -> engine::EngineResult<engine::Completion<engine::Encoded>>
 pub fn engine::Engine::inspect(&self, &engine::Inspect, &[u8], &engine::Run<'_>) -> engine::EngineResult<engine::Completion<engine::Inspection>>
 pub const fn engine::Engine::limits(&self) -> &zencodec::limits::ResourceLimits [also: (root)]
 pub fn engine::Engine::metric_scorer(&self, engine::Metric) -> core::option::Option<engine::RegisteredMetricInfo<'_>>
@@ -557,11 +557,11 @@ pub fn engine::MetricScorer::comparison_format(&self) -> zenpixels::color::Pixel
 pub fn engine::MetricScorer::estimated_scratch_bytes(&self, u32, u32) -> u64
 pub fn engine::MetricScorer::metadata(&self) -> core::option::Option<engine::MetricScorerMetadata>
 pub fn engine::MetricScorer::metric(&self) -> engine::Metric
-pub fn engine::MetricScorer::prepare_reference(&self, zenpixels::raster::PixelView<'_>, &engine::JobResources) -> engine::EngineResult<core::option::Option<alloc::boxed::Box<dyn engine::PreparedMetricScorer>>>
+pub fn engine::MetricScorer::prepare_reference(&self, zenpixels::pixel::view::PixelView<'_>, &engine::JobResources) -> engine::EngineResult<core::option::Option<alloc::boxed::Box<dyn engine::PreparedMetricScorer>>>
 pub fn engine::MetricScorer::revision(&self) -> &'static str
-pub fn engine::MetricScorer::score(&self, zenpixels::raster::PixelView<'_>, zenpixels::raster::PixelView<'_>, &engine::JobResources) -> engine::EngineResult<f32>
-pub fn engine::MetricScorer::score_f64(&self, zenpixels::raster::PixelView<'_>, zenpixels::raster::PixelView<'_>, &engine::JobResources) -> engine::EngineResult<f64>
-pub fn engine::PreparedMetricScorer::score_candidate_f64(&mut self, zenpixels::raster::PixelView<'_>, &engine::JobResources) -> engine::EngineResult<f64>
+pub fn engine::MetricScorer::score(&self, zenpixels::pixel::view::PixelView<'_>, zenpixels::pixel::view::PixelView<'_>, &engine::JobResources) -> engine::EngineResult<f32>
+pub fn engine::MetricScorer::score_f64(&self, zenpixels::pixel::view::PixelView<'_>, zenpixels::pixel::view::PixelView<'_>, &engine::JobResources) -> engine::EngineResult<f64>
+pub fn engine::PreparedMetricScorer::score_candidate_f64(&mut self, zenpixels::pixel::view::PixelView<'_>, &engine::JobResources) -> engine::EngineResult<f64>
 pub fn engine::default_engine_limits() -> zencodec::limits::ResourceLimits
 pub mod estimate
 pub use estimate::ComputeEnvironment
@@ -1261,7 +1261,7 @@ pub fn EncodeRequest<'a>::animation_frame_encoder(self, u32, u32) -> Result<allo
 pub fn EncodeRequest<'a>::auto() -> Self
 pub fn EncodeRequest<'a>::build_job(self, u32, u32) -> Result<ConfiguredJob>
 pub fn EncodeRequest<'a>::build_streaming_encoder(self, u32, u32) -> Result<StreamingEncoder>
-pub fn EncodeRequest<'a>::encode(self, zenpixels::raster::PixelView<'_>) -> Result<zencodec::output::EncodeOutput>
+pub fn EncodeRequest<'a>::encode(self, zenpixels::pixel::view::PixelView<'_>) -> Result<zencodec::output::EncodeOutput>
 pub fn EncodeRequest<'a>::encode_full_frame_bgra8(self, imgref::ImgRef<'_, rgb::formats::bgra::Bgra<u8>>) -> Result<zencodec::output::EncodeOutput>
 pub fn EncodeRequest<'a>::encode_full_frame_bgrx8(self, imgref::ImgRef<'_, rgb::formats::bgra::Bgra<u8>>) -> Result<zencodec::output::EncodeOutput>
 pub fn EncodeRequest<'a>::encode_full_frame_gray8(self, imgref::ImgRef<'_, rgb::formats::gray::Gray_v08<u8>>) -> Result<zencodec::output::EncodeOutput>
@@ -1303,7 +1303,7 @@ pub struct Engine [also: engine]
 pub fn engine::Engine::decode(&self, &engine::DecodeNeeds, &[u8], &engine::Run<'_>) -> engine::EngineResult<engine::Completion<zencodec::output::DecodeOutput>>
 pub fn engine::Engine::decode_offers(&self, &engine::ProbedInput<'_>, &engine::DecodeNeeds, &engine::Run<'_>) -> engine::EngineResult<alloc::vec::Vec<engine::DecodeOffer>>
 pub fn engine::Engine::encode_offers(&self, &engine::OutputIntent, &engine::MediaEnvelope, &engine::Run<'_>) -> engine::EngineResult<alloc::vec::Vec<engine::EncodeOffer>>
-pub fn engine::Engine::encode_pixels(&self, &engine::OutputIntent, zenpixels::raster::PixelView<'_>, &zencodec::metadata::Metadata, core::option::Option<zencodec::format::ImageFormat>, &engine::Run<'_>) -> engine::EngineResult<engine::Completion<engine::Encoded>>
+pub fn engine::Engine::encode_pixels(&self, &engine::OutputIntent, zenpixels::pixel::view::PixelView<'_>, &zencodec::metadata::Metadata, core::option::Option<zencodec::format::ImageFormat>, &engine::Run<'_>) -> engine::EngineResult<engine::Completion<engine::Encoded>>
 pub fn engine::Engine::inspect(&self, &engine::Inspect, &[u8], &engine::Run<'_>) -> engine::EngineResult<engine::Completion<engine::Inspection>>
 pub fn engine::Engine::metric_scorer(&self, engine::Metric) -> core::option::Option<engine::RegisteredMetricInfo<'_>>
 pub fn engine::Engine::new(zencodec::set::CodecSet) -> engine::EngineResult<Self>
@@ -1616,18 +1616,18 @@ pub fn transcode::TranscodeSink<'a>::take_pending_output(&mut self, &mut alloc::
 pub fn transcode::TranscodeSink<'a>::with_writer(self, impl core::ops::function::FnMut(&[u8]) -> core::result::Result<(), zencodec::sink::SinkError> + core::marker::Send + 'a) -> Self
 pub const AIM_SEED_REVISION: &str [also: engine]
 pub trait AnyEncoder: core::marker::Send + core::marker::Sync
-pub fn AnyEncoder::encode_pixels(&self, zenpixels::raster::PixelView<'_>, core::option::Option<zencodec::metadata::Metadata>, core::option::Option<&zencodec::limits::ResourceLimits>, how_far::pulse::SharedPulse) -> Result<zencodec::output::EncodeOutput>
+pub fn AnyEncoder::encode_pixels(&self, zenpixels::pixel::view::PixelView<'_>, core::option::Option<zencodec::metadata::Metadata>, core::option::Option<&zencodec::limits::ResourceLimits>, how_far::pulse::SharedPulse) -> Result<zencodec::output::EncodeOutput>
 pub fn AnyEncoder::format(&self) -> zencodec::format::ImageFormat
 pub fn AnyEncoder::supported_pixel_formats(&self) -> &'static [zenpixels::color::PixelFormat]
 pub trait DynStreamingEncoder: core::marker::Send
 pub fn DynStreamingEncoder::begin(&mut self, u32, u32, zenpixels::color::PixelFormat) -> core::result::Result<zencodec::output::OutputTiming, zencodec::traits::BoxedError>
 pub fn DynStreamingEncoder::consume_output(&mut self, usize)
-pub fn DynStreamingEncoder::encode(alloc::boxed::Box<Self>, zenpixels::raster::PixelView<'_>) -> core::result::Result<zencodec::output::EncodeOutput, zencodec::traits::BoxedError>
-pub fn DynStreamingEncoder::encode_in_place(alloc::boxed::Box<Self>, zenpixels::raster::PixelViewMut<'_>) -> core::result::Result<zencodec::output::EncodeOutput, zencodec::traits::BoxedError>
+pub fn DynStreamingEncoder::encode(alloc::boxed::Box<Self>, zenpixels::pixel::view::PixelView<'_>) -> core::result::Result<zencodec::output::EncodeOutput, zencodec::traits::BoxedError>
+pub fn DynStreamingEncoder::encode_in_place(alloc::boxed::Box<Self>, zenpixels::pixel::view::PixelViewMut<'_>) -> core::result::Result<zencodec::output::EncodeOutput, zencodec::traits::BoxedError>
 pub fn DynStreamingEncoder::finish(alloc::boxed::Box<Self>) -> core::result::Result<zencodec::output::EncodeOutput, zencodec::traits::BoxedError>
 pub fn DynStreamingEncoder::pending_output(&self) -> &[u8]
 pub fn DynStreamingEncoder::preferred_strip_height(&self) -> u32
-pub fn DynStreamingEncoder::push_rows(&mut self, zenpixels::raster::PixelView<'_>) -> core::result::Result<(), zencodec::traits::BoxedError>
+pub fn DynStreamingEncoder::push_rows(&mut self, zenpixels::pixel::view::PixelView<'_>) -> core::result::Result<(), zencodec::traits::BoxedError>
 pub fn DynStreamingEncoder::take_output(&mut self, &mut alloc::vec::Vec<u8>)
 pub trait FormatPicker [also: select]
 pub fn FormatPicker::pick(&self, &[f32], &[zencodec::format::ImageFormat]) -> core::option::Option<zencodec::format::ImageFormat>
@@ -1637,12 +1637,12 @@ pub fn MetricScorer::comparison_format(&self) -> zenpixels::color::PixelFormat
 pub fn MetricScorer::estimated_scratch_bytes(&self, u32, u32) -> u64
 pub fn MetricScorer::metadata(&self) -> core::option::Option<engine::MetricScorerMetadata>
 pub fn MetricScorer::metric(&self) -> engine::Metric
-pub fn MetricScorer::prepare_reference(&self, zenpixels::raster::PixelView<'_>, &engine::JobResources) -> engine::EngineResult<core::option::Option<alloc::boxed::Box<dyn engine::PreparedMetricScorer>>>
+pub fn MetricScorer::prepare_reference(&self, zenpixels::pixel::view::PixelView<'_>, &engine::JobResources) -> engine::EngineResult<core::option::Option<alloc::boxed::Box<dyn engine::PreparedMetricScorer>>>
 pub fn MetricScorer::revision(&self) -> &'static str
-pub fn MetricScorer::score(&self, zenpixels::raster::PixelView<'_>, zenpixels::raster::PixelView<'_>, &engine::JobResources) -> engine::EngineResult<f32>
-pub fn MetricScorer::score_f64(&self, zenpixels::raster::PixelView<'_>, zenpixels::raster::PixelView<'_>, &engine::JobResources) -> engine::EngineResult<f64>
+pub fn MetricScorer::score(&self, zenpixels::pixel::view::PixelView<'_>, zenpixels::pixel::view::PixelView<'_>, &engine::JobResources) -> engine::EngineResult<f32>
+pub fn MetricScorer::score_f64(&self, zenpixels::pixel::view::PixelView<'_>, zenpixels::pixel::view::PixelView<'_>, &engine::JobResources) -> engine::EngineResult<f64>
 pub trait PreparedMetricScorer: core::marker::Send [also: engine]
-pub fn PreparedMetricScorer::score_candidate_f64(&mut self, zenpixels::raster::PixelView<'_>, &engine::JobResources) -> engine::EngineResult<f64>
+pub fn PreparedMetricScorer::score_candidate_f64(&mut self, zenpixels::pixel::view::PixelView<'_>, &engine::JobResources) -> engine::EngineResult<f64>
 pub trait SourceColorExt [also: color]
 pub fn SourceColorExt::is_srgb(&self) -> bool
 pub fn check_estimate_against_limits(&zencodec::estimate::ResourceEstimate, &zencodec::estimate::ImageCharacteristics, &zencodec::limits::ResourceLimits) -> Result<()> [also: estimate]
@@ -1664,10 +1664,10 @@ pub fn push_decode(&[u8], &mut dyn zencodec::sink::DecodeRowSink, &AllowedFormat
 pub fn select_format_from_intent(&intent::CodecIntent, &select::ImageFacts, &AllowedFormats, &policy::CodecPolicy) -> Result<decision::FormatDecision> [also: select]
 pub fn select_format_from_intent_with_picker(&intent::CodecIntent, &select::ImageFacts, &AllowedFormats, &policy::CodecPolicy, core::option::Option<&dyn select::FormatPicker>, core::option::Option<&[f32]>) -> Result<decision::FormatDecision> [also: select]
 pub fn streaming_encoder(zencodec::format::ImageFormat, &decision::FormatDecision, u32, u32, core::option::Option<zencodec::metadata::Metadata>, &AllowedFormats) -> Result<StreamingEncoder>
-pub fn to_bgra8<S: zenpixels::pixel::PixelSource + ?core::marker::Sized>(&S) -> core::result::Result<zenpixels::raster::PixelBuf, whereat::at::At<zenpixels_convert::error::ConvertError>>
-pub fn to_gray8_if_opaque<S: zenpixels::pixel::PixelSource + ?core::marker::Sized>(&S) -> core::result::Result<zenpixels::raster::PixelBuf, whereat::at::At<zenpixels_convert::error::ConvertError>>
-pub fn to_rgb8_if_opaque<S: zenpixels::pixel::PixelSource + ?core::marker::Sized>(&S) -> core::result::Result<zenpixels::raster::PixelBuf, whereat::at::At<zenpixels_convert::error::ConvertError>>
-pub fn to_rgba8<S: zenpixels::pixel::PixelSource + ?core::marker::Sized>(&S) -> core::result::Result<zenpixels::raster::PixelBuf, whereat::at::At<zenpixels_convert::error::ConvertError>>
+pub fn to_bgra8<S: zenpixels::pixel::traits::PixelSource + ?core::marker::Sized>(&S) -> core::result::Result<zenpixels::pixel::buf::PixelBuf, whereat::at::At<zenpixels_convert::error::ConvertError>>
+pub fn to_gray8_if_opaque<S: zenpixels::pixel::traits::PixelSource + ?core::marker::Sized>(&S) -> core::result::Result<zenpixels::pixel::buf::PixelBuf, whereat::at::At<zenpixels_convert::error::ConvertError>>
+pub fn to_rgb8_if_opaque<S: zenpixels::pixel::traits::PixelSource + ?core::marker::Sized>(&S) -> core::result::Result<zenpixels::pixel::buf::PixelBuf, whereat::at::At<zenpixels_convert::error::ConvertError>>
+pub fn to_rgba8<S: zenpixels::pixel::traits::PixelSource + ?core::marker::Sized>(&S) -> core::result::Result<zenpixels::pixel::buf::PixelBuf, whereat::at::At<zenpixels_convert::error::ConvertError>>
 pub fn transcode(&[u8], &decision::FormatDecision, &transcode::TranscodeOptions, &AllowedFormats) -> Result<transcode::TranscodeOutput> [also: transcode]
 pub fn transcode_to_quality(&[u8], zencodec::format::ImageFormat, transcode::QualityTarget, &transcode::TranscodeOptions, &AllowedFormats) -> Result<transcode::TranscodeOutput> [also: transcode]
 pub type EngineResult<T> = core::result::Result<T, whereat::at::At<engine::EngineError>> [also: engine]

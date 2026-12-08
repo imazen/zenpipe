@@ -668,7 +668,7 @@ fn extract_avif_gainmap(output: &DecodeOutput) -> Option<crate::gainmap::Decoded
 
     // `GainMapMetadata` is an alias for `GainMapParams` (ultrahdr-core 0.5),
     // so the parsed params are used directly.
-    let uhdr_metadata = source.metadata.params;
+    let uhdr_metadata = source.metadata.params.clone();
 
     // Decode the raw AV1 gain map to pixels.
     let (gm_data, gm_w, gm_h, gm_ch) = zenavif::decode_av1_obu(&source.data).ok()?;
@@ -698,7 +698,7 @@ fn extract_jxl_gainmap(output: &DecodeOutput) -> Option<crate::gainmap::DecodedG
 
     // `GainMapMetadata` is an alias for `GainMapParams` (ultrahdr-core 0.5),
     // so the parsed params are used directly.
-    let metadata = source.metadata.params;
+    let metadata = source.metadata.params.clone();
 
     // Decode the bare JXL codestream to get gain map pixels.
     let gm_output = zenjxl::decode(&source.data, None, &[]).ok()?;
