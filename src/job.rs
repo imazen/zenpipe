@@ -750,8 +750,16 @@ impl<'a> ImageJob<'a> {
             mime_type: image_info.format.mime_type().to_string(),
         };
 
+        // A frame-selection request renders one still, so it may target a
+        // format with no animation encoder.
+        let wants_single_frame = self
+            .nodes
+            .iter()
+            .any(|n| n.schema().id == "zenpipe.riapi.frame");
+
         // 3. Build image facts for format selection.
-        let facts = zencodecs::ImageFacts::from_image_info(&image_info);
+        let facts = zencodecs::ImageFacts::from_image_info(&image_info)
+            .with_animation(image_info.is_animation() && !wants_single_frame);
 
         // 4. Select output format.
         // The Constrain node's matte_color (RIAPI `matte`/`s.matte`) feeds the
@@ -788,10 +796,6 @@ impl<'a> ImageJob<'a> {
         // stays a GIF. Falls back to the single-frame path when frame
         // selection was requested or the target format has no animation
         // encoder (static targets take the composited first frame).
-        let wants_single_frame = self
-            .nodes
-            .iter()
-            .any(|n| n.schema().id == "zenpipe.riapi.frame");
         if image_info.is_animation() && !wants_single_frame {
             let codec_limits = self.limits.as_ref().map(Limits::to_codec_limits);
             let control = self.control();

@@ -12,7 +12,28 @@ All notable changes to `zencodecs` are documented here. Format follows
   2026-10-12). The proposed scrub API now uses zencodec-owned result/service
   types and codec feature gates; no zenmeta types appear in public signatures.
 
+### Fixed
+
+- Format auto-selection no longer sends an animated source to a format
+  without an animation encoder. AVIF ranked first for animation and JPEG XL
+  first for lossless, but neither has one, so the job fell back to the still
+  path and kept only the first frame. Animated sources now choose WebP, GIF
+  or APNG; a frame-selection request still selects as a still.
+- Lossless auto-selection keeps sources deeper than 8 bits in JPEG XL, PNG,
+  TIFF or PNM, skipping WebP lossless and GIF (8-bit) and AVIF (12-bit).
+  `ImageFacts` gains `high_bit_depth`, filled from `SourceColor::bit_depth`.
+- Lossy opaque HDR sources rank AVIF ahead of JPEG and WebP, which receive a
+  tone-mapped SDR rendition. `ImageFacts::is_hdr` now also reads a PQ/HLG
+  CICP named by an ICC profile.
+- `DecodeRequest` and `EncodeRequest` built without `with_limits` use bounded
+  server defaults (16 384 px per side, 120 MP, 4 GiB, 10 000 frames,
+  1 Gpixel in total) instead of no limits. `with_limits(Limits::none())`
+  remains the opt-out (from #122).
+
 ### Added
+
+- Format auto-selection orders candidates by encoding effort: fast effort
+  prefers cheap still encoders (from #124).
 
 - The inventory CLI accepts one `-` input for encoded bytes on stdin, with fallible buffer growth and the same part rows as file input.
 

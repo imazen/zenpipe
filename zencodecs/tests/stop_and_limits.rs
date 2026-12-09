@@ -761,7 +761,6 @@ fn limits_animation_total_pixels_to_sink_path() {
     );
 }
 
-
 // ===========================================================================
 // 6. Default Limits — absent limits get bounded server-safe defaults
 // ===========================================================================

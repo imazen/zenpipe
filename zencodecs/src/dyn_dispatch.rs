@@ -689,6 +689,21 @@ pub(crate) struct AnimEncodeParams<'a> {
     pub loop_count: Option<u32>,
 }
 
+/// Whether [`dyn_animation_frame_encoder`] can build an encoder for `format`
+/// in this build. Format auto-selection uses it so an animated source never
+/// routes to a still-only encoder. Keep the arms in step with that function.
+pub(crate) const fn animation_encode_compiled(format: ImageFormat) -> bool {
+    match format {
+        #[cfg(feature = "gif")]
+        ImageFormat::Gif => true,
+        #[cfg(feature = "webp")]
+        ImageFormat::WebP => true,
+        #[cfg(feature = "png")]
+        ImageFormat::Png => true,
+        _ => false,
+    }
+}
+
 /// Create a full-frame animation encoder for the specified format.
 pub(crate) fn dyn_animation_frame_encoder(
     format: ImageFormat,
