@@ -29,7 +29,7 @@ roxmltree = { version = "0.21.1", default-features = false, features = ["positio
 flate2 = { version = "1.1.10", default-features = false, features = ["rust_backend"] }
 brotli = "8.0.4"
 quick-xml = "0.38.4"
-enough = "0.4.4"
+enough = "0.4.5"
 
 # Mirrors the workspace root table (cargo honours [patch] only from the
 # building workspace root; this harness is its own workspace).

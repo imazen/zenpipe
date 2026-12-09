@@ -10,7 +10,7 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4"
 arbitrary = { version = "1", features = ["derive"] }
-enough = "0.4.3"
+enough = "0.4.5"
 
 zencodec = ">=0.2.0, <0.4.0"
 zenpixels = { version = ">=0.6.0, <0.7.0", default-features = false }

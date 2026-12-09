@@ -148,7 +148,7 @@ enough.workspace = true
 # Version edge: the core family comes from the root [patch.crates-io].
 zencodec-io = { version = "0.1.0", optional = true }
 # Blocking-pool bridge for async sources and writers (`io-tokio`).
-tokio = { version = "1.53.3", default-features = false, features = ["rt", "sync", "io-util"], optional = true }
+tokio = { version = "1.54.1", default-features = false, features = ["rt", "sync", "io-util"], optional = true }
 # Error location tracking (re-exported by zenpixels for BufferError)
 whereat.workspace = true
 # Linear ↔ sRGB color space conversion (LUT-based, no_std)
@@ -193,7 +193,7 @@ zenavif_tuner = { package = "zenavif", version = "0.2.0", features = ["auto-tune
 # `zenavif::encode_rgb8` takes an `almost_enough::StopToken`, so the
 # `avif-autotune` consumer needs the type. Pinned to the exact version zenavif
 # itself depends on so the two unify rather than resolving twice.
-almost-enough = { version = "0.4.4", default-features = false, optional = true }
+almost-enough = { version = "0.4.5", default-features = false, optional = true }
 # The pixel-view types `zenavif::encode_rgb8` takes. Pinned to the exact
 # versions zenavif itself depends on so the types UNIFY — a second resolution
 # of either would make the call site fail to typecheck for a reason that reads
@@ -288,7 +288,7 @@ exclude = ["apidoc", "demo/crate", "wasm-size-shim"]
 
 [workspace.dependencies]
 # ── Shared across 3+ members ──
-enough = { version = "0.4.4", default-features = false }
+enough = { version = "0.4.5", default-features = false }
 whereat = { version = "0.1.5", default-features = false }
 bytemuck = { version = "1.25.2", default-features = false, features = ["extern_crate_alloc"] }
 linear-srgb = { version = "0.6.12", default-features = false }
@@ -297,7 +297,7 @@ zenpixels-convert = { version = ">=0.6.0, <0.7.0", default-features = false }
 zencodec = { version = ">=0.2.0, <0.4.0", default-features = false }
 # ── Serialization ──
 serde = { version = "1", features = ["derive"] }
-serde_json = "1.0.151"
+serde_json = "1.0.154"
 # ── Workspace members ──
 zenfilters = { path = "zenfilters", version = "0.1.0" }
 zencodecs = { path = "zencodecs", version = "0.1.0", default-features = false }
