@@ -53,7 +53,7 @@ impl<'a> DecodeRequest<'a> {
         Self {
             data,
             format: None,
-            limits: None,
+            limits: Some(crate::limits::server_limits()),
             pulse: SharedPulse::default(),
             registry: None,
             codec_config: None,
@@ -71,6 +71,10 @@ impl<'a> DecodeRequest<'a> {
     }
 
     /// Set resource limits.
+    ///
+    /// Without this call the request uses bounded server defaults (16 384 px
+    /// per side, 120 MP, 4 GiB, 10 000 frames, 1 Gpixel in total). Pass
+    /// `Limits::none()` to opt out of every bound.
     pub fn with_limits(mut self, limits: Limits) -> Self {
         self.limits = Some(limits);
         self

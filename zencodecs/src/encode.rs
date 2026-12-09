@@ -95,7 +95,7 @@ impl<'a> EncodeRequest<'a> {
             speed: None,
             lossless: false,
             prefer_streaming: false,
-            limits: None,
+            limits: Some(crate::limits::server_limits()),
             pulse: SharedPulse::default(),
             metadata: None,
             metadata_policy: MetadataPolicy::PreserveExact,
@@ -151,7 +151,7 @@ impl<'a> EncodeRequest<'a> {
             speed: None,
             lossless: false,
             prefer_streaming: false,
-            limits: None,
+            limits: Some(crate::limits::server_limits()),
             pulse: SharedPulse::default(),
             metadata: None,
             metadata_policy: MetadataPolicy::PreserveExact,
@@ -235,7 +235,7 @@ impl<'a> EncodeRequest<'a> {
     /// anything (only `Fastest` does). `None` → use the caller's limits as-is.
     fn speed_limits(&self) -> Option<Limits> {
         let speed = self.speed?;
-        let base = self.limits.unwrap_or_else(Limits::none);
+        let base = self.limits.unwrap_or_else(crate::limits::server_limits);
         let applied = speed.apply_to_limits(base);
         (applied.threading != base.threading).then_some(applied)
     }
@@ -247,6 +247,10 @@ impl<'a> EncodeRequest<'a> {
     }
 
     /// Set resource limits.
+    ///
+    /// Without this call the request uses bounded server defaults (16 384 px
+    /// per side, 120 MP, 4 GiB, 10 000 frames, 1 Gpixel in total). Pass
+    /// `Limits::none()` to opt out of every bound.
     pub fn with_limits(mut self, limits: Limits) -> Self {
         self.limits = Some(limits);
         self
