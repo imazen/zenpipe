@@ -9,29 +9,48 @@
 
 ## summary
 #
-#   inherent methods                            5
+#   inherent methods                           22
 #   re-exports                                  2
-#   trait roster entries (type × trait)        14
+#   trait roster entries (type × trait)        47
 #
 # per-module pub lines:
 #   (root)                            1
 #   checked_transcode                 1
 #   codec_id                          1
 #   config                            2
+#   engine                           13
 #   intent                            1
+#   routing                           4
 #   transcode                         1
 
-## items (7 lines)
+## items (24 lines)
 
 pub fn FormatSet::assert_fields_are_eq(&self)
 pub fn checked_transcode::Refusal::assert_fields_are_eq(&self)
 pub fn codec_id::CodecId::assert_fields_are_eq(&self)
+pub fn engine::AlphaPolicy::assert_fields_are_eq(&self)
+pub fn engine::ChromaPolicy::assert_fields_are_eq(&self)
+pub fn engine::ColorTarget::assert_fields_are_eq(&self)
+pub fn engine::Failure::assert_fields_are_eq(&self)
+pub fn engine::FormatPreferences::assert_fields_are_eq(&self)
+pub fn engine::LoopCount::assert_fields_are_eq(&self)
+pub fn engine::LoopPolicy::assert_fields_are_eq(&self)
+pub fn engine::MetadataPolicy::assert_fields_are_eq(&self)
+pub fn engine::MetricScorerMetadata::assert_fields_are_eq(&self)
+pub fn engine::SequencePolicy::assert_fields_are_eq(&self)
+pub fn engine::TargetFormat::assert_fields_are_eq(&self)
+pub fn engine::TimingPolicy::assert_fields_are_eq(&self)
+pub fn engine::TrackPolicy::assert_fields_are_eq(&self)
 pub fn intent::FormatChoice::assert_fields_are_eq(&self)
+pub fn routing::Routing::assert_fields_are_eq(&self)
+pub fn routing::RoutingError::assert_fields_are_eq(&self)
+pub fn routing::Rule::assert_fields_are_eq(&self)
+pub fn routing::RuleKey::assert_fields_are_eq(&self)
 pub fn transcode::SupplementSet::assert_fields_are_eq(&self)
 pub use config::jpeg::ultrahdr::RowDecoder
 pub use config::jpeg::ultrahdr::RowEncoder
 
-## trait impls (14 types)
+## trait impls (47 types)
 
 AllowedFormats: TrivialClone
 FormatSet: TrivialClone
@@ -39,10 +58,43 @@ ToneMapPolicy: TrivialClone
 checked_transcode::Refusal: TrivialClone
 checked_transcode::Stage: TrivialClone
 codec_id::CodecId: TrivialClone
+engine::AlphaPolicy: TrivialClone
+engine::ChromaPolicy: TrivialClone
+engine::ChromaSampling: TrivialClone
+engine::DecodeOrientation: TrivialClone
+engine::Effort: TrivialClone
+engine::GainMapAction: TrivialClone
+engine::GainMapEffect: TrivialClone
+engine::GainMapEncodePolicy: TrivialClone
+engine::GainMapFidelity: TrivialClone
+engine::GainMapRendition: TrivialClone
+engine::GamutMode: TrivialClone
+engine::LoopCount: TrivialClone
+engine::LoopPolicy: TrivialClone
+engine::MediaKind: TrivialClone
+engine::MetadataPolicy: TrivialClone
+engine::Metric: TrivialClone
+engine::OptionMode: TrivialClone
+engine::OrientationMode: TrivialClone
+engine::ProbeDepth: TrivialClone
+engine::PublicationMode: TrivialClone
+engine::QualityLevel: TrivialClone
+engine::RegisteredMetricInfo<'a>: TrivialClone
+engine::RejectReason: TrivialClone
+engine::RouteKind: TrivialClone
+engine::SequencePolicy: TrivialClone
+engine::Stage: TrivialClone
+engine::TimingPolicy: TrivialClone
+engine::ToneMap: TrivialClone
+engine::ToneMapMethod: TrivialClone
+engine::ToneMapPolicy: TrivialClone
+engine::UnspecifiedColor: TrivialClone
+engine::WorkspacePolicy: TrivialClone
 intent::BoolKeep: TrivialClone
 intent::FormatChoice: TrivialClone
 quality::QualityProfile: TrivialClone
 speed::EncodeSpeed: TrivialClone
+transcode::AnimationPolicy: TrivialClone
 transcode::QualityTarget: TrivialClone
 transcode::SupplementPolicy: TrivialClone
 transcode::SupplementSet: TrivialClone

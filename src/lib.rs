@@ -21,8 +21,9 @@ whereat::define_at_crate_info!();
 use whereat::at;
 
 pub mod cache;
+pub mod canonical;
 mod error;
-pub mod execute_layout;
+pub(crate) mod execute_layout;
 pub mod format;
 pub mod graph;
 pub mod limits;
@@ -111,28 +112,23 @@ pub mod watermark;
 pub use error::{PipeError, PipeResult};
 pub use format::PixelFormat;
 pub use graph::{ResourceEstimate, SourceInfo};
-#[cfg(feature = "std")]
-pub use limits::Deadline;
-pub use limits::{AllocationGuard, AllocationTracker, Limits};
+pub use limits::Limits;
 pub use strip::{Strip, StripBuf};
 
 // Re-export key zenpixels-convert types.
 pub use zenpixels_convert::{
-    AlphaMode, ChannelLayout, ChannelType, ColorPrimaries, PixelDescriptor, RowConverter,
-    SignalRange, TransferFunction,
+    AlphaMode, AlphaPolicy, ChannelOrder, ColorOrigin, ColorSpace, ConvertPolicy, HlgMode,
+    Primaries, RowPlan, SampleLayout, SampleType, SignalRange, Transfer,
 };
 
 // Re-export cancellation types.
 pub use enough::{Stop, Unstoppable};
 
 // Re-export CMS types (std only — moxcms requires std).
-// ColorManagement is deprecated upstream in favor of PluggableCms; the
-// re-export stays until zenpipe's CMS surface migrates (public API).
 #[cfg(feature = "std")]
-#[allow(deprecated)]
-pub use zenpixels_convert::cms::{ColorManagement, RowTransform};
+pub use zenpixels_convert::MoxCms;
 #[cfg(feature = "std")]
-pub use zenpixels_convert::cms_moxcms::MoxCms;
+pub use zenpixels_convert::cms::{CmsBackend, CmsTransform};
 
 /// A source of pixel strips (pull-based).
 pub trait Source: Send {
@@ -144,12 +140,12 @@ pub trait Source: Send {
     fn height(&self) -> u32;
     /// Pixel format of output strips.
     fn format(&self) -> PixelFormat;
-    /// The color interpretation of this source's samples, when it is known
+    /// The color provenance of this source's samples, when it is known
     /// before any strip is produced. `None` means unknown: an encoder that must
     /// declare its header color needs it supplied explicitly. Operators that
     /// keep their upstream's interpretation delegate; anything that changes or
     /// cannot vouch for it keeps this default.
-    fn color_context(&self) -> Option<alloc::sync::Arc<zenpixels::ColorContext>> {
+    fn color_origin(&self) -> Option<zenpixels::ColorOrigin> {
         None
     }
 }
@@ -168,8 +164,8 @@ impl<S: Source + ?Sized> Source for alloc::boxed::Box<S> {
     fn format(&self) -> PixelFormat {
         (**self).format()
     }
-    fn color_context(&self) -> Option<alloc::sync::Arc<zenpixels::ColorContext>> {
-        (**self).color_context()
+    fn color_origin(&self) -> Option<zenpixels::ColorOrigin> {
+        (**self).color_origin()
     }
 }
 
@@ -199,26 +195,12 @@ pub fn execute_with_pulse(
 ) -> PipeResult<()> {
     let control = pulse.unwrap_or(&zencodec::NoPulse);
     loop {
-        control.check().map_err(|_| at!(PipeError::Cancelled))?;
+        control.check().map_err(|r| at!(PipeError::Stopped(r)))?;
         let strip = source.next()?;
-        control.check().map_err(|_| at!(PipeError::Cancelled))?;
+        control.check().map_err(|r| at!(PipeError::Stopped(r)))?;
         match strip {
             Some(strip) => sink.consume(&strip)?,
             None => return sink.finish(),
         }
     }
-}
-
-/// Compatibility entry point for cancellation-only callers.
-#[deprecated(note = "use execute_with_pulse; adapt Stop with how_far::StopOnly::borrowed")]
-pub fn execute_with_stop(
-    source: &mut dyn Source,
-    sink: &mut dyn Sink,
-    stop: &dyn Stop,
-) -> PipeResult<()> {
-    execute_with_pulse(
-        source,
-        sink,
-        Some(&zencodec::how_far::StopOnly::borrowed(stop)),
-    )
 }

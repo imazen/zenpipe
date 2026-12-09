@@ -12,7 +12,7 @@ use std::borrow::Cow;
 use zencodec::decode::{DecodeJob, DecoderConfig, StreamingDecode};
 use zenjpeg::JpegDecoderConfig;
 use zenjpeg::encoder::{ChromaSubsampling, EncoderConfig, PixelLayout};
-use zenpixels::PixelDescriptor;
+use zenpixels::PixelFormat;
 
 const WIDTH: u32 = 3840;
 const HEIGHT: u32 = 2160;
@@ -70,7 +70,7 @@ fn stream_4k_jpeg_decode_encode() {
     let dec_config = JpegDecoderConfig::default();
     let job = dec_config.job();
     let mut decoder = job
-        .streaming_decoder(Cow::Borrowed(&jpeg_data), &[PixelDescriptor::RGBA8_SRGB])
+        .streaming_decoder(Cow::Borrowed(&jpeg_data), &[PixelFormat::RGBA8_SRGB])
         .expect("streaming decoder creation");
 
     let info = decoder.info().clone();
@@ -93,9 +93,9 @@ fn stream_4k_jpeg_decode_encode() {
     let mut strip_count: u32 = 0;
 
     while let Some((_y, pixels)) = decoder.next_batch().expect("next_batch") {
-        let rows: u32 = pixels.rows();
-        let data = pixels.as_strided_bytes();
-        let stride_bytes = pixels.stride();
+        let rows: u32 = pixels.height();
+        let data = pixels.as_strided().unwrap().0;
+        let stride_bytes = pixels.as_strided().unwrap().1;
 
         encoder
             .push(data, rows as usize, stride_bytes, zencodec::Unstoppable)
@@ -176,7 +176,7 @@ fn codec_bridge_roundtrip() {
     let dec_config = JpegDecoderConfig::default();
     let job = dec_config.job();
     let streaming: Box<dyn zencodec::decode::DynStreamingDecoder> = {
-        job.dyn_streaming_decoder(Cow::Borrowed(&jpeg_data), &[PixelDescriptor::RGBA8_SRGB])
+        job.dyn_streaming_decoder(Cow::Borrowed(&jpeg_data), &[PixelFormat::RGBA8_SRGB])
             .expect("streaming decoder")
     };
 
@@ -192,10 +192,7 @@ fn codec_bridge_roundtrip() {
         enc_config2.job()
     };
     let enc_job = zencodec::encode::EncodeJob::with_canvas_size(enc_job, w, h);
-    let dyn_enc: Box<dyn zencodec::encode::DynEncoder + Send> = {
-        let concrete = zencodec::encode::EncodeJob::encoder(enc_job).expect("encoder");
-        Box::new(SendEncoderShim(concrete))
-    };
+    let dyn_enc = zencodec::encode::EncodeJob::into_dyn_job(enc_job);
 
     let mut sink = EncoderSink::new(dyn_enc, format::RGBA8_SRGB);
 
@@ -218,90 +215,4 @@ fn codec_bridge_roundtrip() {
         h,
         out_bytes.len() / 1024
     );
-}
-
-// ============================================================================
-// Send shims — zencodec's dyn dispatch doesn't propagate Send bounds,
-// but the concrete zenjpeg types are Send-safe. These thin wrappers
-// bridge the gap so the types work with zenpipe's Source/Sink (which
-// require Send).
-// ============================================================================
-
-struct SendEncoderShim<E>(E);
-
-impl<E: zencodec::encode::Encoder + Send> zencodec::encode::DynEncoder for SendEncoderShim<E> {
-    fn preferred_strip_height(&self) -> u32 {
-        self.0.preferred_strip_height()
-    }
-
-    fn encode(
-        self: Box<Self>,
-        pixels: zenpixels::PixelSlice<'_>,
-    ) -> Result<zencodec::encode::EncodeOutput, zencodec::encode::BoxedError> {
-        self.0
-            .encode(pixels)
-            .map_err(|e| Box::new(e) as zencodec::encode::BoxedError)
-    }
-
-    fn encode_srgba8(
-        self: Box<Self>,
-        data: &mut [u8],
-        make_opaque: bool,
-        width: u32,
-        height: u32,
-        stride_pixels: u32,
-    ) -> Result<zencodec::encode::EncodeOutput, zencodec::encode::BoxedError> {
-        self.0
-            .encode_srgba8(data, make_opaque, width, height, stride_pixels)
-            .map_err(|e| Box::new(e) as zencodec::encode::BoxedError)
-    }
-
-    fn begin(
-        &mut self,
-        width: u32,
-        height: u32,
-        descriptor: zenpixels::PixelDescriptor,
-    ) -> Result<zencodec::encode::OutputTiming, zencodec::encode::BoxedError> {
-        self.0
-            .begin(width, height, descriptor)
-            .map_err(|e| Box::new(e) as zencodec::encode::BoxedError)
-    }
-
-    fn pending_output(&self) -> &[u8] {
-        self.0.pending_output()
-    }
-
-    fn consume_output(&mut self, n: usize) {
-        self.0.consume_output(n)
-    }
-
-    fn take_output(&mut self, into: &mut Vec<u8>) {
-        self.0.take_output(into)
-    }
-
-    fn push_rows(
-        &mut self,
-        rows: zenpixels::PixelSlice<'_>,
-    ) -> Result<(), zencodec::encode::BoxedError> {
-        self.0
-            .push_rows(rows)
-            .map_err(|e| Box::new(e) as zencodec::encode::BoxedError)
-    }
-
-    fn finish(
-        self: Box<Self>,
-    ) -> Result<zencodec::encode::EncodeOutput, zencodec::encode::BoxedError> {
-        self.0
-            .finish()
-            .map_err(|e| Box::new(e) as zencodec::encode::BoxedError)
-    }
-
-    fn encode_from(
-        self: Box<Self>,
-        source: &mut dyn FnMut(u32, zenpixels::PixelSliceMut<'_>) -> usize,
-    ) -> Result<zencodec::encode::EncodeOutput, zencodec::encode::BoxedError> {
-        self.0
-            .encode_from(source)
-            .map_err(|e| Box::new(e) as zencodec::encode::BoxedError)
-    }
 }

@@ -115,7 +115,7 @@ mod jpeg {
             }
             assert!(matches!(
                 request.clone().with_metadata_limit(0).plan(),
-                Err(Error::Limit(zencodec::LimitKind::MetadataSize))
+                Err(Error::Limit(zencodec::errors::LimitKind::MetadataSize))
             ));
             assert_eq!(service.calls.get(), 1);
         }
@@ -143,7 +143,7 @@ mod jpeg {
     }
     #[test]
     fn retains_orientation_removes_identity_and_refuses_duplicate_exif() {
-        let mut exif = zencodec::exif::Exif::new(zencodec::exif::TextEncoding::Ascii);
+        let mut exif = zenmeta::exif::Exif::new(zenmeta::exif::TextEncoding::Ascii);
         exif.set_orientation(zencodec::Orientation::Rotate90);
         exif.set_artist("SECRET-PERSON");
         let tiff = zenmeta::exif::serialize(&exif);
@@ -160,7 +160,7 @@ mod jpeg {
             .find(|s| s.payload.starts_with(b"Exif\0\0"))
             .unwrap();
         assert_eq!(
-            zencodec::exif::Exif::parse(span.payload)
+            zenmeta::exif::Exif::parse(span.payload)
                 .unwrap()
                 .orientation(),
             Some(zencodec::Orientation::Rotate90)
@@ -525,21 +525,16 @@ mod gain_map_scrub {
             channels: 1,
             data: vec![128; 16],
         };
-        let mut params = zencodecs::gainmap::GainMapMetadata::default();
-        params.alternate_hdr_headroom = 2.0;
-        for ch in &mut params.channels {
-            ch.max = 2.0;
-        }
+        let params = zencodecs::gainmap::GainMapMetadata::sdr_to_hdr_stops(2.0).unwrap();
         let view =
-            zenpixels::PixelSlice::new(&pixels, 16, 16, 48, zenpixels::PixelDescriptor::RGB8_SRGB)
-                .unwrap();
+            zenpixels::PixelView::new(&pixels, 16, 16, 48, &zenpixels::formats::RGB8_SRGB).unwrap();
         zencodecs::EncodeRequest::new(format)
             .with_metadata_policy(zencodec::MetadataPolicy::ColorAndRotation)
             .with_gain_map(zencodecs::gainmap::GainMapSource::Precomputed {
                 gain_map: &gain,
                 metadata: &params,
             })
-            .encode(view, false)
+            .encode(view)
             .unwrap()
             .into_vec()
     }
@@ -622,8 +617,8 @@ mod gain_map_scrub {
         )
         .unwrap();
         assert_eq!(
-            a.as_slice().contiguous_bytes(),
-            b.as_slice().contiguous_bytes()
+            a.as_view().to_contiguous_bytes().unwrap(),
+            b.as_view().to_contiguous_bytes().unwrap()
         );
         let (_, a) = zencodecs::DecodeRequest::new(&input)
             .decode_gain_map()
@@ -707,7 +702,10 @@ mod gain_map_scrub {
         let (b, gb) = zencodecs::DecodeRequest::new(&output)
             .decode_gain_map()
             .unwrap();
-        assert_eq!(a.pixels().contiguous_bytes(), b.pixels().contiguous_bytes());
+        assert_eq!(
+            a.pixels().to_contiguous_bytes().unwrap(),
+            b.pixels().to_contiguous_bytes().unwrap()
+        );
         let (ga, gb) = (ga.unwrap(), gb.unwrap());
         assert_eq!(ga.metadata, gb.metadata);
         assert_eq!(ga.gain_map.data, gb.gain_map.data);
@@ -721,9 +719,9 @@ mod gain_map_scrub {
         let mut input = source();
         let e = mpf::parse_mpf(&input).unwrap()[1];
         let iso = marker::iter(&input[e.offset..e.offset + e.size])
-            .find(|s| s.payload.starts_with(zencodec::ISO_21496_1_URN))
+            .find(|s| s.payload.starts_with(zenmeta::gainmap::ISO_21496_1_URN))
             .unwrap();
-        let version = e.offset + iso.offset + 4 + zencodec::ISO_21496_1_URN.len();
+        let version = e.offset + iso.offset + 4 + zenmeta::gainmap::ISO_21496_1_URN.len();
         input[version] = 255;
         assert!(ScrubRequest::new(&input).plan().is_err());
     }
@@ -732,16 +730,16 @@ mod gain_map_scrub {
 #[cfg(all(feature = "jxl-encode", feature = "jxl-decode"))]
 #[test]
 fn native_jxl_pixels_survive_container_scrubbing() {
-    let pixels = zenpixels::PixelBuffer::from_vec(
+    let pixels = zenpixels::PixelBuf::from_bytes(
         vec![73u8; 16 * 16 * 3],
         16,
         16,
-        zenpixels::PixelDescriptor::RGB8_SRGB,
+        zenpixels::PixelFormat::RGB8_SRGB,
     )
     .unwrap();
     let encoded = zencodecs::EncodeRequest::new(zencodecs::ImageFormat::Jxl)
         .with_metadata(zencodec::Metadata::none().with_xmp(b"SECRET".to_vec()))
-        .encode(pixels.as_slice(), false)
+        .encode(pixels.as_view())
         .unwrap()
         .into_vec();
     let output = ScrubRequest::new(&encoded)
@@ -756,7 +754,10 @@ fn native_jxl_pixels_survive_container_scrubbing() {
     let b = zencodecs::DecodeRequest::new(&output)
         .decode_full_frame()
         .unwrap();
-    assert_eq!(a.pixels().contiguous_bytes(), b.pixels().contiguous_bytes());
+    assert_eq!(
+        a.pixels().to_contiguous_bytes().unwrap(),
+        b.pixels().to_contiguous_bytes().unwrap()
+    );
     assert_eq!(a.info().source_color, b.info().source_color);
 }
 

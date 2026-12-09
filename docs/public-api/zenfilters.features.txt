@@ -16,7 +16,7 @@
 #   inherent methods                           41
 #   struct fields                             297
 #   enum variants                              20
-#   trait roster entries (type × trait)       682
+#   trait roster entries (type × trait)       684
 #   auto-trait-complete types                 150
 #
 # per-module pub lines:
@@ -280,11 +280,11 @@ pub srgb_filters::SrgbColorFilter::GrayscaleFlat
 pub srgb_filters::SrgbColorFilter::GrayscaleNtsc
 pub srgb_filters::SrgbColorFilter::Invert
 pub srgb_filters::SrgbColorFilter::Sepia
-pub fn srgb_filters::blur(&mut zenpixels::buffer::PixelBuffer, f32)
-pub fn srgb_filters::color_adjust(&mut zenpixels::buffer::PixelSliceMut<'_>, f32, f32, f32)
-pub fn srgb_filters::color_filter(&mut zenpixels::buffer::PixelSliceMut<'_>, &srgb_filters::SrgbColorFilter)
-pub fn srgb_filters::color_matrix(&mut zenpixels::buffer::PixelSliceMut<'_>, &[f32; 25])
-pub fn srgb_filters::sharpen(&mut zenpixels::buffer::PixelBuffer, f32)
+pub fn srgb_filters::blur(&mut zenpixels::pixel::buf::PixelBuf, f32)
+pub fn srgb_filters::color_adjust(&mut zenpixels::pixel::view::PixelViewMut<'_>, f32, f32, f32)
+pub fn srgb_filters::color_filter(&mut zenpixels::pixel::view::PixelViewMut<'_>, &srgb_filters::SrgbColorFilter)
+pub fn srgb_filters::color_matrix(&mut zenpixels::pixel::view::PixelViewMut<'_>, &[f32; 25])
+pub fn srgb_filters::sharpen(&mut zenpixels::pixel::buf::PixelBuf, f32)
 pub mod zennode_defs
 pub struct zennode_defs::AdaptiveSharpen
 pub zennode_defs::AdaptiveSharpen::amount: f32
@@ -640,7 +640,7 @@ pub fn PipelineConfig::linear_rgb() -> Self
 pub fn PipelineConfig::srgb_compat() -> Self
 pub fn fused_interleaved_adjust(&[f32], &mut [f32], u32, &zenpixels_convert::gamut::GamutMatrix, &zenpixels_convert::gamut::GamutMatrix, f32, f32, &FusedAdjustParams)
 
-## trait impls (241 types)
+## trait impls (242 types)
 
 FusedAdjustParams: serde_core::de::Deserialize<'de>, serde_core::ser::Serialize
 ResizePhase: serde_core::de::Deserialize<'de>, serde_core::ser::Serialize
@@ -758,6 +758,7 @@ presets::Preset: serde_core::de::Deserialize<'de>, serde_core::ser::Serialize
 presets::PresetAdjust: serde_core::de::Deserialize<'de>, serde_core::ser::Serialize
 presets::PresetCategory: serde_core::de::Deserialize<'de>, serde_core::ser::Serialize
 presets::PresetSigmoid: serde_core::de::Deserialize<'de>, serde_core::ser::Serialize
+recipe::FilterOp: serde_core::de::Deserialize<'de>, serde_core::ser::Serialize
 segment::SegmentConfig: Clone, Debug, Default
 segment::SegmentMasks: Clone, Debug
 srgb_filters::SrgbColorFilter: Clone, Debug

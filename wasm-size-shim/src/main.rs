@@ -6,8 +6,8 @@
 //! Generates a 256x256 gradient, runs it through the full pipeline, prints timings.
 
 use std::time::Instant;
-use zencodec::encode::DynEncoderConfig;
 use zencodec::decode::DynDecoderConfig;
+use zencodec::encode::DynEncoderConfig;
 
 fn generate_gradient(w: u32, h: u32) -> Vec<u8> {
     let mut buf = Vec::with_capacity((w * h * 4) as usize);
@@ -27,10 +27,15 @@ fn generate_gradient(w: u32, h: u32) -> Vec<u8> {
 fn encode_via_zencodec(name: &str, cfg: &dyn DynEncoderConfig, pixels: &[u8], w: u32, h: u32) {
     let t = Instant::now();
     let job = cfg.dyn_job();
-    let desc = zenpixels::PixelDescriptor::RGBA8_SRGB;
     match job.into_encoder() {
         Ok(mut enc) => {
-            if let Ok(slice) = zenpixels::PixelSlice::new(pixels, w, h, w as usize * 4, desc) {
+            if let Ok(slice) = zenpixels::PixelView::new(
+                pixels,
+                w,
+                h,
+                w as usize * 4,
+                &zenpixels::formats::RGBA8_SRGB,
+            ) {
                 let _ = enc.push_rows(slice);
                 match enc.finish() {
                     Ok(out) => {
@@ -48,7 +53,7 @@ fn encode_via_zencodec(name: &str, cfg: &dyn DynEncoderConfig, pixels: &[u8], w:
 fn decode_via_zencodec(name: &str, cfg: &dyn DynDecoderConfig, data: &[u8]) {
     let t = Instant::now();
     let job = cfg.dyn_job();
-    let pref = [zenpixels::PixelDescriptor::RGBA8_SRGB];
+    let pref = [zenpixels::PixelFormat::RGBA8_SRGB];
     match job.into_streaming_decoder(std::borrow::Cow::Borrowed(data), &pref) {
         Ok(mut dec) => {
             let info = dec.info();
@@ -56,7 +61,7 @@ fn decode_via_zencodec(name: &str, cfg: &dyn DynDecoderConfig, data: &[u8]) {
             let mut total = 0usize;
             loop {
                 match dec.next_batch() {
-                    Ok(Some((_y, px))) => total += px.as_strided_bytes().len(),
+                    Ok(Some((_y, px))) => total += px.as_strided().unwrap().0.len(),
                     _ => break,
                 }
             }
@@ -83,7 +88,8 @@ fn main() {
         let mut g = zenpipe::graph::PipelineGraph::new();
         let sn = g.add_node(zenpipe::graph::NodeOp::Source);
         let rn = g.add_node(zenpipe::graph::NodeOp::Resize {
-            w: 1280, h: 720,
+            w: 1280,
+            h: 720,
             filter: Some(zenresize::Filter::Lanczos),
             sharpen_percent: None,
         });
@@ -92,14 +98,24 @@ fn main() {
         g.add_edge(rn, on, zenpipe::graph::EdgeKind::Input);
 
         let mut sources = hashbrown::HashMap::new();
-        sources.insert(sn, Box::new(zenpipe::sources::CallbackSource::from_data(&pixels, w, h, fmt, 16)) as Box<dyn zenpipe::Source>);
+        sources.insert(
+            sn,
+            Box::new(zenpipe::sources::CallbackSource::from_data(
+                &pixels, w, h, fmt, 16,
+            )) as Box<dyn zenpipe::Source>,
+        );
 
         match g.compile(sources) {
             Ok(mut pipeline) => {
                 let mut out_size = 0;
-                while let Ok(Some(strip)) = pipeline.next() { out_size += strip.as_strided_bytes().len(); }
+                while let Ok(Some(strip)) = pipeline.next() {
+                    out_size += strip.as_strided().unwrap().0.len();
+                }
                 let ms = t.elapsed().as_secs_f64() * 1000.0;
-                println!("Resize {w}x{h} -> 1280x720: {} KB, {ms:.2}ms", out_size / 1024);
+                println!(
+                    "Resize {w}x{h} -> 1280x720: {} KB, {ms:.2}ms",
+                    out_size / 1024
+                );
             }
             Err(e) => println!("Resize failed: {e}"),
         }
@@ -112,22 +128,32 @@ fn main() {
         let to = zenpipe::format::RGBAF32_LINEAR;
         let mut g = zenpipe::graph::PipelineGraph::new();
         let sn = g.add_node(zenpipe::graph::NodeOp::Source);
-        let cn = g.add_node(zenpipe::graph::NodeOp::PixelTransform(
-            Box::new(zenpipe::ops::RowConverterOp::must(from, to)),
-        ));
+        let cn = g.add_node(zenpipe::graph::NodeOp::PixelTransform(Box::new(
+            zenpipe::ops::RowConverterOp::must(from.clone(), to),
+        )));
         let on = g.add_node(zenpipe::graph::NodeOp::Output);
         g.add_edge(sn, cn, zenpipe::graph::EdgeKind::Input);
         g.add_edge(cn, on, zenpipe::graph::EdgeKind::Input);
 
         let mut sources = hashbrown::HashMap::new();
-        sources.insert(sn, Box::new(zenpipe::sources::CallbackSource::from_data(&pixels, w, h, from, 16)) as Box<dyn zenpipe::Source>);
+        sources.insert(
+            sn,
+            Box::new(zenpipe::sources::CallbackSource::from_data(
+                &pixels, w, h, from, 16,
+            )) as Box<dyn zenpipe::Source>,
+        );
 
         match g.compile(sources) {
             Ok(mut pipeline) => {
                 let mut out_size = 0;
-                while let Ok(Some(strip)) = pipeline.next() { out_size += strip.as_strided_bytes().len(); }
+                while let Ok(Some(strip)) = pipeline.next() {
+                    out_size += strip.as_strided().unwrap().0.len();
+                }
                 let ms = t.elapsed().as_secs_f64() * 1000.0;
-                println!("Convert RGBA8 -> F32 linear: {} KB, {ms:.2}ms", out_size / 1024);
+                println!(
+                    "Convert RGBA8 -> F32 linear: {} KB, {ms:.2}ms",
+                    out_size / 1024
+                );
             }
             Err(e) => println!("Convert failed: {e}"),
         }
@@ -139,9 +165,15 @@ fn main() {
         let fmt = zenpipe::format::RGBA8_SRGB;
         let config = zenfilters::PipelineConfig::default();
         if let Ok(mut pipe) = zenfilters::Pipeline::new(config) {
-            let mut e = zenfilters::filters::Exposure::default(); e.stops = 0.5; pipe.push(Box::new(e));
-            let mut sa = zenfilters::filters::Saturation::default(); sa.factor = 1.3; pipe.push(Box::new(sa));
-            let mut c = zenfilters::filters::Contrast::default(); c.amount = 0.3; pipe.push(Box::new(c));
+            let mut e = zenfilters::filters::Exposure::default();
+            e.stops = 0.5;
+            pipe.push(Box::new(e));
+            let mut sa = zenfilters::filters::Saturation::default();
+            sa.factor = 1.3;
+            pipe.push(Box::new(sa));
+            let mut c = zenfilters::filters::Contrast::default();
+            c.amount = 0.3;
+            pipe.push(Box::new(c));
 
             let mut g = zenpipe::graph::PipelineGraph::new();
             let sn = g.add_node(zenpipe::graph::NodeOp::Source);
@@ -151,12 +183,19 @@ fn main() {
             g.add_edge(fn_, on, zenpipe::graph::EdgeKind::Input);
 
             let mut sources = hashbrown::HashMap::new();
-            sources.insert(sn, Box::new(zenpipe::sources::CallbackSource::from_data(&pixels, w, h, fmt, 16)) as Box<dyn zenpipe::Source>);
+            sources.insert(
+                sn,
+                Box::new(zenpipe::sources::CallbackSource::from_data(
+                    &pixels, w, h, fmt, 16,
+                )) as Box<dyn zenpipe::Source>,
+            );
 
             match g.compile(sources) {
                 Ok(mut pipeline) => {
                     let mut out_size = 0;
-                    while let Ok(Some(strip)) = pipeline.next() { out_size += strip.as_strided_bytes().len(); }
+                    while let Ok(Some(strip)) = pipeline.next() {
+                        out_size += strip.as_strided().unwrap().0.len();
+                    }
                     let ms = t.elapsed().as_secs_f64() * 1000.0;
                     println!("Filters (exp+sat+con): {} KB, {ms:.2}ms", out_size / 1024);
                 }
@@ -171,8 +210,12 @@ fn main() {
         let fmt = zenpipe::format::RGBA8_SRGB;
         let config = zenfilters::PipelineConfig::default();
         if let Ok(mut pipe) = zenfilters::Pipeline::new(config) {
-            let mut bl = zenfilters::filters::Blur::default(); bl.sigma = 2.0; pipe.push(Box::new(bl));
-            let mut sh = zenfilters::filters::Sharpen::default(); sh.amount = 0.5; pipe.push(Box::new(sh));
+            let mut bl = zenfilters::filters::Blur::default();
+            bl.sigma = 2.0;
+            pipe.push(Box::new(bl));
+            let mut sh = zenfilters::filters::Sharpen::default();
+            sh.amount = 0.5;
+            pipe.push(Box::new(sh));
 
             let mut g = zenpipe::graph::PipelineGraph::new();
             let sn = g.add_node(zenpipe::graph::NodeOp::Source);
@@ -182,12 +225,19 @@ fn main() {
             g.add_edge(fn_, on, zenpipe::graph::EdgeKind::Input);
 
             let mut sources = hashbrown::HashMap::new();
-            sources.insert(sn, Box::new(zenpipe::sources::CallbackSource::from_data(&pixels, w, h, fmt, 16)) as Box<dyn zenpipe::Source>);
+            sources.insert(
+                sn,
+                Box::new(zenpipe::sources::CallbackSource::from_data(
+                    &pixels, w, h, fmt, 16,
+                )) as Box<dyn zenpipe::Source>,
+            );
 
             match g.compile(sources) {
                 Ok(mut pipeline) => {
                     let mut out_size = 0;
-                    while let Ok(Some(strip)) = pipeline.next() { out_size += strip.as_strided_bytes().len(); }
+                    while let Ok(Some(strip)) = pipeline.next() {
+                        out_size += strip.as_strided().unwrap().0.len();
+                    }
                     let ms = t.elapsed().as_secs_f64() * 1000.0;
                     println!("Filters (blur+sharp): {} KB, {ms:.2}ms", out_size / 1024);
                 }
@@ -203,7 +253,10 @@ fn main() {
     // JPEG
     {
         let rgba: &[rgb::RGBA<u8>] = bytemuck::cast_slice(&pixels);
-        let cfg = zenjpeg::encoder::EncoderConfig::ycbcr(85, zenjpeg::encoder::ChromaSubsampling::Quarter);
+        let cfg = zenjpeg::encoder::EncoderConfig::ycbcr(
+            85,
+            zenjpeg::encoder::ChromaSubsampling::Quarter,
+        );
         let t = Instant::now();
         match cfg.request().encode(rgba, w, h) {
             Ok(jpeg) => {
@@ -219,7 +272,13 @@ fn main() {
     encode_via_zencodec("PNG", &zenpng::PngEncoderConfig::default(), &pixels, w, h);
 
     // WebP
-    encode_via_zencodec("WebP", &zenwebp::zencodec::WebpEncoderConfig::lossy().with_quality(80.0), &pixels, w, h);
+    encode_via_zencodec(
+        "WebP",
+        &zenwebp::zencodec::WebpEncoderConfig::lossy().with_quality(80.0),
+        &pixels,
+        w,
+        h,
+    );
 
     // JXL — local zenjxl behind published zencodec 0.1.3
     // encode_via_zencodec("JXL", &zenjxl::JxlEncoderConfig::new(), &pixels, w, h);
@@ -234,7 +293,14 @@ fn main() {
         let frame = zengif::FrameInput::new(gif_w as u16, gif_h as u16, 0, rgba_pixels);
         let cfg = zengif::EncoderConfig::new();
         let limits = zengif::Limits::default();
-        match zengif::encode_gif(vec![frame], gif_w as u16, gif_h as u16, cfg, limits, &zengif::Unstoppable) {
+        match zengif::encode_gif(
+            vec![frame],
+            gif_w as u16,
+            gif_h as u16,
+            cfg,
+            limits,
+            &zengif::Unstoppable,
+        ) {
             Ok(gif) => {
                 let ms = t.elapsed().as_secs_f64() * 1000.0;
                 println!("GIF encode 256x256: {} bytes, {ms:.2}ms", gif.len());

@@ -215,7 +215,6 @@ impl Grid {
             Orientation::Rotate90 => self.rotate_90(),
             Orientation::Transverse => self.rotate_270().flip_h(),
             Orientation::Rotate270 => self.rotate_270(),
-            _ => panic!("unknown orientation variant"),
         }
     }
 

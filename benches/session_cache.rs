@@ -19,7 +19,7 @@ use zenbench::black_box;
 use zencodec::decode::{DecodeJob, DecoderConfig};
 use zenjpeg::JpegDecoderConfig;
 use zenjpeg::encoder::{ChromaSubsampling, EncoderConfig, PixelLayout};
-use zenpixels::PixelDescriptor;
+use zenpixels::PixelFormat;
 
 use zenpipe::Source;
 use zenpipe::codec::DecoderSource;
@@ -83,7 +83,7 @@ fn decode_jpeg() -> Box<dyn Source> {
     let decoder = job
         .dyn_streaming_decoder(
             Cow::Borrowed(JPEG_4K.as_slice()),
-            &[PixelDescriptor::RGBA8_SRGB],
+            &[PixelFormat::RGBA8_SRGB],
         )
         .expect("streaming decoder");
     Box::new(DecoderSource::new(decoder).expect("DecoderSource"))
@@ -137,7 +137,7 @@ fn materialize_and_encode_bmp(source: Box<dyn Source>) -> Vec<u8> {
     let h = mat.height();
     let fmt = mat.format();
     let data = mat.data();
-    let bpp = fmt.bytes_per_pixel();
+    let bpp = fmt.layout().bytes_per_pixel();
     let row_bytes = w as usize * bpp;
     // Strip alignment padding: BMP expects packed rows.
     let packed: Vec<u8> = (0..h)
@@ -160,7 +160,7 @@ fn materialize_and_encode_bmp(source: Box<dyn Source>) -> Vec<u8> {
 fn drain(mut source: Box<dyn Source>) -> u32 {
     let mut total = 0u32;
     while let Some(strip) = source.next().expect("next") {
-        total += strip.rows();
+        total += strip.height();
     }
     total
 }
@@ -189,14 +189,7 @@ fn register(suite: &mut zenbench::Suite) {
             .run(|nodes| {
                 let source = decode_jpeg();
                 let info = source_info();
-                let config = ProcessConfig {
-                    nodes: &nodes,
-                    converters: &[],
-                    hdr_mode: "sdr_only",
-                    source_info: &info,
-                    trace_config: None,
-                    limits: None,
-                };
+                let config = ProcessConfig::new(&nodes, &info);
                 let output = zenpipe::orchestrate::stream(source, &config, None).expect("stream");
                 black_box(drain(output.source))
             })
@@ -211,14 +204,7 @@ fn register(suite: &mut zenbench::Suite) {
                 let mut nodes = geometry_nodes();
                 nodes.push(filter_node(255, 255, 255));
                 let info = source_info();
-                let config = ProcessConfig {
-                    nodes: &nodes,
-                    converters: &[],
-                    hdr_mode: "sdr_only",
-                    source_info: &info,
-                    trace_config: None,
-                    limits: None,
-                };
+                let config = ProcessConfig::new(&nodes, &info);
                 let source = decode_jpeg();
                 let output = session
                     .stream(source, &config, None, 0xBE4C)
@@ -239,14 +225,7 @@ fn register(suite: &mut zenbench::Suite) {
                 nodes.push(filter_node(r, g, b_val));
 
                 let info = source_info();
-                let config = ProcessConfig {
-                    nodes: &nodes,
-                    converters: &[],
-                    hdr_mode: "sdr_only",
-                    source_info: &info,
-                    trace_config: None,
-                    limits: None,
-                };
+                let config = ProcessConfig::new(&nodes, &info);
 
                 // Source not needed for cache hit, but API requires one.
                 let source = decode_jpeg();
@@ -273,14 +252,7 @@ fn register(suite: &mut zenbench::Suite) {
             .run(|nodes| {
                 let source = decode_jpeg();
                 let info = source_info();
-                let config = ProcessConfig {
-                    nodes: &nodes,
-                    converters: &[],
-                    hdr_mode: "sdr_only",
-                    source_info: &info,
-                    trace_config: None,
-                    limits: None,
-                };
+                let config = ProcessConfig::new(&nodes, &info);
                 let output = zenpipe::orchestrate::stream(source, &config, None).expect("stream");
                 black_box(materialize_and_encode_bmp(output.source).len())
             })
@@ -293,14 +265,7 @@ fn register(suite: &mut zenbench::Suite) {
                 let mut nodes = geometry_nodes();
                 nodes.push(filter_node(255, 255, 255));
                 let info = source_info();
-                let config = ProcessConfig {
-                    nodes: &nodes,
-                    converters: &[],
-                    hdr_mode: "sdr_only",
-                    source_info: &info,
-                    trace_config: None,
-                    limits: None,
-                };
+                let config = ProcessConfig::new(&nodes, &info);
                 let source = decode_jpeg();
                 let output = session
                     .stream(source, &config, None, 0xBE4C)
@@ -319,14 +284,7 @@ fn register(suite: &mut zenbench::Suite) {
                 nodes.push(filter_node(r, g, b_val));
 
                 let info = source_info();
-                let config = ProcessConfig {
-                    nodes: &nodes,
-                    converters: &[],
-                    hdr_mode: "sdr_only",
-                    source_info: &info,
-                    trace_config: None,
-                    limits: None,
-                };
+                let config = ProcessConfig::new(&nodes, &info);
 
                 let source = decode_jpeg();
                 let output = session
@@ -351,14 +309,7 @@ fn register(suite: &mut zenbench::Suite) {
                     nodes.push(filter_node(i * 25, 128, 255 - i * 25));
 
                     let info = source_info();
-                    let config = ProcessConfig {
-                        nodes: &nodes,
-                        converters: &[],
-                        hdr_mode: "sdr_only",
-                        source_info: &info,
-                        trace_config: None,
-                        limits: None,
-                    };
+                    let config = ProcessConfig::new(&nodes, &info);
                     let source = decode_jpeg();
                     let output =
                         zenpipe::orchestrate::stream(source, &config, None).expect("stream");
@@ -378,14 +329,7 @@ fn register(suite: &mut zenbench::Suite) {
                     nodes.push(filter_node(i * 25, 128, 255 - i * 25));
 
                     let info = source_info();
-                    let config = ProcessConfig {
-                        nodes: &nodes,
-                        converters: &[],
-                        hdr_mode: "sdr_only",
-                        source_info: &info,
-                        trace_config: None,
-                        limits: None,
-                    };
+                    let config = ProcessConfig::new(&nodes, &info);
                     let source = decode_jpeg();
                     let output = session
                         .stream(source, &config, None, 0xBE4C)

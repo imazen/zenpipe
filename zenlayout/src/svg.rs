@@ -22,6 +22,7 @@
 //! // svg is a complete SVG document string
 //! ```
 
+use crate::orientation::OrientationExt;
 #[cfg(not(feature = "std"))]
 use alloc::format;
 #[cfg(not(feature = "std"))]

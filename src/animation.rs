@@ -43,7 +43,7 @@ use alloc::vec::Vec;
 
 use zencodec::decode::DynAnimationFrameDecoder;
 use zencodec::encode::{DynAnimationFrameEncoder, EncodeOutput};
-use zenpixels::{PixelDescriptor, PixelSlice};
+use zenpixels::PixelView;
 
 use crate::Source;
 #[allow(unused_imports)]
@@ -62,8 +62,18 @@ use crate::strip::Strip;
 pub struct FrameInfo {
     /// Frame index (0-based).
     pub index: u32,
-    /// Frame duration in milliseconds.
-    pub duration_ms: u32,
+    /// Exact frame duration (rational numerator/denominator in seconds).
+    pub duration: zencodec::animation::FrameDuration,
+}
+
+impl FrameInfo {
+    /// Frame duration in integer milliseconds (saturating).
+    pub fn duration_ms(&self) -> u32 {
+        self.duration
+            .ticks_at(1000)
+            .unwrap_or(u64::MAX)
+            .min(u32::MAX as u64) as u32
+    }
 }
 
 // =========================================================================
@@ -115,7 +125,8 @@ impl FrameSource {
         let info = decoder.info().clone();
         let w = info.width;
         let h = info.height;
-        let format = PixelDescriptor::RGBA8_SRGB; // animation decoders typically produce RGBA8
+        let format = PixelFormat::RGBA8_SRGB; // animation decoders typically produce RGBA8
+        let stride = crate::format::aligned_stride(&format, w);
 
         let mut source = Self {
             decoder,
@@ -123,7 +134,7 @@ impl FrameSource {
             width: w,
             height: h,
             format,
-            stride: format.aligned_stride(w),
+            stride,
             strip_height: 16.min(h),
             y: 0,
             frame_info: None,
@@ -185,13 +196,13 @@ impl FrameSource {
             Some(owned) => {
                 let pixels = owned.pixels();
                 let w = pixels.width();
-                let h = pixels.rows();
-                let desc = pixels.descriptor();
+                let h = pixels.height();
+                let fmt = pixels.format().clone();
 
                 self.width = w;
                 self.height = h;
-                self.format = desc;
-                self.stride = desc.aligned_stride(w);
+                self.stride = crate::format::aligned_stride(&fmt, w);
+                self.format = fmt;
                 self.strip_height = 16.min(h);
 
                 // Copy frame data into our buffer.
@@ -205,12 +216,9 @@ impl FrameSource {
                 }
 
                 self.y = 0;
-                // This legacy FrameInfo still represents integer milliseconds.
-                #[allow(deprecated)]
-                let duration_ms = owned.duration_ms();
                 self.frame_info = Some(FrameInfo {
                     index: owned.frame_index(),
-                    duration_ms,
+                    duration: owned.duration(),
                 });
             }
             None => {
@@ -243,7 +251,7 @@ impl Source for FrameSource {
                 self.width,
                 rows,
                 self.stride,
-                self.format,
+                &self.format,
             )
             .pipe_err()?,
         ))
@@ -258,7 +266,7 @@ impl Source for FrameSource {
     }
 
     fn format(&self) -> PixelFormat {
-        self.format
+        self.format.clone()
     }
 }
 
@@ -297,7 +305,7 @@ impl FrameSink {
         height: u32,
         format: PixelFormat,
     ) -> Self {
-        let stride = format.aligned_stride(width);
+        let stride = crate::format::aligned_stride(&format, width);
         // Saturating fallback for the infallible-`new` ABI: try checked,
         // and on overflow fall through to a zero-length buffer that the
         // first frame copy will explicitly reject. New code should prefer
@@ -323,15 +331,18 @@ impl FrameSink {
     ///
     /// Must be called after all strips for one frame have been consumed
     /// via the `Sink` trait.
-    pub fn finish_frame(&mut self, duration_ms: u32) -> crate::PipeResult<()> {
-        self.finish_frame_with_pulse(duration_ms, None)
+    pub fn finish_frame(
+        &mut self,
+        duration: zencodec::animation::FrameDuration,
+    ) -> crate::PipeResult<()> {
+        self.finish_frame_with_pulse(duration, None)
     }
 
     /// Encode the accumulated frame with an optional borrowed control.
     /// An error can follow native encoder effects; it is not a retry guarantee.
     pub fn finish_frame_with_pulse(
         &mut self,
-        duration_ms: u32,
+        duration: zencodec::animation::FrameDuration,
         pulse: Option<&dyn zencodec::Pulse>,
     ) -> crate::PipeResult<()> {
         check_pulse(pulse)?;
@@ -340,24 +351,24 @@ impl FrameSink {
             .as_mut()
             .ok_or_else(|| at!(PipeError::Op("encoder already finished".to_string())))?;
 
-        let stride = self.format.aligned_stride(self.width);
+        let stride = crate::format::aligned_stride(&self.format, self.width);
         let total = stride * self.rows_accumulated as usize;
 
-        let pixels = PixelSlice::new(
+        let pixels = PixelView::new(
             &self.frame_buf[..total],
             self.width,
             self.rows_accumulated,
             stride,
-            self.format,
+            &self.format,
         )
         .map_err(|e| {
             at!(PipeError::Op(alloc::format!(
-                "PixelSlice construction failed: {e}"
+                "PixelView construction failed: {e}"
             )))
         })?;
 
-        encoder
-            .push_frame(pixels, duration_ms, pulse)
+        let _ = encoder
+            .push_frame(pixels, duration, pulse)
             .map_err(codec_failure)?;
 
         self.rows_accumulated = 0;
@@ -391,10 +402,10 @@ impl FrameSink {
 
 impl crate::Sink for FrameSink {
     fn consume(&mut self, strip: &Strip<'_>) -> crate::PipeResult<()> {
-        if strip.descriptor() != self.format {
+        if *strip.format() != self.format {
             return Err(at!(PipeError::FormatMismatch {
-                expected: self.format,
-                got: strip.descriptor(),
+                expected: Box::new(self.format.clone()),
+                got: Box::new(strip.format().clone()),
             }));
         }
         if strip.width() != self.width {
@@ -404,8 +415,8 @@ impl crate::Sink for FrameSink {
                 strip.width()
             ))));
         }
-        let stride = self.format.aligned_stride(self.width);
-        for r in 0..strip.rows() {
+        let stride = crate::format::aligned_stride(&self.format, self.width);
+        for r in 0..strip.height() {
             if self.rows_accumulated >= self.height {
                 return Err(at!(PipeError::DimensionMismatch(alloc::format!(
                     "frame sink received more than {} rows",
@@ -508,22 +519,23 @@ fn in_format(pipeline: Box<dyn Source>, format: PixelFormat) -> crate::PipeResul
     if from == format {
         return Ok(pipeline);
     }
-    let convert = crate::ops::RowConverterOp::new(from, format).ok_or_else(|| {
-        at!(PipeError::FormatMismatch {
-            expected: format,
-            got: from,
-        })
-    })?;
+    let convert =
+        crate::ops::RowConverterOp::new(from.clone(), format.clone()).ok_or_else(|| {
+            at!(PipeError::FormatMismatch {
+                expected: Box::new(format),
+                got: Box::new(from),
+            })
+        })?;
     Ok(Box::new(
         crate::sources::TransformSource::new(pipeline).push(convert),
     ))
 }
 
-/// A frame codec's failure: its stop as [`PipeError::Cancelled`], anything else
-/// as before.
+/// A frame codec's failure: its stop as [`PipeError::Stopped`], anything else
+/// as [`PipeError::Op`].
 fn codec_failure(e: zencodec::decode::BoxedError) -> whereat::At<PipeError> {
-    if crate::error::is_codec_stop(&*e) {
-        at!(PipeError::Cancelled)
+    if let Some(reason) = crate::error::codec_stop_reason(&*e) {
+        at!(PipeError::Stopped(reason))
     } else {
         at!(PipeError::Op(e.to_string()))
     }
@@ -545,7 +557,7 @@ pub fn transcode_with_pulse_and_limits(
 ) -> crate::PipeResult<EncodeOutput> {
     check_pulse(pulse)?;
     let mut frame_source = FrameSource::new_with_pulse(decoder, pulse)?;
-    let mut frame_sink = FrameSink::new(encoder, out_width, out_height, out_format);
+    let mut frame_sink = FrameSink::new(encoder, out_width, out_height, out_format.clone());
 
     let mut frames_seen: u32 = 0;
     while let Some(info) = frame_source.frame_info() {
@@ -569,15 +581,18 @@ pub fn transcode_with_pulse_and_limits(
         let frame_data = frame_source.data.clone();
         let w = frame_source.width;
         let h = frame_source.height;
-        let fmt = frame_source.format;
+        let fmt = frame_source.format.clone();
         let mem = crate::sources::MaterializedSource::from_data(frame_data, w, h, fmt);
 
-        let mut pipeline = in_format(build_pipeline(Box::new(mem), info.index)?, out_format)?;
+        let mut pipeline = in_format(
+            build_pipeline(Box::new(mem), info.index)?,
+            out_format.clone(),
+        )?;
 
         // Drain pipeline into frame sink.
         frame_sink.begin_frame();
         crate::execute_with_pulse(pipeline.as_mut(), &mut frame_sink, pulse)?;
-        frame_sink.finish_frame_with_pulse(info.duration_ms, pulse)?;
+        frame_sink.finish_frame_with_pulse(info.duration, pulse)?;
 
         // Advance to next frame.
         if !frame_source.advance_frame_with_pulse(pulse)? {
@@ -592,54 +607,5 @@ fn check_pulse(pulse: Option<&dyn zencodec::Pulse>) -> crate::PipeResult<()> {
     pulse
         .unwrap_or(&zencodec::NoPulse)
         .check()
-        .map_err(|_| at!(PipeError::Cancelled))
-}
-
-/// Compatibility entry point for cancellation-only animation callers.
-#[deprecated(note = "use transcode_with_pulse; adapt Stop with how_far::StopOnly::borrowed")]
-pub fn transcode_with_stop(
-    decoder: Box<dyn DynAnimationFrameDecoder>,
-    encoder: Box<dyn DynAnimationFrameEncoder>,
-    out_width: u32,
-    out_height: u32,
-    out_format: PixelFormat,
-    build_pipeline: impl FnMut(Box<dyn Source>, u32) -> crate::PipeResult<Box<dyn Source>>,
-    stop: &dyn enough::Stop,
-) -> crate::PipeResult<EncodeOutput> {
-    transcode_with_pulse(
-        decoder,
-        encoder,
-        out_width,
-        out_height,
-        out_format,
-        build_pipeline,
-        Some(&zencodec::how_far::StopOnly::borrowed(stop)),
-    )
-}
-
-/// Compatibility entry point with the original required cancellation token and frame limit.
-#[deprecated(
-    note = "use transcode_with_pulse_and_limits; adapt Stop with how_far::StopOnly::borrowed"
-)]
-#[allow(clippy::too_many_arguments)] // Retain the original compatibility signature.
-pub fn transcode_with_stop_and_limits(
-    decoder: Box<dyn DynAnimationFrameDecoder>,
-    encoder: Box<dyn DynAnimationFrameEncoder>,
-    out_width: u32,
-    out_height: u32,
-    out_format: PixelFormat,
-    build_pipeline: impl FnMut(Box<dyn Source>, u32) -> crate::PipeResult<Box<dyn Source>>,
-    stop: &dyn enough::Stop,
-    max_frames: Option<u32>,
-) -> crate::PipeResult<EncodeOutput> {
-    transcode_with_pulse_and_limits(
-        decoder,
-        encoder,
-        out_width,
-        out_height,
-        out_format,
-        build_pipeline,
-        Some(&zencodec::how_far::StopOnly::borrowed(stop)),
-        max_frames,
-    )
+        .map_err(|r| at!(PipeError::Stopped(r)))
 }

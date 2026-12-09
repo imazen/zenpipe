@@ -3,16 +3,18 @@ use super::*;
 use zencodec::encode::{EncodeDeclaration, EncodePlanError, InputRequirement};
 
 pub(super) trait PreparedJob: Sized {
+    type Job: sink::PendingJob;
     fn prepare(
-        request: &operation::EncodeRequest,
+        request: &operation::EncodeOptions,
         codecs: &CodecSet,
     ) -> Result<Vec<Self>, At<operation::OperationError>>;
     fn offer(&self) -> operation::EncodeOffer;
-    fn into_job(self) -> Box<dyn zencodec::encode::DynEncodeJob>;
+    fn into_job(self) -> Self::Job;
 }
 impl PreparedJob for operation::PreparedEncode {
+    type Job = Box<dyn zencodec::encode::DynEncodeJob>;
     fn prepare(
-        request: &operation::EncodeRequest,
+        request: &operation::EncodeOptions,
         codecs: &CodecSet,
     ) -> Result<Vec<Self>, At<operation::OperationError>> {
         request.prepare(codecs)
@@ -20,14 +22,15 @@ impl PreparedJob for operation::PreparedEncode {
     fn offer(&self) -> operation::EncodeOffer {
         self.offer()
     }
-    fn into_job(self) -> Box<dyn zencodec::encode::DynEncodeJob> {
+    fn into_job(self) -> Self::Job {
         self.into_job()
     }
 }
 #[cfg(feature = "checked-transcode-async")]
 impl PreparedJob for operation::PreparedSendEncode {
+    type Job = Box<dyn zencodec::encode::DynEncodeJob + Send>;
     fn prepare(
-        request: &operation::EncodeRequest,
+        request: &operation::EncodeOptions,
         codecs: &CodecSet,
     ) -> Result<Vec<Self>, At<operation::OperationError>> {
         request.prepare_send(codecs)
@@ -35,7 +38,7 @@ impl PreparedJob for operation::PreparedSendEncode {
     fn offer(&self) -> operation::EncodeOffer {
         self.offer()
     }
-    fn into_job(self) -> Box<dyn zencodec::encode::DynEncodeJob> {
+    fn into_job(self) -> Self::Job {
         self.into_job()
     }
 }
@@ -58,8 +61,8 @@ enum Phase<J> {
     Verifying,
 }
 
-pub(super) struct Execution<'request, 'services, J> {
-    request: &'request TranscodeRequest<'services>,
+pub(super) struct Execution<'request, J> {
+    request: &'request TranscodeRequest,
     codecs: &'request CodecSet,
     bound: Option<PolicySet>,
     schedule: Option<operation::OutputScheduleOffer>,
@@ -68,9 +71,9 @@ pub(super) struct Execution<'request, 'services, J> {
     stage: Stage,
     phase: Phase<J>,
 }
-impl<'request, 'services, J: PreparedJob> Execution<'request, 'services, J> {
+impl<'request, J: PreparedJob> Execution<'request, J> {
     pub(super) fn new(
-        request: &'request TranscodeRequest<'services>,
+        request: &'request TranscodeRequest,
         codecs: &'request CodecSet,
         bound: Option<PolicySet>,
         schedule: Option<operation::OutputScheduleOffer>,
@@ -125,28 +128,25 @@ impl<'request, 'services, J: PreparedJob> Execution<'request, 'services, J> {
     }
     pub(super) fn advance<R: OperationPolicy + ?Sized>(
         &mut self,
-        held: &mut Held<'_>,
+        held: &mut Held<'_, J::Job>,
         event: Yield<ControlledEvent>,
         resolver: &mut R,
     ) -> Result<bool, Cause> {
         match event {
             Yield::Output(ControlledEvent::Suspended(boundary)) => {
+                let boundary_id = boundary.id();
                 if boundary.facts().state != InterpretationState::Final {
                     if !matches!(self.phase, Phase::Discovering(_)) {
                         return Err(Refusal::RepeatedInterpretation.into());
                     }
                     self.stage = Stage::Policy;
-                    let (action, record) = operation::resolve_boundary(
-                        boundary,
-                        resolver,
-                        self.request.preset,
-                        Some(self.codecs.pulse()),
-                    )
-                    .inspect_err(|e| {
-                        self.report.record(e.error().record());
-                    })?;
+                    let (action, record) =
+                        operation::resolve_boundary(boundary, resolver, Some(self.codecs.pulse()))
+                            .inspect_err(|e| {
+                                self.report.record(e.error().record());
+                            })?;
                     self.report.record(record);
-                    held.resume(boundary.id(), action, Some(self.codecs.pulse()))?;
+                    held.resume(boundary_id, action, Some(self.codecs.pulse()))?;
                     return Ok(false);
                 }
                 let Phase::Discovering(prepared) =
@@ -166,46 +166,67 @@ impl<'request, 'services, J: PreparedJob> Execution<'request, 'services, J> {
                     self.request.metadata,
                 )?;
                 self.input.release_capture();
-                let descriptor = boundary
+                let decoded_format = boundary
                     .facts()
-                    .descriptor
+                    .pixel_format
+                    .clone()
                     .ok_or(Refusal::MissingDescriptor)?;
-                if matches!(
-                    descriptor.transfer(),
-                    zenpixels::TransferFunction::Pq | zenpixels::TransferFunction::Hlg
-                ) || info
-                    .source_color
-                    .cicp
-                    .is_some_and(|c| matches!(c.transfer_characteristics, 16 | 18))
+                let source_format = zencodec::helpers::pixel_format_for_decoded_pixels(
+                    decoded_format.layout(),
+                    &info.source_color,
+                    Some(decoded_format.color()),
+                )?;
+                if decoded_format.color().is_hdr()
+                    || source_format.color().is_hdr()
+                    || info
+                        .source_color
+                        .cicp
+                        .is_some_and(|c| matches!(c.transfer_characteristics, 16 | 18))
                 {
                     return Err(Refusal::HdrRendering.into());
                 }
-                let current = Arc::new(info.source_color.to_color_context());
-                let origin = origin(info);
-                let (profile, output_format, options) = self.request.output.clone().unwrap_or((
-                    OutputProfile::SameAsOrigin,
-                    descriptor.pixel_format(),
-                    ConvertOptions::retain_channels(),
-                ));
-                let mut conversion = OutputPlan::new(
-                    descriptor,
-                    Some(current.clone()),
-                    &origin,
-                    profile,
-                    output_format,
-                    &options,
-                    self.request.cms,
+                let origin = info.source_color.authoritative_origin();
+                let (dst_format, mut policy, signaling) =
+                    if let Some((dst, policy)) = &self.request.output {
+                        (
+                            dst.clone(),
+                            policy.clone(),
+                            self.request
+                                .signaling
+                                .clone()
+                                .unwrap_or(OutputSignaling::Auto),
+                        )
+                    } else {
+                        (
+                            source_format.clone(),
+                            ConvertPolicy::lossless(),
+                            self.request
+                                .signaling
+                                .clone()
+                                .unwrap_or(OutputSignaling::PreserveOrigin),
+                        )
+                    };
+                if policy.cms().is_none()
+                    && let Some(cms) = &self.request.cms
+                {
+                    policy = policy.with_cms(cms.clone());
+                }
+                let output_plan = OutputPlan::build(
+                    &source_format,
+                    &dst_format,
+                    &policy,
+                    PeakSource::Declared,
+                    signaling,
                 )?;
-                conversion.prepare(info.width)?;
-                let output_descriptor = conversion.output_descriptor();
-                let output_color = sink::output_context(&conversion, &current);
+                let resolved_signaling = output_plan.resolve_signaling(&origin)?;
+                let row_plan = output_plan.build_row_plan(None)?;
+                let output_format = output_plan.destination_format().clone();
                 let declaration =
-                    EncodeDeclaration::new(info.width, info.height, output_descriptor)
-                        .with_color(&output_color);
-                if !output_descriptor.channel_type().is_integer() {
+                    EncodeDeclaration::new(info.width, info.height, output_format.clone());
+                if !output_format.layout().sample().is_integer() {
                     return Err(Refusal::UnqualifiedSampleType.into());
                 }
-                if requires_alpha(output_descriptor)
+                if requires_alpha(&output_format)
                     && !self
                         .codecs
                         .encoder_for(self.request.format)
@@ -217,7 +238,8 @@ impl<'request, 'services, J: PreparedJob> Execution<'request, 'services, J> {
                 }
                 let metadata = output_metadata(
                     info,
-                    &conversion,
+                    &output_format,
+                    &resolved_signaling,
                     self.request.metadata,
                     self.request.format,
                 )?;
@@ -235,10 +257,10 @@ impl<'request, 'services, J: PreparedJob> Execution<'request, 'services, J> {
                     let mut job = prepared.into_job();
                     // Retention is an explicit request choice. Bind the
                     // actual carriers before the joint resolver runs.
-                    #[allow(deprecated)]
-                    job.set_metadata(metadata.clone());
+                    use sink::PendingJob as _;
+                    job.as_job_mut().set_unfiltered_metadata(metadata.clone());
                     if let Some(resolution) = resolution {
-                        if let Err(cause) = job.try_set_resolution(resolution) {
+                        if let Err(cause) = job.as_job_mut().try_set_resolution(resolution) {
                             rejections.push(operation::RouteRejection {
                                 preference_index: offer.preference_index,
                                 fidelity: offer.fidelity,
@@ -252,7 +274,7 @@ impl<'request, 'services, J: PreparedJob> Execution<'request, 'services, J> {
                     // the joint question: a route that cannot accept one
                     // ordered row pass, or refuses this color, is excluded
                     // here with its native cause instead of after selection.
-                    let plan = match job.plan_encode(&declaration) {
+                    let plan = match job.as_job().plan_encode(&declaration) {
                         Ok(plan) => plan,
                         Err(cause) => {
                             rejections.push(operation::RouteRejection {
@@ -294,17 +316,19 @@ impl<'request, 'services, J: PreparedJob> Execution<'request, 'services, J> {
                 }
                 let rows = PreparedRows::new(
                     info,
-                    descriptor,
-                    current,
-                    conversion,
+                    decoded_format,
+                    row_plan,
                     self.request.strip_rows,
                     &self.request.storage,
                 )?;
                 let mut offers = Vec::new();
                 offers.try_reserve_exact(jobs.len())?;
                 for job in &jobs {
-                    let mut offer =
-                        TranscodeOffer::new(job.0, rows.output_descriptor(), self.request.metadata);
+                    let mut offer = TranscodeOffer::new(
+                        job.0,
+                        rows.output_format().clone(),
+                        self.request.metadata,
+                    );
                     // Accept both pinned bool and review Option<bool> evidence;
                     // the latter must be explicitly known, never left unknown.
                     #[allow(clippy::useless_conversion)]
@@ -323,7 +347,6 @@ impl<'request, 'services, J: PreparedJob> Execution<'request, 'services, J> {
                     boundary,
                     &offers,
                     resolver,
-                    self.request.preset,
                     Some(self.codecs.pulse()),
                 )
                 .inspect_err(|e| {
@@ -337,14 +360,12 @@ impl<'request, 'services, J: PreparedJob> Execution<'request, 'services, J> {
                     metadata,
                     width: info.width,
                     height: info.height,
-                    descriptor: output_descriptor,
+                    format: output_format,
                     resolution,
                 };
-                let encoder = job.into_encoder()?;
-                held.sink_mut()
-                    .install(rows, encoder, Arc::new(output_color.clone()), plan)?;
+                held.sink_mut().install(rows, job, plan)?;
                 held.resume(
-                    boundary.id(),
+                    boundary_id,
                     BoundaryAction::AdoptInterpretation,
                     Some(self.codecs.pulse()),
                 )?;
@@ -367,13 +388,16 @@ impl<'request, 'services, J: PreparedJob> Execution<'request, 'services, J> {
         }
         Ok(false)
     }
-    fn revalidate(&self, held: &Held<'_>) -> Result<(), Cause> {
+    fn revalidate(&self, held: &Held<'_, J::Job>) -> Result<(), Cause> {
         let Phase::Selected { source, .. } = &self.phase else {
             return Err(Refusal::MissingRoute.into());
         };
         source.check(held.info().ok_or(Refusal::MissingImageInfo)?)
     }
-    pub(super) fn finish(&mut self, destination: Destination) -> Result<EncodeOutput, Cause> {
+    pub(super) fn finish(
+        &mut self,
+        destination: Destination<J::Job>,
+    ) -> Result<EncodeOutput, Cause> {
         let Phase::Selected { expected, .. } =
             core::mem::replace(&mut self.phase, Phase::Verifying)
         else {
@@ -437,8 +461,9 @@ mod tests {
     static PREPARATIONS: AtomicUsize = AtomicUsize::new(0);
     struct RecordingJob;
     impl PreparedJob for RecordingJob {
+        type Job = Box<dyn zencodec::encode::DynEncodeJob>;
         fn prepare(
-            _: &operation::EncodeRequest,
+            _: &operation::EncodeOptions,
             _: &CodecSet,
         ) -> Result<Vec<Self>, At<operation::OperationError>> {
             PREPARATIONS.fetch_add(1, Ordering::SeqCst);
@@ -447,7 +472,7 @@ mod tests {
         fn offer(&self) -> operation::EncodeOffer {
             unreachable!("workspace refuses before offers")
         }
-        fn into_job(self) -> Box<dyn zencodec::encode::DynEncodeJob> {
+        fn into_job(self) -> Self::Job {
             unreachable!("workspace refuses before jobs")
         }
     }
@@ -527,7 +552,7 @@ mod tests {
     #[test]
     fn selected_route_rejects_late_metadata_and_unannounced_done_drift() {
         let mut original = ImageInfo::new(1, 1, ImageFormat::Png);
-        original.gain_map = zencodec::GainMapPresence::Absent;
+        original.gain_map = zencodec::gainmap::GainMapPresence::Absent;
         let changes: &[fn(&mut ImageInfo)] = &[
             |i| i.source_color.icc_profile = Some(Arc::from(&b"late ICC"[..])),
             |i| i.embedded_metadata.exif = Some(Arc::from(&b"late EXIF"[..])),
@@ -562,7 +587,7 @@ mod tests {
                         metadata: Metadata::none(),
                         width: 1,
                         height: 1,
-                        descriptor: PixelDescriptor::RGB8_SRGB,
+                        format: PixelFormat::RGB8_SRGB,
                         resolution: None,
                     },
                 };
@@ -571,7 +596,7 @@ mod tests {
                 let mut held = ControlledStepper::new(decoder, &mut destination);
                 let event = if done {
                     Yield::Finished(ControlledEvent::Decode(Event::Done(
-                        OutputInfo::full_decode(1, 1, PixelDescriptor::RGB8_SRGB),
+                        OutputInfo::full_decode(1, 1, PixelFormat::RGB8_SRGB),
                     )))
                 } else {
                     Yield::Output(ControlledEvent::Decode(Event::Metadata(

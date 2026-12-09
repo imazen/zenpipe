@@ -1,15 +1,15 @@
 use crate::prelude::*;
 use whereat::{At, at};
-use zenpixels::ColorPrimaries;
+use zenpixels::Primaries;
 use zenpixels_convert::gamut::GamutMatrix;
-use zenpixels_convert::oklab;
+use zenpixels_convert::oklab::OklabSpace;
+use zenpixels_convert::tonemap::SoftCompress;
 
 use crate::context::FilterContext;
 use crate::filter::Filter;
 use crate::gamut_map::GamutMapping;
 use crate::planes::OklabPlanes;
 use crate::scatter_gather::scatter_to_oklab;
-use zenpixels_convert::hdr::GamutBoundaryLut;
 
 /// Compute the number of core rows per strip for L3-friendly processing.
 ///
@@ -75,7 +75,7 @@ pub enum WorkingSpace {
 #[non_exhaustive]
 pub struct PipelineConfig {
     /// Color primaries (determines RGB↔LMS matrices).
-    pub primaries: ColorPrimaries,
+    pub primaries: Primaries,
     /// Reference white luminance for HDR normalization.
     /// Use 1.0 for SDR, 203.0 for PQ (ITU-R BT.2408).
     pub reference_white: f32,
@@ -96,6 +96,39 @@ pub struct PipelineConfig {
 }
 
 impl PipelineConfig {
+    /// Create a pipeline configuration for the given working color space.
+    pub fn new(working_space: WorkingSpace) -> Self {
+        Self {
+            working_space,
+            ..Default::default()
+        }
+    }
+
+    /// Set the working color primaries (determines RGB↔LMS matrices).
+    pub fn with_primaries(mut self, primaries: Primaries) -> Self {
+        self.primaries = primaries;
+        self
+    }
+
+    /// Set the reference white luminance for HDR normalization (1.0 for SDR,
+    /// 203.0 for PQ per ITU-R BT.2408).
+    pub fn with_reference_white(mut self, reference_white: f32) -> Self {
+        self.reference_white = reference_white;
+        self
+    }
+
+    /// Set the gamut mapping strategy applied after filters, before gather.
+    pub fn with_gamut_mapping(mut self, gamut_mapping: GamutMapping) -> Self {
+        self.gamut_mapping = gamut_mapping;
+        self
+    }
+
+    /// Set the reference width for resolution-independent neighborhood parameters.
+    pub fn with_reference_width(mut self, reference_width: Option<u32>) -> Self {
+        self.reference_width = reference_width;
+        self
+    }
+
     /// sRGB working space — matches ImageMagick's default behavior.
     ///
     /// Filters operate on gamma-encoded sRGB values directly. This is
@@ -138,7 +171,7 @@ impl PipelineConfig {
 impl Default for PipelineConfig {
     fn default() -> Self {
         Self {
-            primaries: ColorPrimaries::Bt709,
+            primaries: Primaries::Bt709,
             reference_white: 1.0,
             gamut_mapping: GamutMapping::Clip,
             working_space: WorkingSpace::Oklab,
@@ -152,7 +185,7 @@ impl Default for PipelineConfig {
 #[non_exhaustive]
 pub enum PipelineError {
     /// The requested color primaries are not supported (Unknown).
-    UnsupportedPrimaries(ColorPrimaries),
+    UnsupportedPrimaries(Primaries),
     /// Input buffer has wrong size.
     BufferSize { expected: usize, actual: usize },
     /// The operation was cancelled via the cooperative-cancellation token.
@@ -183,22 +216,20 @@ pub struct Pipeline {
     filters: Vec<Box<dyn Filter>>,
     m1: GamutMatrix,
     m1_inv: GamutMatrix,
-    gamut_lut: Option<alloc::sync::Arc<GamutBoundaryLut>>,
+    soft_compress: Option<SoftCompress>,
 }
 
 impl Pipeline {
     /// Create a new pipeline with the given configuration.
     #[track_caller]
     pub fn new(config: PipelineConfig) -> Result<Self, At<PipelineError>> {
-        let m1 = oklab::rgb_to_lms_matrix(config.primaries)
+        let space = OklabSpace::for_primaries(config.primaries)
             .ok_or_else(|| at!(PipelineError::UnsupportedPrimaries(config.primaries)))?;
-        let m1_inv = oklab::lms_to_rgb_matrix(config.primaries)
-            .ok_or_else(|| at!(PipelineError::UnsupportedPrimaries(config.primaries)))?;
+        let m1 = *space.rgb_to_lms();
+        let m1_inv = *space.lms_to_rgb();
 
-        let gamut_lut = match config.gamut_mapping {
-            GamutMapping::SoftCompress { .. } => {
-                Some(alloc::sync::Arc::new(GamutBoundaryLut::new(&m1_inv)))
-            }
+        let soft_compress = match config.gamut_mapping {
+            GamutMapping::SoftCompress { knee } => Some(SoftCompress::new(&space, knee)),
             _ => None,
         };
 
@@ -207,7 +238,7 @@ impl Pipeline {
             filters: Vec::new(),
             m1,
             m1_inv,
-            gamut_lut,
+            soft_compress,
         })
     }
 
@@ -339,14 +370,14 @@ impl Pipeline {
             filters: Vec::new(),
             m1: self.m1,
             m1_inv: self.m1_inv,
-            gamut_lut: self.gamut_lut.clone(),
+            soft_compress: self.soft_compress.clone(),
         };
         let mut post = Self {
             config: self.config,
             filters: Vec::new(),
             m1: self.m1,
             m1_inv: self.m1_inv,
-            gamut_lut: self.gamut_lut,
+            soft_compress: self.soft_compress,
         };
 
         for filter in self.filters {
@@ -421,30 +452,6 @@ impl Pipeline {
         self.apply_with_pulse(src, dst, width, height, channels, ctx, None)
     }
 
-    /// Compatibility entry point for cancellation-only callers.
-    #[deprecated(note = "use apply_with_pulse; adapt Stop with how_far::StopOnly::borrowed")]
-    #[track_caller]
-    pub fn apply_with_stop(
-        &self,
-        src: &[f32],
-        dst: &mut [f32],
-        width: u32,
-        height: u32,
-        channels: u32,
-        ctx: &mut FilterContext,
-        stop: &dyn enough::Stop,
-    ) -> Result<(), At<PipelineError>> {
-        self.apply_with_pulse(
-            src,
-            dst,
-            width,
-            height,
-            channels,
-            ctx,
-            Some(&how_far::StopOnly::borrowed(stop)),
-        )
-    }
-
     /// Apply the full pipeline with optional cooperative control.
     ///
     /// Checks before processing, between scatter/gather strips and between
@@ -507,10 +514,32 @@ impl Pipeline {
         ctx: &mut FilterContext,
         stop: &dyn how_far::Pulse,
     ) -> Result<(), At<PipelineError>> {
+        let row_elems = (width as usize) * (channels as usize);
+        self.apply_full_frame_strided(
+            src, row_elems, dst, row_elems, width, height, channels, ctx, stop,
+        )
+    }
+
+    /// Full-frame strided Oklab planes with native row-by-row scatter and gather
+    /// directly between strided `src`/`dst` rows and reusable [`FilterContext`] planar
+    /// buffers (zero extra full-frame interleaved allocations).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn apply_full_frame_strided(
+        &self,
+        src: &[f32],
+        src_stride_elems: usize,
+        dst: &mut [f32],
+        dst_stride_elems: usize,
+        width: u32,
+        height: u32,
+        channels: u32,
+        ctx: &mut FilterContext,
+        stop: &dyn how_far::Pulse,
+    ) -> Result<(), At<PipelineError>> {
         let ch = channels as usize;
         let w = width as usize;
+        let row_elems = w * ch;
 
-        // Full-frame Oklab planes (needed for neighborhood context)
         let mut planes = if ch == 4 {
             OklabPlanes::from_ctx_with_alpha(ctx, width, height)
         } else {
@@ -522,29 +551,25 @@ impl Pipeline {
             WorkingSpace::Srgb | WorkingSpace::LinearRgb
         );
 
-        // Scatter in strips for cache locality
-        let scatter_strip = strip_height(width, ch == 4, 0);
-        for y in (0..height as usize).step_by(scatter_strip) {
-            stop.check().map_err(|r| at!(PipelineError::Cancelled(r)))?;
-            let rows = scatter_strip.min(height as usize - y);
-            let src_off = y * w * ch;
-            let src_len = rows * w * ch;
+        // Scatter directly from strided source rows into planar Oklab buffers.
+        for y in 0..height as usize {
+            if y & 63 == 0 {
+                stop.check().map_err(|r| at!(PipelineError::Cancelled(r)))?;
+            }
+            let src_row = &src[y * src_stride_elems..y * src_stride_elems + row_elems];
             let plane_off = y * w;
-            let plane_len = rows * w;
-
             if is_passthrough {
-                // sRGB passthrough: deinterleave R→L, G→a, B→b
-                for i in 0..plane_len {
-                    planes.l[plane_off + i] = src[src_off + i * ch];
-                    planes.a[plane_off + i] = src[src_off + i * ch + 1];
-                    planes.b[plane_off + i] = src[src_off + i * ch + 2];
+                for i in 0..w {
+                    planes.l[plane_off + i] = src_row[i * ch];
+                    planes.a[plane_off + i] = src_row[i * ch + 1];
+                    planes.b[plane_off + i] = src_row[i * ch + 2];
                 }
             } else {
                 crate::simd::scatter_oklab(
-                    &src[src_off..src_off + src_len],
-                    &mut planes.l[plane_off..plane_off + plane_len],
-                    &mut planes.a[plane_off..plane_off + plane_len],
-                    &mut planes.b[plane_off..plane_off + plane_len],
+                    src_row,
+                    &mut planes.l[plane_off..plane_off + w],
+                    &mut planes.a[plane_off..plane_off + w],
+                    &mut planes.b[plane_off..plane_off + w],
                     channels,
                     &self.m1,
                     self.config.reference_white,
@@ -553,37 +578,34 @@ impl Pipeline {
             if ch == 4
                 && let Some(ref mut alpha) = planes.alpha
             {
-                for i in 0..plane_len {
-                    alpha[plane_off + i] = src[src_off + i * ch + 3];
+                for i in 0..w {
+                    alpha[plane_off + i] = src_row[i * ch + 3];
                 }
             }
         }
 
-        // Apply all filters on full-frame planes
+        // Apply all neighborhood and point filters directly on the full-frame planar buffers.
         self.apply_planar_with_pulse(&mut planes, ctx, Some(stop))?;
 
-        // Gather in strips for cache locality
-        for y in (0..height as usize).step_by(scatter_strip) {
-            stop.check().map_err(|r| at!(PipelineError::Cancelled(r)))?;
-            let rows = scatter_strip.min(height as usize - y);
-            let dst_off = y * w * ch;
-            let dst_len = rows * w * ch;
+        // Gather directly from planar Oklab buffers into strided destination rows.
+        for y in 0..height as usize {
+            if y & 63 == 0 {
+                stop.check().map_err(|r| at!(PipelineError::Cancelled(r)))?;
+            }
+            let dst_row = &mut dst[y * dst_stride_elems..y * dst_stride_elems + row_elems];
             let plane_off = y * w;
-            let plane_len = rows * w;
-
             if is_passthrough {
-                // sRGB passthrough: interleave L→R, a→G, b→B
-                for i in 0..plane_len {
-                    dst[dst_off + i * ch] = planes.l[plane_off + i];
-                    dst[dst_off + i * ch + 1] = planes.a[plane_off + i];
-                    dst[dst_off + i * ch + 2] = planes.b[plane_off + i];
+                for i in 0..w {
+                    dst_row[i * ch] = planes.l[plane_off + i];
+                    dst_row[i * ch + 1] = planes.a[plane_off + i];
+                    dst_row[i * ch + 2] = planes.b[plane_off + i];
                 }
             } else {
                 crate::simd::gather_oklab(
-                    &planes.l[plane_off..plane_off + plane_len],
-                    &planes.a[plane_off..plane_off + plane_len],
-                    &planes.b[plane_off..plane_off + plane_len],
-                    &mut dst[dst_off..dst_off + dst_len],
+                    &planes.l[plane_off..plane_off + w],
+                    &planes.a[plane_off..plane_off + w],
+                    &planes.b[plane_off..plane_off + w],
+                    dst_row,
                     channels,
                     &self.m1_inv,
                     self.config.reference_white,
@@ -592,8 +614,8 @@ impl Pipeline {
             if ch == 4
                 && let Some(ref alpha) = planes.alpha
             {
-                for i in 0..plane_len {
-                    dst[dst_off + i * ch + 3] = alpha[plane_off + i];
+                for i in 0..w {
+                    dst_row[i * ch + 3] = alpha[plane_off + i];
                 }
             }
         }
@@ -716,17 +738,6 @@ impl Pipeline {
         let _ = self.apply_planar_with_pulse(planes, ctx, None);
     }
 
-    /// Compatibility entry point for cancellation-only callers.
-    #[deprecated(note = "use apply_planar_with_pulse; adapt Stop with how_far::StopOnly::borrowed")]
-    pub fn apply_planar_with_stop(
-        &self,
-        planes: &mut OklabPlanes,
-        ctx: &mut FilterContext,
-        stop: &dyn enough::Stop,
-    ) -> Result<(), At<PipelineError>> {
-        self.apply_planar_with_pulse(planes, ctx, Some(&how_far::StopOnly::borrowed(stop)))
-    }
-
     /// Apply planar filters with optional cooperative control.
     ///
     /// Checks before each filter and before final gamut mapping. Cancellation
@@ -746,10 +757,8 @@ impl Pipeline {
 
         stop.check().map_err(|r| at!(PipelineError::Cancelled(r)))?;
         // Apply gamut mapping after all filters
-        if let (GamutMapping::SoftCompress { knee }, Some(lut)) =
-            (self.config.gamut_mapping, &self.gamut_lut)
-        {
-            lut.compress_planes(&planes.l, &mut planes.a, &mut planes.b, knee);
+        if let Some(sc) = &self.soft_compress {
+            let _ = sc.compress_oklab_planes(&planes.l, &mut planes.a, &mut planes.b);
         }
         Ok(())
     }
@@ -778,7 +787,7 @@ mod tests {
     #[test]
     fn unsupported_primaries() {
         let result = Pipeline::new(PipelineConfig {
-            primaries: ColorPrimaries::Unknown,
+            primaries: Primaries::Unknown,
             reference_white: 1.0,
             gamut_mapping: GamutMapping::Clip,
             working_space: WorkingSpace::Oklab,
@@ -803,12 +812,12 @@ mod tests {
     fn neighborhood_strip_matches_full_frame() {
         use crate::filters;
         use crate::scatter_gather::gather_from_oklab;
-        use zenpixels_convert::oklab;
 
         let (w, h) = (128, 128);
         let n = (w as usize) * (h as usize);
-        let m1 = oklab::rgb_to_lms_matrix(ColorPrimaries::Bt709).unwrap();
-        let m1_inv = oklab::lms_to_rgb_matrix(ColorPrimaries::Bt709).unwrap();
+        let space = OklabSpace::for_primaries(Primaries::Bt709).unwrap();
+        let m1 = *space.rgb_to_lms();
+        let m1_inv = *space.lms_to_rgb();
 
         // Generate a test image with enough spatial variation to exercise
         // neighborhood filters meaningfully.
@@ -901,12 +910,11 @@ mod tests {
         assert_eq!(pipeline.total_halo(64, 64), clarity_radius + sharpen_radius);
     }
 
-    /// `apply_with_stop` runs to completion under an unstoppable token and
+    /// `apply_with_pulse` runs to completion under an unstoppable token and
     /// returns `Err(PipelineError::Cancelled)` under a cancelled token, on
     /// both the per-pixel (stripped) and neighborhood (full-frame) paths.
     #[test]
-    #[allow(deprecated)] // Original cancellation compatibility contract.
-    fn apply_with_stop_cancellation() {
+    fn apply_with_pulse_cancellation() {
         use crate::filters;
 
         let (w, h) = (64u32, 64u32);
@@ -921,14 +929,30 @@ mod tests {
 
         // Unstoppable token: must succeed.
         per_pixel
-            .apply_with_stop(&src, &mut dst, w, h, 3, &mut ctx, &enough::Unstoppable)
+            .apply_with_pulse(
+                &src,
+                &mut dst,
+                w,
+                h,
+                3,
+                &mut ctx,
+                Some(&how_far::StopOnly::borrowed(&enough::Unstoppable)),
+            )
             .expect("unstoppable per-pixel apply should succeed");
 
         // Cancelled token: must report Cancelled.
         let s = almost_enough::Stopper::new();
         s.cancel();
         let err = per_pixel
-            .apply_with_stop(&src, &mut dst, w, h, 3, &mut ctx, &s)
+            .apply_with_pulse(
+                &src,
+                &mut dst,
+                w,
+                h,
+                3,
+                &mut ctx,
+                Some(&how_far::StopOnly::borrowed(&s)),
+            )
             .expect_err("cancelled per-pixel apply should fail");
         assert!(
             matches!(err.error(), PipelineError::Cancelled(_)),
@@ -946,13 +970,29 @@ mod tests {
 
         // Unstoppable token: must succeed.
         neighborhood
-            .apply_with_stop(&src, &mut dst, w, h, 3, &mut ctx, &enough::Unstoppable)
+            .apply_with_pulse(
+                &src,
+                &mut dst,
+                w,
+                h,
+                3,
+                &mut ctx,
+                Some(&how_far::StopOnly::borrowed(&enough::Unstoppable)),
+            )
             .expect("unstoppable neighborhood apply should succeed");
 
         // Pre-cancelled token: must report Cancelled (fires at first scatter strip).
         let s2 = almost_enough::Stopper::cancelled();
         let err2 = neighborhood
-            .apply_with_stop(&src, &mut dst, w, h, 3, &mut ctx, &s2)
+            .apply_with_pulse(
+                &src,
+                &mut dst,
+                w,
+                h,
+                3,
+                &mut ctx,
+                Some(&how_far::StopOnly::borrowed(&s2)),
+            )
             .expect_err("cancelled neighborhood apply should fail");
         assert!(
             matches!(err2.error(), PipelineError::Cancelled(_)),
@@ -966,11 +1006,10 @@ mod tests {
             .expect("plain apply should still succeed");
     }
 
-    /// `apply_planar_with_stop` checks between filters and `apply_planar`
+    /// `apply_planar_with_pulse` checks between filters and `apply_planar`
     /// delegates with a no-op token (stays infallible).
     #[test]
-    #[allow(deprecated)] // Original cancellation compatibility contract.
-    fn apply_planar_with_stop_cancellation() {
+    fn apply_planar_with_pulse_cancellation() {
         use crate::filters;
 
         let (w, h) = (32u32, 32u32);
@@ -988,13 +1027,21 @@ mod tests {
         // Cancelled token: between-filters check trips → Cancelled.
         let s = almost_enough::Stopper::cancelled();
         let err = pipeline
-            .apply_planar_with_stop(&mut planes, &mut ctx, &s)
+            .apply_planar_with_pulse(
+                &mut planes,
+                &mut ctx,
+                Some(&how_far::StopOnly::borrowed(&s)),
+            )
             .expect_err("cancelled apply_planar should fail");
         assert!(matches!(err.error(), PipelineError::Cancelled(_)));
 
         // Unstoppable: succeeds.
         pipeline
-            .apply_planar_with_stop(&mut planes, &mut ctx, &enough::Unstoppable)
+            .apply_planar_with_pulse(
+                &mut planes,
+                &mut ctx,
+                Some(&how_far::StopOnly::borrowed(&enough::Unstoppable)),
+            )
             .expect("unstoppable apply_planar should succeed");
 
         // Plain apply_planar still compiles + runs (infallible delegation).

@@ -40,7 +40,7 @@ pub use zenjpeg::ultrahdr::GainMapMetadata;
 pub use zenjpeg::ultrahdr::GainMap;
 
 // Re-export zencodec gain map types.
-pub use zencodec::gainmap::{GainMapChannel, GainMapParams, GainMapPresence};
+pub use zencodec::gainmap::{GainMapComponent, GainMapMetadata as GainMapParams, GainMapPresence};
 
 /// Transcode a gain-map source (Ultra-HDR JPEG) to a BT.2100 **PQ**
 /// (ST 2084) PNG carrying `cICP` + `cLLI`.
@@ -75,16 +75,16 @@ pub fn transcode_to_hdr_pq_png(
     // Decode the SDR base first: gates on gain-map presence (avoids a wasted
     // reconstruct on non-HDR input) and resolves the container primaries.
     let base = crate::DecodeRequest::new(data)
-        .with_registry(registry)
+        .with_registry(*registry)
         .decode_full_frame()?;
     if !base.info().supplements.gain_map {
         return Ok(None);
     }
     // Reconstruct HDR (linear float), display-oriented for this encoder path.
     let hdr = crate::DecodeRequest::new(data)
-        .with_registry(registry)
+        .with_registry(*registry)
         .with_orientation(OrientationHint::Correct)
-        .reconstruct_hdr(target_headroom)
+        .reconstruct_gain_map_hdr(target_headroom)
         .decode_full_frame()?;
 
     let (pq, cicp, cll) = prepare_hdr_png(hdr.pixels())?;
@@ -96,7 +96,7 @@ pub fn transcode_to_hdr_pq_png(
         .job()
         .encoder()
         .map_err_at(|e| CodecError::from_codec(crate::ImageFormat::Png, e))?
-        .encode(pq.as_slice())
+        .encode(pq.as_view())
         .map_err_at(|e| CodecError::from_codec(crate::ImageFormat::Png, e))?
         .data()
         .to_vec();
@@ -170,10 +170,10 @@ impl DecodedGainMap {
         self.metadata.clone()
     }
 
-    /// Build a [`GainMapInfo`](zencodec::GainMapInfo) describing this gain map
+    /// Build a [`GainMapInfo`](zencodec::gainmap::GainMapInfo) describing this gain map
     /// (metadata + dimensions, no pixel data).
-    pub fn to_gain_map_info(&self) -> zencodec::GainMapInfo {
-        zencodec::GainMapInfo::new(
+    pub fn to_gain_map_info(&self) -> zencodec::gainmap::GainMapInfo {
+        zencodec::gainmap::GainMapInfo::new(
             self.params(),
             self.gain_map.width,
             self.gain_map.height,
@@ -234,10 +234,10 @@ pub fn decode_gain_map_source(
         format => {
             let mut request = crate::DecodeRequest::new(&source.data)
                 .with_format(format)
-                .with_registry(registry);
+                .with_registry(*registry);
 
             if let Some(lim) = limits {
-                request = request.with_limits(lim);
+                request = request.with_limits(*lim);
             }
             request = request.with_pulse(pulse);
 
@@ -265,11 +265,11 @@ fn decode_gain_map_av1_obu(
     let (pixel_data, width, height, channels) = zenavif::decode_av1_obu(&source.data)
         .map_err(|e| at!(crate::CodecError::from_codec(ImageFormat::Avif, e)))?;
 
-    // Build a PixelBuffer from the raw decoded bytes.
-    let descriptor = match channels {
-        1 => zenpixels::PixelDescriptor::GRAY8,
-        3 => zenpixels::PixelDescriptor::RGB8_SRGB,
-        4 => zenpixels::PixelDescriptor::RGBA8_SRGB,
+    // Build a PixelBuf from the raw decoded bytes.
+    let pixel_format = match channels {
+        1 => zenpixels::PixelFormat::GRAY8_SRGB,
+        3 => zenpixels::PixelFormat::RGB8_SRGB,
+        4 => zenpixels::PixelFormat::RGBA8_SRGB,
         _ => {
             return Err(at!(crate::CodecError::InvalidInput(alloc::format!(
                 "unexpected AV1 gain map channel count: {channels}"
@@ -278,9 +278,9 @@ fn decode_gain_map_av1_obu(
     };
 
     let buffer =
-        zenpixels::PixelBuffer::from_vec(pixel_data, width, height, descriptor).map_err(|_| {
+        zenpixels::PixelBuf::from_bytes(pixel_data, width, height, pixel_format).map_err(|_| {
             at!(crate::CodecError::InvalidInput(
-                "failed to create PixelBuffer from AV1 gain map decode".into()
+                "failed to create PixelBuf from AV1 gain map decode".into()
             ))
         })?;
 
@@ -296,22 +296,10 @@ mod tests {
     use super::*;
 
     /// Build ISO 21496-1 params the way a JPEG UltraHDR decode would
-    /// (SDR base, 2-stop alternate headroom). `GainMapParams` is
-    /// `#[non_exhaustive]`, so construction goes through `default()`.
+    /// (SDR base, 2-stop alternate headroom), using validated exact parameters.
     #[cfg(feature = "jpeg-ultrahdr")]
     fn test_metadata() -> GainMapMetadata {
-        let mut m = GainMapMetadata::default();
-        m.channels = [GainMapChannel {
-            min: 0.0,
-            max: 2.0,
-            gamma: 1.0,
-            base_offset: 1.0 / 64.0,
-            alternate_offset: 1.0 / 64.0,
-        }; 3];
-        m.base_hdr_headroom = 0.0;
-        m.alternate_hdr_headroom = 2.0;
-        m.use_base_color_space = true;
-        m
+        GainMapMetadata::sdr_to_hdr_stops(2.0).unwrap()
     }
 
     #[cfg(feature = "jpeg-ultrahdr")]
@@ -335,6 +323,14 @@ mod tests {
     #[cfg(feature = "jpeg-ultrahdr")]
     #[test]
     fn decoded_gainmap_jxl_hdr_base() {
+        let forward = test_metadata();
+        let reverse = forward
+            .clone()
+            .with_headrooms(
+                forward.alternate_hdr_headroom(),
+                forward.base_hdr_headroom(),
+            )
+            .unwrap();
         let gm = DecodedGainMap {
             gain_map: GainMap {
                 data: alloc::vec![128; 4],
@@ -342,12 +338,16 @@ mod tests {
                 height: 2,
                 channels: 1,
             },
-            metadata: GainMapMetadata::default(),
+            metadata: reverse,
             base_is_hdr: true,
             source_format: ImageFormat::Jxl,
         };
         assert!(gm.base_is_hdr);
         assert_eq!(gm.source_format, ImageFormat::Jxl);
+        assert_eq!(
+            gm.metadata.direction(),
+            Some(zenpixels::GainMapDirection::Reverse)
+        );
     }
 
     #[cfg(feature = "jpeg-ultrahdr")]
@@ -369,7 +369,10 @@ mod tests {
                 assert_eq!(gain_map.width, 8);
                 assert_eq!(gain_map.height, 8);
                 assert_eq!(gain_map.channels, 1);
-                assert_eq!(metadata.channels[0].max, 2.0);
+                assert_eq!(
+                    metadata.channels().channel(0).max_gain_stops().to_f32(),
+                    2.0
+                );
             }
         }
     }
@@ -380,39 +383,49 @@ mod tests {
     any(feature = "jpeg-ultrahdr", feature = "heic-decode")
 ))]
 fn prepare_hdr_png(
-    pixels: zenpixels::PixelSlice<'_>,
+    pixels: zenpixels::PixelView<'_>,
 ) -> crate::error::Result<(
-    zenpixels::PixelBuffer,
+    zenpixels::PixelBuf,
     zencodec::Cicp,
     Option<zenpixels::hdr::ContentLightLevel>,
 )> {
     use crate::CodecError;
     use whereat::at;
-    use zenpixels::{
-        PixelDescriptor,
-        hdr::{ContentLightLevel, DiffuseWhite},
-    };
-    use zenpixels_convert::hdr::measure::{CllMeasure, LightLevelMethod};
+    use zenpixels::{PixelFormat, Primaries, hdr::DiffuseWhite};
+    use zenpixels_convert::measure::LightLevelMethod;
     // PQ (ST 2084) quantize. The diffuse-white anchor travels with the pixels
-    // (`ColorContext.diffuse_white`), set by the reconstruction.
+    // (`ColorSpace.white()`), set by the reconstruction.
     // Reconstruction may change the working primaries. Use current pixels,
     // not source-file provenance, for both conversion and output tags.
-    let primaries = pixels.descriptor().primaries;
+    let primaries = pixels.format().primaries().unwrap_or(Primaries::Unknown);
     let primaries_code = primaries.to_cicp().ok_or_else(|| {
         at!(CodecError::InvalidInput(
             "reconstructed HDR has unresolved primaries".into()
         ))
     })?;
-    let target = PixelDescriptor::RGB16_BT2100_PQ.with_primaries(primaries);
-    let pq = zenpixels_convert::hdr::quantize_to(pixels.clone(), target)
+    let white = pixels
+        .format()
+        .diffuse_white()
+        .unwrap_or(DiffuseWhite::BT2408);
+    let target = PixelFormat::RGB16_BT2100_PQ
+        .with_primaries(primaries)
+        .map_err(|e| {
+            at!(CodecError::InvalidInput(alloc::format!(
+                "PQ target format: {e}"
+            )))
+        })?;
+    let policy = zenpixels_convert::ConvertPolicy::working_linear().with_diffuse_white(white);
+    let pq = zenpixels_convert::PixelPlan::convert(&pixels, &target, &policy)
         .map_err(|e| at!(CodecError::InvalidInput(alloc::format!("PQ quantize: {e}"))))?;
 
     // Explicit full scan, with the same luminance anchor used by quantization.
-    let white = pixels
-        .color_context()
-        .and_then(|c| c.diffuse_white)
-        .unwrap_or(DiffuseWhite::BT2408);
-    let cll = ContentLightLevel::measure_max(pixels, white, LightLevelMethod::MaxRgb);
+    let cll = zenpixels_convert::measure_content_light_level(
+        &pixels,
+        white,
+        None,
+        LightLevelMethod::MaxRgb,
+    )
+    .ok();
 
     Ok((pq, zencodec::Cicp::new(primaries_code, 16, 0, true), cll))
 }
@@ -424,24 +437,26 @@ fn prepare_hdr_png(
 ))]
 mod finalization_tests {
     use super::prepare_hdr_png;
-    use zenpixels::{
-        Cicp, ColorContext, ColorPrimaries, PixelBuffer, PixelDescriptor, hdr::DiffuseWhite,
-    };
+    use zenpixels::{Cicp, ColorSpace, PixelBuf, PixelFormat, Primaries, hdr::DiffuseWhite};
     #[test]
     fn hdr_png_uses_current_primaries_and_the_quantizers_white_anchor() {
-        let descriptor = PixelDescriptor::RGBF32_LINEAR.with_primaries(ColorPrimaries::DisplayP3);
+        let format = PixelFormat::RGBF32_LINEAR
+            .with_primaries(Primaries::DisplayP3)
+            .unwrap()
+            .with_diffuse_white(DiffuseWhite::new(100.0).unwrap());
         let bytes = [1.0_f32, 0.5, 0.25]
             .into_iter()
             .flat_map(f32::to_ne_bytes)
             .collect();
-        let buffer = PixelBuffer::from_vec(bytes, 1, 1, descriptor)
-            .unwrap()
-            .with_color_context(alloc::sync::Arc::new(
-                ColorContext::from_cicp(Cicp::new(12, 8, 0, true))
-                    .with_diffuse_white(DiffuseWhite::new(100.0)),
-            ));
-        let (pq, cicp, cll) = prepare_hdr_png(buffer.as_slice()).unwrap();
-        assert_eq!(pq.descriptor().primaries, ColorPrimaries::DisplayP3);
+        let buffer = PixelBuf::from_bytes(bytes, 1, 1, format).unwrap();
+        let (pq, cicp, cll) = prepare_hdr_png(buffer.as_view()).unwrap();
+        assert!(matches!(
+            pq.format().color(),
+            ColorSpace::Rgb {
+                primaries: Primaries::DisplayP3,
+                ..
+            }
+        ));
         assert_eq!(cicp, Cicp::new(12, 16, 0, true));
         let cll = cll.unwrap();
         assert_eq!(cll.max_content_light_level, 100);
@@ -449,11 +464,14 @@ mod finalization_tests {
     }
     #[test]
     fn hdr_png_refuses_to_guess_unknown_primaries() {
-        let buffer = PixelBuffer::new(
+        let buffer = PixelBuf::new(
             1,
             1,
-            PixelDescriptor::RGBF32_LINEAR.with_primaries(ColorPrimaries::Unknown),
-        );
-        assert!(prepare_hdr_png(buffer.as_slice()).is_err());
+            PixelFormat::RGBF32_LINEAR
+                .with_primaries(Primaries::Unknown)
+                .unwrap(),
+        )
+        .unwrap();
+        assert!(prepare_hdr_png(buffer.as_view()).is_err());
     }
 }

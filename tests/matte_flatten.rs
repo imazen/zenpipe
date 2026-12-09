@@ -11,9 +11,9 @@ use zenpipe::job::ImageJob;
 fn transparent_png() -> Vec<u8> {
     let pixels = vec![0u8; 8 * 8 * 4]; // rgba all zero = transparent black
     let slice =
-        zenpixels::PixelSlice::new(&pixels, 8, 8, 8 * 4, zenpipe::format::RGBA8_SRGB).unwrap();
+        zenpixels::PixelView::new(&pixels, 8, 8, 8 * 4, &zenpixels::formats::RGBA8_SRGB).unwrap();
     zencodecs::EncodeRequest::new(zencodec::ImageFormat::Png)
-        .encode(slice, true)
+        .encode(slice)
         .expect("encode fixture png")
         .data()
         .to_vec()
@@ -24,7 +24,7 @@ fn decode_first_pixel(jpeg: &[u8]) -> [u8; 3] {
         .decode_full_frame()
         .expect("decode output");
     let px = decoded.pixels();
-    let b = px.as_strided_bytes();
+    let b = px.as_strided().unwrap().0;
     [b[0], b[1], b[2]]
 }
 

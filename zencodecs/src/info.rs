@@ -106,8 +106,7 @@ fn decode_info_format(
     format: ImageFormat,
     codec_config: Option<&crate::config::CodecConfig>,
 ) -> Result<ImageInfo> {
-    // Only the JPEG arm consumes the config (DctScale dimension transforms).
-    #[cfg(not(feature = "jpeg"))]
+    #[cfg(not(any(feature = "jpeg", feature = "jxl-decode")))]
     let _ = codec_config;
     match format {
         // JPEG needs codec support for DctScale dimension transforms
@@ -128,6 +127,9 @@ fn decode_info_format(
             }
             crate::codecs::jpeg::decode_info(data, codec_config)
         }
+
+        #[cfg(feature = "jxl-decode")]
+        ImageFormat::Jxl => probe_jxl_with_config(data, codec_config, None),
 
         // Other codecs: decode_info == probe (no dimension transforms)
         _ => probe_format_full(data, format),
@@ -150,7 +152,7 @@ fn decode_info_format(
 /// - JXL: frame header -- usually <4KB
 ///
 /// 256KB handles >99.9% of real-world files on the first attempt.
-const PROBE_CAP: usize = 256 * 1024;
+pub(crate) const PROBE_CAP: usize = 256 * 1024;
 
 /// Dispatch to format-specific codec probe.
 ///
@@ -165,6 +167,11 @@ fn probe_format_limited(
     format: ImageFormat,
     limits: Option<&crate::Limits>,
 ) -> Result<ImageInfo> {
+    #[cfg(feature = "jxl-decode")]
+    if format == ImageFormat::Jxl {
+        // The JXL adapter owns its prefix retry and checks the whole input.
+        return probe_codec(data, format, limits);
+    }
     if data.len() > PROBE_CAP {
         if let Ok(info) = probe_codec(&data[..PROBE_CAP], format, limits) {
             return Ok(info);
@@ -178,6 +185,30 @@ fn probe_format_limited(
         return Ok(info);
     }
     probe_codec(data, format, limits)
+}
+
+#[cfg(feature = "jxl-decode")]
+fn probe_jxl_with_config(
+    data: &[u8],
+    codec_config: Option<&crate::config::CodecConfig>,
+    limits: Option<&crate::Limits>,
+) -> Result<ImageInfo> {
+    probe_jxl(&crate::dyn_dispatch::DecodeParams {
+        data,
+        codec_config,
+        limits,
+        pulse: crate::SharedPulse::default(),
+        preferred: &[],
+        decode_policy: None,
+        extract_gain_map: false,
+    })
+}
+
+#[cfg(feature = "jxl-decode")]
+pub(crate) fn probe_jxl(params: &crate::dyn_dispatch::DecodeParams<'_>) -> Result<ImageInfo> {
+    let mut info = crate::codecs::jxl_dec::probe(params)?;
+    finalize_gain_map_presence(&mut info);
+    Ok(info)
 }
 
 /// Set gain map presence based on format capabilities.
@@ -225,7 +256,7 @@ fn probe_codec(
     format: ImageFormat,
     limits: Option<&crate::Limits>,
 ) -> Result<ImageInfo> {
-    #[cfg(not(feature = "jpeg"))]
+    #[cfg(not(any(feature = "jpeg", feature = "jxl-decode")))]
     let _ = limits;
     let mut info = dispatch_format! {
         format, unsupported = return Err(at!(CodecError::UnsupportedFormat(format)));
@@ -234,7 +265,7 @@ fn probe_codec(
         Gif => "gif" => crate::codecs::gif::probe(data)?,
         Png => "png" => crate::codecs::png::probe(data)?,
         Avif => "avif-decode" => crate::codecs::avif_dec::probe(data)?,
-        Jxl => "jxl-decode" => crate::codecs::jxl_dec::probe(data)?,
+        Jxl => "jxl-decode" => probe_jxl_with_config(data, None, limits)?,
         Heic => "heic-decode" => crate::codecs::heic::probe(data)?,
         Pnm => "bitmaps" => crate::codecs::pnm::probe(data)?,
         Bmp => "bitmaps-bmp" => crate::codecs::bmp::probe(data)?,

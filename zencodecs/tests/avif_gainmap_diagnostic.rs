@@ -50,11 +50,12 @@ fn zenavif_trait_path_with_metadata_writes_exif_item() {
     let cfg = zenavif::AvifEncoderConfig::new();
     let mut job = cfg.job();
     let meta = zencodec::Metadata::none().with_exif(exif);
-    job = job.with_metadata_policy(meta, zencodec::MetadataPolicy::PreserveExact);
+    job = job.with_unfiltered_metadata(meta);
     let encoder = job.encoder().expect("build encoder");
 
-    let typed: zenpixels::PixelSlice<'_, Rgb<u8>> = zenpixels::PixelSlice::from(base.as_ref());
-    let result = encoder.encode(typed.erase()).expect("encode");
+    let view = zenpixels::PixelView::from_imgref(base.as_ref(), zenpixels::ColorSpace::SRGB)
+        .expect("from_imgref");
+    let result = encoder.encode(view).expect("encode");
 
     let parser = zenavif_parse::AvifParser::from_bytes(result.as_ref()).expect("parse");
     let exif_result = parser.exif();
@@ -97,7 +98,7 @@ fn bare_zenavif_with_exif_actually_writes_exif_item() {
     let result = zenavif::encode_rgb8(
         base.as_ref(),
         &cfg,
-        zencodec::StopToken::new(zencodec::enough::Unstoppable),
+        almost_enough::StopToken::new(zencodec::enough::Unstoppable),
     )
     .expect("bare zenavif encode with EXIF");
 
@@ -155,16 +156,17 @@ fn compare_bare_vs_zencodecs_exif_byte_search() {
     let bare = zenavif::encode_rgb8(
         img.as_ref(),
         &cfg,
-        zencodec::StopToken::new(zencodec::enough::Unstoppable),
+        almost_enough::StopToken::new(zencodec::enough::Unstoppable),
     )
     .expect("bare encode");
 
     // zencodecs full path
-    let typed: zenpixels::PixelSlice<'_, Rgb<u8>> = zenpixels::PixelSlice::from(img.as_ref());
+    let view = zenpixels::PixelView::from_imgref(img.as_ref(), zenpixels::ColorSpace::SRGB)
+        .expect("from_imgref");
     let zen = EncodeRequest::new(ImageFormat::Avif)
         .with_quality(80.0)
         .with_metadata(Metadata::none().with_exif(exif.clone()))
-        .encode(typed.erase(), false)
+        .encode(view)
         .expect("zencodecs encode");
     let zen_bytes = zen.into_vec();
 
@@ -214,7 +216,8 @@ fn zencodecs_with_metadata_exif_actually_writes_exif_item() {
         })
         .collect();
     let base = imgref::ImgVec::new(base_pixels, 16, 16);
-    let typed: zenpixels::PixelSlice<'_, Rgb<u8>> = zenpixels::PixelSlice::from(base.as_ref());
+    let view = zenpixels::PixelView::from_imgref(base.as_ref(), zenpixels::ColorSpace::SRGB)
+        .expect("from_imgref");
 
     // Minimal valid EXIF blob: TIFF header + 1 IFD entry (Orientation=6).
     let mut exif = Vec::new();
@@ -231,7 +234,7 @@ fn zencodecs_with_metadata_exif_actually_writes_exif_item() {
     let avif_bytes = EncodeRequest::new(ImageFormat::Avif)
         .with_quality(80.0)
         .with_metadata(meta)
-        .encode(typed.erase(), false)
+        .encode(view)
         .expect("zencodecs encode AVIF with EXIF metadata")
         .into_vec();
 
@@ -267,15 +270,21 @@ fn zencodecs_encode_with_precomputed_gainmap_actually_embeds_tmap() {
         height: 16,
         channels: 3,
     };
-    let mut metadata = zencodecs::gainmap::GainMapMetadata::default();
-    metadata.channels = [zencodecs::gainmap::GainMapChannel {
-        min: -2.0,
-        max: 2.0,
-        gamma: 1.0,
-        base_offset: 0.015625,
-        alternate_offset: 0.015625,
-    }; 3];
-    metadata.alternate_hdr_headroom = 2.5;
+    let component = zenpixels::GainMapComponent::new(
+        zenpixels::SignedFraction::from_int(-2),
+        zenpixels::SignedFraction::from_int(2),
+        zenpixels::UnsignedFraction::ONE,
+        zenpixels::SignedFraction::ONE_64TH,
+        zenpixels::SignedFraction::ONE_64TH,
+    )
+    .unwrap();
+    let metadata = zencodecs::gainmap::GainMapMetadata::new(
+        zenpixels::GainMapChannels::PerChannel([component; 3]),
+        zenpixels::UnsignedFraction::ZERO,
+        zenpixels::UnsignedFraction::try_new(5, 2).unwrap(),
+        zenpixels::GainMapColorSpace::Base,
+    )
+    .unwrap();
 
     // SDR base.
     let base_pixels: Vec<Rgb<u8>> = (0..32 * 32)
@@ -286,7 +295,8 @@ fn zencodecs_encode_with_precomputed_gainmap_actually_embeds_tmap() {
         })
         .collect();
     let base = imgref::ImgVec::new(base_pixels, 32, 32);
-    let typed: zenpixels::PixelSlice<'_, Rgb<u8>> = zenpixels::PixelSlice::from(base.as_ref());
+    let view = zenpixels::PixelView::from_imgref(base.as_ref(), zenpixels::ColorSpace::SRGB)
+        .expect("from_imgref");
 
     let avif_bytes = EncodeRequest::new(ImageFormat::Avif)
         .with_quality(80.0)
@@ -294,7 +304,7 @@ fn zencodecs_encode_with_precomputed_gainmap_actually_embeds_tmap() {
             gain_map: &gain_map,
             metadata: &metadata,
         })
-        .encode(typed.erase(), false)
+        .encode(view)
         .expect("zencodecs encode with gain map")
         .into_vec();
 
@@ -334,7 +344,7 @@ fn zenavif_with_gain_map_actually_embeds_tmap_item() {
     let gm_avif = zenavif::encode_rgb8(
         gm_img.as_ref(),
         &gm_enc,
-        zencodec::StopToken::new(zencodec::enough::Unstoppable),
+        almost_enough::StopToken::new(zencodec::enough::Unstoppable),
     )
     .expect("encode gain map AVIF");
     let parser =
@@ -355,7 +365,7 @@ fn zenavif_with_gain_map_actually_embeds_tmap_item() {
     let main_avif = zenavif::encode_rgb8(
         base.as_ref(),
         &main_enc,
-        zencodec::StopToken::new(zencodec::enough::Unstoppable),
+        almost_enough::StopToken::new(zencodec::enough::Unstoppable),
     )
     .expect("encode main AVIF with gain map");
 

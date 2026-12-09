@@ -349,11 +349,9 @@ fn execute_steps_with_overrides(
                 .map(|p| &p.intent)
                 .cloned()
                 .unwrap_or_default();
-            let canvas_facts = zencodecs::ImageFacts {
-                has_alpha: true,
-                pixel_count: out_w as u64 * out_h as u64,
-                ..Default::default()
-            };
+            let canvas_facts = zencodecs::ImageFacts::new()
+                .with_alpha(true)
+                .with_pixel_count(out_w as u64 * out_h as u64);
             let decision = zencodecs::select_format_from_intent(
                 &codec_intent,
                 &canvas_facts,
@@ -376,21 +374,21 @@ fn execute_steps_with_overrides(
                         width: w,
                         height: h,
                         pixels: data.clone(),
-                        format: fmt,
+                        format: fmt.clone(),
                         alpha_meaningful,
                     },
                 );
             }
             if has_encode {
                 let encode_io_id = pipeline.encode_io_id.unwrap();
-                let stride = w as usize * fmt.bytes_per_pixel();
-                let ps = zenpixels::PixelSlice::new(&data, w, h, stride, fmt)
+                let stride = w as usize * fmt.layout().bytes_per_pixel();
+                let ps = zenpixels::PixelView::new(&data, w, h, stride, &fmt)
                     .map_err(|e| ZenError::Codec(format!("pixel slice: {e}")))?;
                 let registry = AllowedFormats::all();
                 let decision = zencodecs::FormatDecision::for_format(zencodecs::ImageFormat::Png);
                 let output = zencodecs::EncodeRequest::new(decision.format)
-                    .with_registry(&registry)
-                    .encode(ps, fmt.has_alpha())
+                    .with_registry(registry)
+                    .encode(ps)
                     .map_err(|e| ZenError::Codec(format!("encode: {e}")))?;
                 return Ok((
                     vec![ZenEncodeResult {
@@ -553,15 +551,15 @@ fn execute_steps_with_overrides(
                     width: w,
                     height: h,
                     pixels: data.clone(),
-                    format: fmt,
+                    format: fmt.clone(),
                     alpha_meaningful,
                 },
             );
         }
 
         // One-shot encode from materialized data.
-        let stride = w as usize * fmt.bytes_per_pixel();
-        let pixel_slice = zenpixels::PixelSlice::new(&data, w, h, stride, fmt)
+        let stride = w as usize * fmt.layout().bytes_per_pixel();
+        let pixel_slice = zenpixels::PixelView::new(&data, w, h, stride, &fmt)
             .map_err(|e| ZenError::Codec(format!("pixel slice: {e}")))?;
 
         let encode_io_id = pipeline.encode_io_id.unwrap();
@@ -570,8 +568,8 @@ fn execute_steps_with_overrides(
         let output = zencodecs::EncodeRequest::new(decision.format)
             .with_quality(eff_quality)
             .with_lossless(eff_lossless)
-            .with_registry(&registry)
-            .encode(pixel_slice, fmt.has_alpha())
+            .with_registry(registry)
+            .encode(pixel_slice)
             .map_err(|e| ZenError::Codec(format!("encode: {e}")))?;
 
         vec![ZenEncodeResult {
@@ -597,7 +595,7 @@ fn execute_steps_with_overrides(
                     width: w,
                     height: h,
                     pixels: data.clone(),
-                    format: fmt,
+                    format: fmt.clone(),
                     alpha_meaningful,
                 },
             );
@@ -1039,7 +1037,7 @@ fn decode_to_source_frame(
 ) -> Result<Box<dyn crate::Source>, ZenError> {
     let codec_config = jpeg_decode_codec_config();
     let mut decoder = zencodecs::DecodeRequest::new(data)
-        .with_registry(registry)
+        .with_registry(*registry)
         .with_codec_config(&codec_config)
         .animation_frame_decoder()
         .map_err(|e| ZenError::Codec(format!("frame decoder: {e}")))?;
@@ -1059,8 +1057,10 @@ fn decode_to_source_frame(
             let buf = frame.into_buffer();
             let w = buf.width();
             let h = buf.height();
-            let format = buf.descriptor();
-            let bytes = buf.copy_to_contiguous_bytes();
+            let format = buf.format().clone();
+            let bytes = buf
+                .into_vec::<u8>()
+                .map_err(|e| ZenError::Codec(format!("frame buffer: {e}")))?;
             return Ok(Box::new(crate::sources::MaterializedSource::from_data(
                 bytes, w, h, format,
             )));
@@ -1099,7 +1099,7 @@ fn decode_to_source(
     policy.allow_truncated = Some(false);
     let codec_config = jpeg_decode_codec_config();
     match zencodecs::DecodeRequest::new(data)
-        .with_registry(registry)
+        .with_registry(*registry)
         .with_decode_policy(policy.clone())
         .with_codec_config(&codec_config)
         .build_streaming_decoder()
@@ -1110,7 +1110,7 @@ fn decode_to_source(
         }
         Err(_) => {
             let decoded = zencodecs::DecodeRequest::new(data)
-                .with_registry(registry)
+                .with_registry(*registry)
                 .with_decode_policy(policy)
                 .with_codec_config(&codec_config)
                 .decode_full_frame()
@@ -1118,8 +1118,11 @@ fn decode_to_source(
 
             let w = decoded.width();
             let h = decoded.height();
-            let format = decoded.descriptor();
-            let bytes = decoded.into_buffer().copy_to_contiguous_bytes();
+            let format = decoded.pixel_format().clone();
+            let bytes = decoded
+                .into_buffer()
+                .into_vec::<u8>()
+                .map_err(|e| ZenError::Codec(format!("decode buffer: {e}")))?;
             Ok(Box::new(crate::sources::MaterializedSource::from_data(
                 bytes, w, h, format,
             )))
@@ -1223,18 +1226,21 @@ fn stream_encode(
     // If encoding to a format that doesn't support alpha (JPEG) and the
     // source has alpha, apply matte compositing first. V2's mozjpeg encoder
     // does this internally; zen needs it explicitly.
-    if !decision.format.supports_alpha() && source.format().has_alpha() {
+    if !decision.format.supports_alpha() && crate::format::format_has_alpha(&source.format()) {
         let matte = decision.matte.unwrap_or([255, 255, 255]);
-        let options = zenpixels::ConvertOptions::permissive().with_alpha_policy(
-            zenpixels::AlphaPolicy::CompositeOnto {
-                r: matte[0],
-                g: matte[1],
-                b: matte[2],
-            },
+        let policy = zenpixels_convert::ConvertPolicy::permissive().with_alpha(
+            zenpixels_convert::AlphaPolicy::CompositeOnto(zenpixels::Color::linear(
+                [
+                    linear_srgb::default::srgb_u8_to_linear(matte[0]),
+                    linear_srgb::default::srgb_u8_to_linear(matte[1]),
+                    linear_srgb::default::srgb_u8_to_linear(matte[2]),
+                ],
+                zenpixels::Primaries::Bt709,
+            )),
         );
         let from = source.format();
         let to = crate::format::RGB8_SRGB;
-        if let Some(op) = crate::ops::RowConverterOp::new_explicit(from, to, &options) {
+        if let Some(op) = crate::ops::RowConverterOp::new_explicit(from, to, &policy) {
             source = Box::new(crate::sources::TransformSource::new(source).push(op));
         }
     }
@@ -1264,7 +1270,7 @@ fn stream_encode(
         let mut req = zencodecs::EncodeRequest::new(decision.format)
             .with_quality(effective_quality)
             .with_lossless(effective_lossless)
-            .with_registry(&registry);
+            .with_registry(registry);
         if let Some(ref cfg) = codec_config {
             req = req.with_codec_config(cfg);
         }
@@ -1272,7 +1278,7 @@ fn stream_encode(
             .build_streaming_encoder(out_w, out_h)
             .map_err(|e| ZenError::Codec(format!("encoder: {e}")))?;
 
-        let mut sink = crate::codec::EncoderSink::new(streaming_enc.encoder, out_format);
+        let mut sink = crate::codec::EncoderSink::from_streaming(streaming_enc.encoder, out_format);
         crate::execute(source.as_mut(), &mut sink)?;
         sink.take_output()
             .ok_or_else(|| ZenError::Codec("encoder produced no output".into()))?
@@ -1283,18 +1289,18 @@ fn stream_encode(
         let h = mat.height();
         let fmt = mat.format();
         let data = mat.data();
-        let stride = w as usize * fmt.bytes_per_pixel();
-        let pixel_slice = zenpixels::PixelSlice::new(data, w, h, stride, fmt)
+        let stride = w as usize * fmt.layout().bytes_per_pixel();
+        let pixel_slice = zenpixels::PixelView::new(data, w, h, stride, &fmt)
             .map_err(|e| ZenError::Codec(format!("pixel slice: {e}")))?;
 
         let mut req = zencodecs::EncodeRequest::new(decision.format)
             .with_quality(effective_quality)
             .with_lossless(effective_lossless)
-            .with_registry(&registry);
+            .with_registry(registry);
         if let Some(ref cfg) = codec_config {
             req = req.with_codec_config(cfg);
         }
-        req.encode(pixel_slice, fmt.has_alpha())
+        req.encode(pixel_slice)
             .map_err(|e| ZenError::Codec(format!("one-shot encode: {e}")))?
     };
 

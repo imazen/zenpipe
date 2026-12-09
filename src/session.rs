@@ -198,25 +198,6 @@ mod inner {
             self.stream_with_pulse(source, config, sidecar, source_hash, None)
         }
 
-        /// Compatibility entry point for cancellation-only callers.
-        #[deprecated(note = "use stream_with_pulse; adapt Stop with how_far::StopOnly::borrowed")]
-        pub fn stream_stoppable(
-            &mut self,
-            source: Box<dyn Source>,
-            config: &ProcessConfig<'_>,
-            sidecar: Option<SidecarStream>,
-            source_hash: u64,
-            stop: &dyn enough::Stop,
-        ) -> crate::PipeResult<StreamingOutput> {
-            self.stream_with_pulse(
-                source,
-                config,
-                sidecar,
-                source_hash,
-                Some(&zencodec::how_far::StopOnly::borrowed(stop)),
-            )
-        }
-
         /// Construct a cached pipeline with optional cooperative control.
         ///
         /// Checks before cache changes and while materializing a missed prefix.
@@ -234,7 +215,7 @@ mod inner {
             pulse
                 .unwrap_or(&zencodec::NoPulse)
                 .check()
-                .map_err(|_| whereat::at!(crate::error::PipeError::Cancelled))?;
+                .map_err(|r| whereat::at!(crate::error::PipeError::Stopped(r)))?;
 
             self.generation += 1;
 
@@ -246,7 +227,7 @@ mod inner {
                 source_hash,
                 width: config.source_info.width,
                 height: config.source_info.height,
-                format: config.source_info.format,
+                format: config.source_info.format.clone(),
                 exif_orientation: config.source_info.exif_orientation,
                 has_alpha: config.source_info.has_alpha,
                 has_gain_map: config.source_info.has_gain_map,
@@ -285,7 +266,7 @@ mod inner {
                     config.source_info,
                     entry.width,
                     entry.height,
-                    entry.format,
+                    entry.format.clone(),
                     entry.metadata.clone(),
                 );
                 let suffix_config = Self::segment_config(config, &nodes[split..], &suffix_info);
@@ -325,7 +306,7 @@ mod inner {
                         config.source_info,
                         entry.width,
                         entry.height,
-                        entry.format,
+                        entry.format.clone(),
                         entry.metadata.clone(),
                     );
                     let seg_sidecar = entry.sidecar.clone();
@@ -363,7 +344,7 @@ mod inner {
                         sidecar: prefix_sidecar.clone(),
                         width,
                         height,
-                        format,
+                        format: format.clone(),
                         last_used: self.generation,
                     },
                 );
@@ -431,6 +412,7 @@ mod inner {
                 converters: config.converters,
                 hdr_mode: config.hdr_mode,
                 source_info: info,
+                #[cfg(feature = "std")]
                 trace_config: config.trace_config,
                 limits: config.limits,
             }
@@ -488,12 +470,19 @@ mod tests {
                 return Ok(None);
             }
             let rows = 16.min(self.h - self.y);
-            let stride = RGBA8_SRGB.aligned_stride(self.w);
+            let stride = crate::format::aligned_stride(&RGBA8_SRGB, self.w);
             let data = vec![128u8; stride * rows as usize];
             self.y += rows;
             let leaked: &'static [u8] = alloc::vec::Vec::leak(data);
             Ok(Some(
-                Strip::new(leaked, self.w, rows, stride, RGBA8_SRGB).pipe_err()?,
+                Strip::new(
+                    leaked,
+                    self.w,
+                    rows,
+                    stride,
+                    &zenpixels::formats::RGBA8_SRGB,
+                )
+                .pipe_err()?,
             ))
         }
         fn width(&self) -> u32 {
@@ -922,7 +911,7 @@ mod tests {
         let (w, h) = (src.width(), src.height());
         let mut rows = 0;
         while let Some(strip) = src.next().unwrap() {
-            rows += strip.rows();
+            rows += strip.height();
         }
         assert_eq!(rows, h);
         (w, h)
@@ -1152,10 +1141,10 @@ mod tests {
         assert!(ca.iter().zip(&cc).all(|(x, y)| x != y));
     }
 
-    // ─── stream_stoppable tests ───
+    // ─── stream_with_pulse tests ───
 
     #[test]
-    fn session_stream_stoppable_cancellation() {
+    fn session_stream_with_pulse_cancellation() {
         use std::sync::Arc;
         use std::sync::atomic::{AtomicBool, Ordering};
 

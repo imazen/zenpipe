@@ -25,7 +25,7 @@ const RIGHTS: &str = "http://ns.adobe.com/xap/1.0/rights/";
 /// Inspection can still show unsupported packets using zenmeta::audit.
 fn preflight(xml: &str, limit: usize) -> Result<(), Error> {
     if xml.len() > limit {
-        return Err(Error::Limit(zencodec::LimitKind::MetadataSize));
+        return Err(Error::Limit(zencodec::errors::LimitKind::MetadataSize));
     }
     // roxmltree recurses once per open element before the depth check below
     // can run; zenmeta bounds nesting before parsing. Only its budget verdict
@@ -34,7 +34,7 @@ fn preflight(xml: &str, limit: usize) -> Result<(), Error> {
         zenmeta::xmp::Packet::parse(xml),
         Err(zenmeta::xmp::Error::Limit)
     ) {
-        return Err(Error::Limit(zencodec::LimitKind::MetadataSize));
+        return Err(Error::Limit(zencodec::errors::LimitKind::MetadataSize));
     }
     let doc = roxmltree::Document::parse_with_options(
         xml,
@@ -61,7 +61,7 @@ fn preflight(xml: &str, limit: usize) -> Result<(), Error> {
     }
     for n in doc.descendants().filter(|n| n.is_element()) {
         if n.ancestors().take(66).count() > 65 {
-            return Err(Error::Limit(zencodec::LimitKind::MetadataSize));
+            return Err(Error::Limit(zencodec::errors::LimitKind::MetadataSize));
         }
         for ns in n.namespaces() {
             if let Some(old) = bindings.insert(ns.name(), ns.uri())
@@ -234,16 +234,34 @@ impl Services for PublishingServices {
         let pulse = pulse.unwrap_or(&zencodec::NoPulse);
         pulse.check().map_err(stopped)?;
         if icc.len() > limit {
-            return Err(Error::Limit(zencodec::LimitKind::MetadataSize));
+            return Err(Error::Limit(zencodec::errors::LimitKind::MetadataSize));
         }
         // The application owns conversion policy; no CMS dependency enters zencodecs.
         // This bounded profile copy is explicit and never touches image pixels.
-        let target = zenpixels_convert::OutputProfile::Icc(icc.into()).normalize_known_icc();
-        pulse.check().map_err(stopped)?;
-        let zenpixels_convert::OutputProfile::Icc(normalized) = target else {
-            unreachable!("normalization preserves ICC target kind")
+        use zenpixels::icc::{IccFingerprint, normalized_eq, normalized_hash};
+        use zenpixels_convert::icc_profiles::{
+            ADOBE_RGB, DISPLAY_P3_V2, DISPLAY_P3_V4, bundled_icc_profile,
         };
-        Ok((normalized.as_ref() != icc).then(|| normalized.to_vec()))
+        const REC2020_V4: &[u8] =
+            match bundled_icc_profile(zenpixels::Primaries::Bt2020, zenpixels::Transfer::Bt709) {
+                Some(b) => b,
+                None => unreachable!(),
+            };
+        const KNOWN: &[(IccFingerprint, &[u8])] = &[
+            (normalized_hash(DISPLAY_P3_V4), DISPLAY_P3_V4),
+            (normalized_hash(DISPLAY_P3_V2), DISPLAY_P3_V2),
+            (normalized_hash(ADOBE_RGB), ADOBE_RGB),
+            (normalized_hash(REC2020_V4), REC2020_V4),
+        ];
+        let hash = normalized_hash(icc);
+        let normalized = KNOWN
+            .iter()
+            .find(|(key, bytes)| *key == hash && normalized_eq(icc, bytes))
+            .map(|(_, bytes)| *bytes);
+        pulse.check().map_err(stopped)?;
+        Ok(normalized
+            .filter(|canonical| *canonical != icc)
+            .map(|canonical| canonical.to_vec()))
     }
     fn decompress(
         &self,
@@ -271,7 +289,7 @@ impl Services for PublishingServices {
     ) -> Result<Vec<u8>, Error> {
         let pulse = pulse.unwrap_or(&zencodec::NoPulse);
         if data.len() > limit {
-            return Err(Error::Limit(zencodec::LimitKind::MetadataSize));
+            return Err(Error::Limit(zencodec::errors::LimitKind::MetadataSize));
         }
         pulse.check().map_err(stopped)?;
         // PNG ICC is the only compression producer in the current rewrite API.
@@ -311,7 +329,7 @@ fn read_bounded(mut reader: impl Read, limit: usize, pulse: &dyn Pulse) -> Resul
             return Ok(out);
         }
         if n > limit - out.len() {
-            return Err(Error::Limit(zencodec::LimitKind::MetadataSize));
+            return Err(Error::Limit(zencodec::errors::LimitKind::MetadataSize));
         }
         out.try_reserve(n).map_err(|_| Error::Allocation)?;
         out.extend_from_slice(&buf[..n]);
@@ -329,7 +347,7 @@ impl Write for BoundedWriter<'_> {
             .map_err(|reason| std::io::Error::other(stopped(reason)))?;
         if b.len() > self.limit - self.bytes.len() {
             return Err(std::io::Error::other(Error::Limit(
-                zencodec::LimitKind::MetadataRewriteSize,
+                zencodec::errors::LimitKind::MetadataRewriteSize,
             )));
         }
         self.bytes
@@ -586,7 +604,7 @@ fn check_brotli_window(data: &[u8], limit: usize) -> Result<(), Error> {
         }
     };
     if (1usize << bits) > limit.clamp(65536, 4 << 20) {
-        return Err(Error::Limit(zencodec::LimitKind::MetadataSize));
+        return Err(Error::Limit(zencodec::errors::LimitKind::MetadataSize));
     }
     Ok(())
 }
@@ -609,7 +627,7 @@ fn inflate_zlib(data: &[u8], limit: usize, pulse: &dyn Pulse) -> Result<Vec<u8>,
             .map_err(|_| Error::Malformed("zlib metadata"))?;
         let n = (decoder.total_out() - before_out) as usize;
         if n > limit - out.len() {
-            return Err(Error::Limit(zencodec::LimitKind::MetadataSize));
+            return Err(Error::Limit(zencodec::errors::LimitKind::MetadataSize));
         }
         out.try_reserve(n).map_err(|_| Error::Allocation)?;
         out.extend_from_slice(&buf[..n]);
@@ -707,11 +725,11 @@ mod integration_tests {
             ));
             assert!(matches!(
                 service.compress(Compression::Zlib, &plain, 1, pulse),
-                Err(Error::Limit(zencodec::LimitKind::MetadataSize))
+                Err(Error::Limit(zencodec::errors::LimitKind::MetadataSize))
             ));
             assert!(matches!(
                 service.normalize_icc(&variant, 0, pulse),
-                Err(Error::Limit(zencodec::LimitKind::MetadataSize))
+                Err(Error::Limit(zencodec::errors::LimitKind::MetadataSize))
             ));
         }
     }

@@ -1,5 +1,6 @@
 //! Node-to-NodeOp conversion: coalescing, step conversion, and built-in converters.
 
+use alloc::string::ToString;
 use alloc::vec::Vec;
 
 use zennode::NodeInstance;
@@ -490,7 +491,7 @@ pub(crate) fn convert_smart_crop_analyze(node: &dyn NodeInstance) -> crate::Pipe
     #[cfg(feature = "std")]
     let builder: crate::graph::AnalyzeBuilder = Box::new(move |mat, _tracer| analyze_inner(mat));
     #[cfg(not(feature = "std"))]
-    let builder: crate::graph::AnalyzeBuilder = Box::new(move |mat| analyze_inner(mat));
+    let builder: crate::graph::AnalyzeBuilder = Box::new(analyze_inner);
 
     Ok(NodeOp::Analyze(builder))
 }
@@ -552,7 +553,7 @@ pub(crate) fn convert_round_corners(node: &dyn NodeInstance) -> crate::PipeResul
         transform: Box::new(move |data, w, h, fmt| {
             let width = *w;
             let height = *h;
-            let bpp = fmt.bytes_per_pixel();
+            let bpp = fmt.layout().bytes_per_pixel();
             if width == 0 || height == 0 {
                 return;
             }

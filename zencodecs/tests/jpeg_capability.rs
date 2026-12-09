@@ -24,7 +24,7 @@
 use imgref::{ImgRef, ImgVec};
 use rgb::{Rgb, Rgba};
 use zencodecs::{DecodeRequest, EncodeRequest, ImageFormat, Metadata};
-use zenpixels::{PixelDescriptor, PixelSlice};
+use zenpixels::{ColorSpace, PixelFormat, PixelView};
 
 // Inline RGB/RGBA fixtures (tests/common/mod.rs uses removed convenience methods).
 fn rgb8_image(w: usize, h: usize) -> ImgVec<Rgb<u8>> {
@@ -50,37 +50,41 @@ fn rgba8_image(w: usize, h: usize) -> ImgVec<Rgba<u8>> {
     ImgVec::new(pixels, w, h)
 }
 
-// ─── Encode helpers (modern PixelSlice API) ──────────────────────────────
+// ─── Encode helpers (modern PixelView API) ───────────────────────────────
 
 fn encode_jpeg_rgb8(img: ImgRef<'_, Rgb<u8>>, quality: f32) -> Vec<u8> {
-    let typed: PixelSlice<'_, Rgb<u8>> = PixelSlice::from(img);
+    let view = PixelView::from_imgref(img, ColorSpace::SRGB).expect("from_imgref");
     EncodeRequest::new(ImageFormat::Jpeg)
         .with_quality(quality)
-        .encode(typed.erase(), false)
+        .encode(view)
         .expect("encode rgb8 jpeg")
         .into_vec()
 }
 
 fn encode_jpeg_rgba8_ignore_alpha(img: ImgRef<'_, Rgba<u8>>, quality: f32) -> Vec<u8> {
-    let typed: PixelSlice<'_, Rgba<u8>> = PixelSlice::from(img);
-    let pixels = typed
-        .with_descriptor(
-            PixelDescriptor::RGBA8_SRGB.with_alpha(Some(zenpixels::AlphaMode::Undefined)),
-        )
-        .erase();
+    let fmt = PixelFormat::RGBX8_SRGB;
+    let bytes: &[u8] = bytemuck::cast_slice(img.buf());
+    let pixels = PixelView::new(
+        bytes,
+        img.width() as u32,
+        img.height() as u32,
+        img.stride() * 4,
+        &fmt,
+    )
+    .expect("PixelView::new");
     EncodeRequest::new(ImageFormat::Jpeg)
         .with_quality(quality)
-        .encode(pixels, false)
+        .encode(pixels)
         .expect("encode rgba8 jpeg")
         .into_vec()
 }
 
 fn encode_jpeg_with_meta(img: ImgRef<'_, Rgb<u8>>, meta: Metadata, quality: f32) -> Vec<u8> {
-    let typed: PixelSlice<'_, Rgb<u8>> = PixelSlice::from(img);
+    let view = PixelView::from_imgref(img, ColorSpace::SRGB).expect("from_imgref");
     EncodeRequest::new(ImageFormat::Jpeg)
         .with_quality(quality)
         .with_metadata(meta)
-        .encode(typed.erase(), false)
+        .encode(view)
         .expect("encode jpeg with metadata")
         .into_vec()
 }
@@ -99,6 +103,16 @@ fn synthetic_icc(len: usize) -> Vec<u8> {
     v.extend_from_slice(&(len as u32).to_be_bytes());
     while v.len() < len {
         v.push((v.len() as u8).wrapping_mul(31));
+    }
+    if len >= 20 {
+        v[12..16].copy_from_slice(b"mntr");
+        v[16..20].copy_from_slice(b"RGB ");
+    }
+    if len >= 40 {
+        v[36..40].copy_from_slice(b"acsp");
+    }
+    if len >= 132 {
+        v[128..132].copy_from_slice(&0u32.to_be_bytes());
     }
     v
 }
@@ -295,34 +309,35 @@ fn ultrahdr_gain_map_metadata_has_iso21496_fields() {
     let gm = gm.expect("UltraHDR gain map");
     let meta = &gm.metadata;
 
-    // ISO 21496-1: GainMapMetadata always carries 3 channel entries — per-channel
-    // even for single-channel maps (channels are equal then), with finite values.
-    assert_eq!(meta.channels.len(), 3);
-    assert!(meta.channels.iter().all(|c| {
-        c.min.is_finite()
-            && c.max.is_finite()
-            && c.gamma.is_finite()
-            && c.base_offset.is_finite()
-            && c.alternate_offset.is_finite()
+    // Materialize the three logical channels, including shared parameters.
+    let channels = [0, 1, 2].map(|i| meta.channels().channel(i));
+    assert_eq!(channels.len(), 3);
+    assert!(channels.iter().all(|c| {
+        c.min_gain_stops().to_f64().is_finite()
+            && c.max_gain_stops().to_f64().is_finite()
+            && c.gamma().to_f64().is_finite()
+            && c.base_offset().to_f64().is_finite()
+            && c.alternate_offset().to_f64().is_finite()
     }));
 
     // alternate_hdr_headroom is the log2 of the HDR target's peak luminance ratio.
     // For encoded HDR content, it should be strictly greater than the base headroom.
     assert!(
-        meta.alternate_hdr_headroom >= meta.base_hdr_headroom,
+        meta.alternate_hdr_headroom().to_f64() >= meta.base_hdr_headroom().to_f64(),
         "alternate_hdr_headroom ({}) should be >= base_hdr_headroom ({})",
-        meta.alternate_hdr_headroom,
-        meta.base_hdr_headroom,
+        meta.alternate_hdr_headroom().to_f64(),
+        meta.base_hdr_headroom().to_f64(),
     );
     assert!(
-        meta.alternate_hdr_headroom > 0.0,
+        meta.alternate_hdr_headroom().to_f64() > 0.0,
         "encoded HDR content should declare positive HDR headroom; got {}",
-        meta.alternate_hdr_headroom
+        meta.alternate_hdr_headroom().to_f64()
     );
 
     // Direction flag: false = base SDR, alternate HDR (forward / JPEG case).
-    assert!(
-        !meta.backward_direction,
+    assert_eq!(
+        meta.direction(),
+        Some(zenpixels::GainMapDirection::Forward),
         "JPEG UltraHDR encode should yield forward-direction metadata"
     );
 
@@ -330,8 +345,8 @@ fn ultrahdr_gain_map_metadata_has_iso21496_fields() {
     // alias for `GainMapParams` since ultrahdr-core 0.5).
     let params = gm.params();
     for i in 0..3 {
-        let a = meta.channels[i].min;
-        let b = params.channels[i].min;
+        let a = meta.channels().channel(i).min_gain_stops().to_f64();
+        let b = params.channels().channel(i).min_gain_stops().to_f64();
         assert!(
             (a - b).abs() < 1e-3,
             "channel min gain [{i}] should round-trip: {a} vs {b}"

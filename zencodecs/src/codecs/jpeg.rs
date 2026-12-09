@@ -35,26 +35,26 @@ pub(crate) fn probe_with_limits(data: &[u8], limits: Option<&Limits>) -> Result<
 /// Convert zenjpeg's `JpegInfo` to zencodec `ImageInfo`.
 fn jpeg_info_to_image_info(info: &zenjpeg::decoder::JpegInfo) -> ImageInfo {
     let mut ii = ImageInfo::new(
-        info.dimensions.width,
-        info.dimensions.height,
+        info.dimensions().width,
+        info.dimensions().height,
         ImageFormat::Jpeg,
     )
-    .with_bit_depth(info.precision)
-    .with_channel_count(info.num_components)
+    .with_bit_depth(info.precision())
+    .with_channel_count(info.num_components())
     .with_progressive(matches!(
-        info.mode,
+        info.mode(),
         zenjpeg::decoder::JpegMode::Progressive | zenjpeg::decoder::JpegMode::ArithmeticProgressive
     ));
-    if let Some(ref icc) = info.icc_profile {
-        ii = ii.with_icc_profile(icc.clone());
+    if let Some(icc) = info.icc_profile() {
+        ii = ii.with_icc_profile(icc.to_vec());
     }
-    if let Some(ref exif) = info.exif {
+    if let Some(exif) = info.exif() {
         if let Some(orient) = zencodec::helpers::parse_exif_orientation(exif) {
             ii = ii.with_orientation(orient);
         }
-        ii = ii.with_exif(exif.clone());
+        ii = ii.with_exif(exif.to_vec());
     }
-    if let Some(ref xmp) = info.xmp {
+    if let Some(xmp) = info.xmp() {
         ii = ii.with_xmp(xmp.as_bytes().to_vec());
     }
 
@@ -62,7 +62,7 @@ fn jpeg_info_to_image_info(info: &zenjpeg::decoder::JpegInfo) -> ImageInfo {
     // Gain map image dimensions are 0 because they can't be determined at
     // probe time (the gain map is in an MPF secondary image).
     #[cfg(feature = "jpeg-ultrahdr")]
-    if let Some(ref xmp) = info.xmp
+    if let Some(xmp) = info.xmp()
         && let Ok((metadata, _item_len)) = zenjpeg::ultrahdr::parse_xmp(xmp)
     {
         // `GainMapMetadata` is an alias for `GainMapParams` (ultrahdr-core 0.5).
@@ -82,7 +82,7 @@ pub(crate) fn decode(
     limits: Option<&Limits>,
     pulse: SharedPulse,
     decode_policy: Option<zencodec::decode::DecodePolicy>,
-    gain_map_render: zencodec::GainMapRender,
+    gain_map_render: zencodec::gainmap::GainMapRender,
     orientation: zencodec::OrientationHint,
 ) -> Result<DecodeOutput> {
     let mut dec = zenjpeg::JpegDecoderConfig::new();
@@ -152,7 +152,7 @@ pub(crate) fn build_encoding(
     } else {
         let mut enc = zenjpeg::JpegEncoderConfig::new();
         if let Some(q) = quality {
-            enc = enc.with_generic_quality(q);
+            enc = enc.with_fidelity(zencodec::encode::Fidelity::codec_quality(q));
         }
         // Generic effort was silently dropped for JPEG before zenpipe#28;
         // zenjpeg clamps it to its 0..=2 native scale.
@@ -271,7 +271,7 @@ pub(crate) fn encode_ultrahdr_rgb_f32(
         rgba_data,
         width,
         height,
-        UhdrPixelFormat::RgbaF32,
+        UhdrPixelFormat::RGBAF32,
         uhdr_gamut_from_metadata(metadata)?,
         UhdrColorTransfer::Linear,
     )
@@ -331,7 +331,7 @@ pub(crate) fn encode_ultrahdr_rgba_f32(
         rgba_bytes.to_vec(),
         width,
         height,
-        UhdrPixelFormat::RgbaF32,
+        UhdrPixelFormat::RGBAF32,
         uhdr_gamut_from_metadata(metadata)?,
         UhdrColorTransfer::Linear,
     )
@@ -375,8 +375,8 @@ pub(crate) fn encode_with_precomputed_gainmap(
 
     let stop_token: &dyn enough::Stop = &pulse;
     let pixel_format = match channels {
-        3 => UhdrPixelFormat::Rgb8,
-        4 => UhdrPixelFormat::Rgba8,
+        3 => UhdrPixelFormat::RGB8,
+        4 => UhdrPixelFormat::RGBA8,
         _ => {
             return Err(at!(CodecError::InvalidInput(alloc::format!(
                 "unsupported {channels} channels for gain map encode"
@@ -418,7 +418,7 @@ mod progressive_probe_tests {
     use crate::EncodeRequest;
     use crate::config::CodecConfig;
     use zenjpeg::encoder::{ChromaSubsampling, EncoderConfig};
-    use zenpixels::{PixelDescriptor, PixelSlice};
+    use zenpixels::{PixelFormat, PixelView};
 
     fn test_rgb8(w: u32, h: u32) -> alloc::vec::Vec<u8> {
         let mut buf = alloc::vec::Vec::with_capacity((w * h * 3) as usize);
@@ -436,14 +436,15 @@ mod progressive_probe_tests {
     fn jpeg_probe_reports_baseline_vs_progressive() {
         let (w, h) = (32u32, 32u32);
         let raw = test_rgb8(w, h);
-        let px = PixelSlice::new(&raw, w, h, w as usize * 3, PixelDescriptor::RGB8_SRGB).unwrap();
+        let fmt = PixelFormat::RGB8_SRGB;
+        let px = PixelView::new(&raw, w, h, w as usize * 3, &fmt).unwrap();
 
         let baseline_cfg = CodecConfig::default().with_jpeg_encoder(
             EncoderConfig::ycbcr(85.0, ChromaSubsampling::Quarter).force_baseline(),
         );
         let baseline = EncodeRequest::new(ImageFormat::Jpeg)
             .with_codec_config(&baseline_cfg)
-            .encode(px.clone(), false)
+            .encode(px.clone())
             .unwrap()
             .into_vec();
         assert!(baseline.windows(2).any(|m| m == [0xFF, 0xC0]));
@@ -453,7 +454,7 @@ mod progressive_probe_tests {
         let progressive = EncodeRequest::new(ImageFormat::Jpeg)
             .with_quality(85.0)
             .with_effort(1)
-            .encode(px, false)
+            .encode(px)
             .unwrap()
             .into_vec();
         assert!(progressive.windows(2).any(|m| m == [0xFF, 0xC2]));
@@ -527,10 +528,8 @@ mod metadata_retention_tests {
     use super::*;
     #[test]
     fn precomputed_gain_map_retains_rights_only_when_requested() {
-        use zencodec::{
-            MetadataPolicy, Orientation,
-            exif::{Exif, TextEncoding},
-        };
+        use zencodec::{MetadataPolicy, Orientation};
+        use zenmeta::exif::{Exif, TextEncoding};
         let pixels: alloc::vec::Vec<u8> = (0..16 * 16 * 3)
             .map(|i| ((i * 37 + i / 7 * 53) % 256) as u8)
             .collect();
@@ -540,11 +539,7 @@ mod metadata_retention_tests {
             channels: 1,
             data: alloc::vec![128; 16],
         };
-        let mut params = crate::gainmap::GainMapMetadata::default();
-        params.alternate_hdr_headroom = 2.0;
-        for ch in &mut params.channels {
-            ch.max = 2.0;
-        }
+        let params = crate::gainmap::GainMapMetadata::sdr_to_hdr_stops(2.0).unwrap();
         let mut exif = Exif::new(TextEncoding::Ascii);
         exif.set_artist("PUBLIC-ARTIST");
         exif.set_orientation(Orientation::Rotate90);
@@ -557,14 +552,9 @@ mod metadata_retention_tests {
             (MetadataPolicy::Web, true),
             (MetadataPolicy::ColorAndRotation, false),
         ] {
-            let view = zenpixels::PixelSlice::new(
-                &pixels,
-                16,
-                16,
-                48,
-                zenpixels::PixelDescriptor::RGB8_SRGB,
-            )
-            .unwrap();
+            let view =
+                zenpixels::PixelView::new(&pixels, 16, 16, 48, &zenpixels::formats::RGB8_SRGB)
+                    .unwrap();
             let output = crate::EncodeRequest::new(ImageFormat::Jpeg)
                 .with_metadata(meta.clone())
                 .with_metadata_policy(policy)
@@ -572,7 +562,7 @@ mod metadata_retention_tests {
                     gain_map: &gain_map,
                     metadata: &params,
                 })
-                .encode(view, false)
+                .encode(view)
                 .unwrap()
                 .into_vec();
             assert!(!output.windows(11).any(|w| w == b"PRIVATE-XMP"));

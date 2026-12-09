@@ -9,12 +9,10 @@
 
 #![cfg(all(feature = "bitmaps", feature = "png"))]
 
-use std::sync::Arc;
-
-use zencodec::Metadata;
+use zencodec::{ColorEmitPolicy, Metadata, UnsupportedOperation};
 use zencodecs::{DecodeRequest, EncodeRequest, ImageFormat};
-use zenpixels::{Cicp, ColorContext, ColorOrigin, PixelBuffer, PixelDescriptor, PixelSlice};
-use zenpixels_convert::{OutputProfile, finalize_for_output_with};
+use zenpixels::{Cicp, PeakSource, PixelBuf, PixelFormat, PixelView, Primaries};
+use zenpixels_convert::{ConvertPolicy, OutputPlan, OutputSignaling};
 
 const W: u32 = 9;
 const H: u32 = 5;
@@ -33,14 +31,14 @@ fn pixels() -> Vec<u8> {
         .collect()
 }
 
-fn slice(px: &[u8]) -> PixelSlice<'_> {
-    PixelSlice::new(px, W, H, W as usize * 3, PixelDescriptor::RGB8_SRGB).unwrap()
+fn slice(px: &[u8]) -> PixelView<'_> {
+    PixelView::new(px, W, H, W as usize * 3, &zenpixels::formats::RGB8_SRGB).unwrap()
 }
 
 fn encode(format: ImageFormat, px: &[u8], meta: Metadata) -> Vec<u8> {
     EncodeRequest::new(format)
         .with_metadata(meta)
-        .encode(slice(px), false)
+        .encode(slice(px))
         .unwrap()
         .into_vec()
 }
@@ -50,11 +48,13 @@ fn encode_streaming(format: ImageFormat, px: &[u8], meta: Metadata) -> Vec<u8> {
         .with_metadata(meta)
         .build_streaming_encoder(W, H)
         .unwrap();
-    se.encoder.begin(W, H, PixelDescriptor::RGB8_SRGB).unwrap();
+    se.encoder.begin(W, H, PixelFormat::RGB8_SRGB).unwrap();
     for y in 0..H {
         let row = &px[(y * W * 3) as usize..((y + 1) * W * 3) as usize];
         se.encoder
-            .push_rows(PixelSlice::new(row, W, 1, row.len(), PixelDescriptor::RGB8_SRGB).unwrap())
+            .push_rows(
+                PixelView::new(row, W, 1, row.len(), &zenpixels::formats::RGB8_SRGB).unwrap(),
+            )
             .unwrap();
     }
     let mut out = Vec::new();
@@ -65,7 +65,10 @@ fn encode_streaming(format: ImageFormat, px: &[u8], meta: Metadata) -> Vec<u8> {
 
 fn decoded_rgb(bytes: &[u8]) -> Vec<u8> {
     let d = DecodeRequest::new(bytes).decode_full_frame().unwrap();
-    assert_eq!(d.descriptor().layout(), zenpixels::ChannelLayout::Rgb);
+    assert_eq!(
+        d.pixel_format().layout().order(),
+        zenpixels::ChannelOrder::Rgb
+    );
     let px = d.pixels();
     (0..H)
         .flat_map(|y| px.row(y)[..(W * 3) as usize].to_vec())
@@ -74,20 +77,20 @@ fn decoded_rgb(bytes: &[u8]) -> Vec<u8> {
 
 /// What the pixels are in sRGB when they are actually Display P3.
 fn p3_to_srgb(px: &[u8]) -> Vec<u8> {
-    let desc = PixelDescriptor::RGB8_SRGB.with_primaries(zenpixels::ColorPrimaries::DisplayP3);
-    let buf = PixelBuffer::from_vec(px.to_vec(), W, H, desc)
-        .unwrap()
-        .with_color_context(Arc::new(ColorContext::from_cicp(Cicp::DISPLAY_P3)));
-    let ready = finalize_for_output_with(
-        &buf,
-        &ColorOrigin::from_cicp(Cicp::DISPLAY_P3),
-        OutputProfile::Named(Cicp::SRGB),
-        desc.pixel_format(),
-        None,
+    let src_fmt = PixelFormat::RGB8_SRGB
+        .with_primaries(Primaries::DisplayP3)
+        .unwrap();
+    let buf = PixelBuf::from_bytes(px.to_vec(), W, H, src_fmt.clone()).unwrap();
+    let plan = OutputPlan::build(
+        &src_fmt,
+        &zenpixels::formats::RGB8_SRGB,
+        &ConvertPolicy::permissive(),
+        PeakSource::Declared,
+        OutputSignaling::Strip,
     )
     .unwrap();
-    let (out, _) = ready.into_parts();
-    let s = out.as_slice();
+    let ready = plan.execute_buf(buf).unwrap();
+    let s = ready.pixels().as_view();
     (0..H)
         .flat_map(|y| s.row(y)[..(W * 3) as usize].to_vec())
         .collect()
@@ -181,7 +184,7 @@ fn strict_refuses_a_fit_that_loses_colour() {
         let err = EncodeRequest::new(ImageFormat::Pnm)
             .with_metadata(meta.clone())
             .with_encode_policy(strict())
-            .encode(slice(&px), false)
+            .encode(slice(&px))
             .expect_err("strict must refuse");
         assert!(format!("{err}").contains("strict"), "{err}");
         let err = EncodeRequest::new(ImageFormat::Pnm)
@@ -201,7 +204,7 @@ fn strict_allows_fits_that_lose_nothing() {
     let bytes = EncodeRequest::new(ImageFormat::Pnm)
         .with_metadata(Metadata::none().with_cicp(Cicp::SRGB))
         .with_encode_policy(strict())
-        .encode(slice(&px), false)
+        .encode(slice(&px))
         .unwrap()
         .into_vec();
     assert_eq!(decoded_rgb(&bytes), px);
@@ -211,10 +214,7 @@ fn strict_allows_fits_that_lose_nothing() {
         .with_encode_policy(strict())
         .build_streaming_encoder(W, H)
         .unwrap();
-    encoder
-        .encoder
-        .begin(W, H, PixelDescriptor::RGB8_SRGB)
-        .unwrap();
+    encoder.encoder.begin(W, H, PixelFormat::RGB8_SRGB).unwrap();
     encoder.encoder.push_rows(slice(&px)).unwrap();
     let streamed = encoder.encoder.finish().unwrap().into_vec();
     assert_eq!(decoded_rgb(&streamed), px);
@@ -222,23 +222,24 @@ fn strict_allows_fits_that_lose_nothing() {
     EncodeRequest::new(ImageFormat::Png)
         .with_metadata(Metadata::none().with_cicp(Cicp::DISPLAY_P3))
         .with_encode_policy(strict())
-        .encode(slice(&px), false)
+        .encode(slice(&px))
         .unwrap();
 }
 
 #[test]
 fn strict_refuses_conversion_when_descriptor_matches_source_color() {
     let px = pixels();
-    let descriptor =
-        PixelDescriptor::RGB8_SRGB.with_primaries(zenpixels::ColorPrimaries::DisplayP3);
-    let source = PixelSlice::new(&px, W, H, W as usize * 3, descriptor).unwrap();
+    let descriptor = PixelFormat::RGB8_SRGB
+        .with_primaries(Primaries::DisplayP3)
+        .unwrap();
+    let source = PixelView::new(&px, W, H, W as usize * 3, &descriptor).unwrap();
     let make = || {
         EncodeRequest::new(ImageFormat::Pnm)
             .with_metadata(Metadata::none().with_cicp(Cicp::DISPLAY_P3))
             .with_encode_policy(strict())
     };
     let err = make()
-        .encode(source, false)
+        .encode(source)
         .expect_err("strict must refuse before pixel-format conversion");
     assert!(format!("{err}").contains("strict"), "{err}");
     let err = make()
@@ -251,17 +252,21 @@ fn strict_refuses_conversion_when_descriptor_matches_source_color() {
 #[test]
 fn discharging_strict_color_fit_keeps_native_emission_requirements() {
     let px = pixels();
-    for policy in [
-        strict().with_embed_icc(true),
-        strict().with_embed_exif(true),
-        strict().with_embed_xmp(true),
-    ] {
-        let request = || {
-            EncodeRequest::new(ImageFormat::Pnm)
-                .with_metadata(Metadata::none().with_cicp(Cicp::SRGB))
-                .with_encode_policy(policy)
-        };
-        assert!(request().encode(slice(&px), false).is_err());
-        assert!(request().build_streaming_encoder(W, H).is_err());
+    let request = || {
+        EncodeRequest::new(ImageFormat::Pnm)
+            .with_metadata(Metadata::none().with_cicp(Cicp::SRGB))
+            .with_encode_policy(strict().with_color(ColorEmitPolicy::Compatibility))
+    };
+    let one_shot = request().encode(slice(&px)).unwrap_err();
+    let streaming = request()
+        .build_streaming_encoder(W, H)
+        .err()
+        .expect("native PNM must refuse the retained color emission policy");
+    for error in [one_shot, streaming] {
+        assert_eq!(
+            zencodec::find_cause::<UnsupportedOperation>(&error),
+            Some(&UnsupportedOperation::EncodePolicy),
+            "{error}"
+        );
     }
 }

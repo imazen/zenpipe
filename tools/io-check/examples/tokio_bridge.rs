@@ -2,12 +2,12 @@
 //! writer through the blocking pool. `cargo run -p zenpipe-io-check --example tokio_bridge -- in.png out.png`
 use zencodec::CodecSet;
 use zencodec::encode::EncoderConfig;
-use zencodec::operation::{DecodeRequest, OutputSchedule, PolicySet};
+use zencodec::operation::{DecodeOptions as CodecDecodeOptions, OutputSchedule, PolicySet};
 use zencodec::storage::StorageBudget;
 use zencodec_io::row_encode::{self, Options};
 use zencodec_io::tokio_io::BytesSource;
 use zenpipe::io::tokio_bridge::{BlockingReadAt, drive_to_async_writer};
-use zenpipe::io::{DecodeOptions, DecodeSource, PipelineRows};
+use zenpipe::io::{DecodeSource, PipelineRows, SourceOptions};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
@@ -26,10 +26,10 @@ async fn main() -> Result<(), Error> {
             let codecs = CodecSet::new().with_decoder(zenpng::PngDecoderConfig::new());
             let source = DecodeSource::new(
                 &codecs,
-                &DecodeRequest::new(),
+                &CodecDecodeOptions::new(),
                 BlockingReadAt::new(source, handle),
                 PolicySet::new(),
-                DecodeOptions::new(StorageBudget::new(256 << 20, 64)),
+                SourceOptions::new(StorageBudget::new(256 << 20, 64)),
             )?;
             Ok(row_encode::encode_job(
                 zenpng::PngEncoderConfig::new().with_generic_effort(0).job(),

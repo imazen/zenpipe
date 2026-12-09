@@ -414,7 +414,7 @@ fn worker_unwind_publishes_no_results_from_the_tile_row() {
                 height: 1,
             }],
             TilePyramidConfig::new(1, 0),
-            format,
+            format.clone(),
         )
         .unwrap();
     let first = TileRef {
@@ -426,17 +426,18 @@ fn worker_unwind_publishes_no_results_from_the_tile_row() {
         format,
         data: &[1, 2, 3, 255],
     };
-    let mut second = TileRef {
+    let second = TileRef {
         col: 1,
         data: &[0, 2, 3, 255],
-        ..first
+        ..first.clone()
     };
-    assert!(catch_unwind(AssertUnwindSafe(|| writer.write_tile_row(&[first, second]))).is_err());
+    let mut tiles = [first, second];
+    assert!(catch_unwind(AssertUnwindSafe(|| writer.write_tile_row(&tiles))).is_err());
     assert_eq!(writer.tiles_written(), 0);
     assert!(writer.store().files.is_empty());
 
-    second.data = &[4, 5, 6, 255];
-    writer.write_tile_row(&[first, second]).unwrap();
+    tiles[1].data = &[4, 5, 6, 255];
+    writer.write_tile_row(&tiles).unwrap();
     assert_eq!(writer.tiles_written(), 2);
     assert_eq!(writer.store().files.len(), 2);
 }

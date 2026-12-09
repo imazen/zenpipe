@@ -75,7 +75,7 @@ pub fn encode_jxl(
         return config
             .encode_request(width, height, PixelLayout::Rgba8)
             .with_limits(&codec_limits)
-            .encode(view.as_strided_bytes())
+            .encode(view.as_strided().unwrap().0)
             .map_err(|e| e.to_string());
     }
 

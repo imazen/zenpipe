@@ -38,7 +38,7 @@ Scope: Stage-1 internal size, dispatch, and tail cleanup inside `zenfilters` and
 
 ## Benchmarks (`r5600g`, Ryzen 5 5600G, `taskset -c 4`, `--rounds=30`, no `target-cpu=native`)
 
-Host pinned to core 4 (`cpu_effective_set=[0..11]`, `cpu_thread_effective=[4]`, `cpu_policy=auto`, `--format=llm`). Note: `kernel_tiers` and `dispatch_and_filters` BEFORE ran against unmodified `8a3d78be` + benchmark files at `/home/lilith/tmp/bench-lanes-2026-11-23/zenpipe-before`.
+Host pinned to core 4 (`cpu_effective_set=[0..11]`, `cpu_thread_effective=[4]`, `cpu_policy=auto`, `--format=llm`). Note: `kernel_tiers` and `dispatch_and_filters` BEFORE ran against unmodified `8a3d78be`.
 
 ### `dispatch_and_filters` (directly exercises changed tail & dispatch code)
 
@@ -66,7 +66,7 @@ Host pinned to core 4 (`cpu_effective_set=[0..11]`, `cpu_thread_effective=[4]`, 
 | `adaptive_sharpen_apply` (`v3`) | `861.3 ±20.6 µs` | `854.6 ±23.2 µs` | `1.22 G` | `1.23 G` |
 | `power_contrast_plane` (`v3`) | `693.1 ±10.0 µs` | `611.5 ±19.1 µs` | `1.51 G` | `1.71 G` |
 
-Verdict: Zero measurable throughput regression on modified filters (`vibrance_tail7`, `fused_adjust_tail7`, `hue_rotate`/`vibrance` CIs overlap) and lower binary/object size (`zenpipe` `.text -113,060 B`, `dispatch_and_filters` `.text -65,864 B`, `zenfilters` `vmaskmov 12 -> 0`). Logs saved in `/home/lilith/tmp/bench-lanes-2026-11-23/results/zenpipe_{before,after}.log`.
+Verdict: Zero measurable throughput regression on modified filters (`vibrance_tail7`, `fused_adjust_tail7`, `hue_rotate`/`vibrance` CIs overlap) and lower binary/object size (`zenpipe` `.text -113,060 B`, `dispatch_and_filters` `.text -65,864 B`, `zenfilters` `vmaskmov 12 -> 0`).
 
 ## Verification Gates
 

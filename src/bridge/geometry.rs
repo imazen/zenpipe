@@ -2,6 +2,7 @@
 //! `NodeOp::Layout` (or `NodeOp::ResizeAdvanced` when resize-time extras like
 //! sharpening or kernel shaping are requested) using `zenlayout::Pipeline`.
 
+use alloc::string::ToString;
 use zennode::NodeInstance;
 
 #[allow(unused_imports)]
@@ -690,7 +691,7 @@ pub(crate) fn compile_geometry_run(
             source_w,
             source_h,
             &plan,
-            zenresize::PixelDescriptor::RGBA8_SRGB,
+            zenresize::PixelFormat::RGBA8_SRGB,
             filter,
         );
         if let Some(pct) = extras.sharpen_percent {

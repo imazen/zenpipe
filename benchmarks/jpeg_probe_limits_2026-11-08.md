@@ -37,6 +37,4 @@ The consumer separately bounds decoded codec output and final encoded bytes;
 a16MiB shared codec budget correctly refuses the482,122,941-byte decoded frame.
 These are bounded correctness witnesses, not throughput or corpus-wide claims.
 
-Consumer evidence and logs are retained on i265 under
-`/mnt/v/output/zensally/unsplash-screen/2026-11-08/` and
-`~/tmp/zensally-composition-*probe-limit*20261108.log`.
+Consumer evidence and logs are retained offline for the 2026-11-08 witness run.

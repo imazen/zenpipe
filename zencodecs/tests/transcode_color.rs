@@ -3,33 +3,37 @@
 #![allow(deprecated)] // The stable facade is the consumer under test.
 
 use std::sync::Arc;
+use zencodec::time::FrameDuration;
 use zencodecs::{
     AllowedFormats, DecodeRequest, EncodeRequest, FormatDecision, ImageFormat, Metadata,
     TranscodeColor, TranscodeOptions, transcode,
 };
 use zenpixels::{
-    Cicp, ColorContext, ColorPrimaries, ColorProfileSource, PixelBuffer, PixelDescriptor,
-    PixelFormat, TransferFunction,
+    AlphaMode, ColorOrigin, ColorSpace, HlgMode, PixelBuf, PixelFormat, Primaries, RenderingIntent,
+    SampleLayout, Transfer,
 };
 use zenpixels_convert::{
-    cms::PluggableCms, cms_moxcms::MoxCms, icc_profiles::ADOBE_RGB, policy::ConvertOptions,
+    cms::{CmsBackend, MoxCms},
+    icc_profiles::ADOBE_RGB,
 };
 
 fn source_png(icc: &[u8]) -> Vec<u8> {
-    let buffer = PixelBuffer::from_vec(
+    let buffer = PixelBuf::from_bytes(
         [191, 97, 53, 255].repeat(16),
         4,
         4,
-        PixelDescriptor::RGBA8_SRGB
-            .with_primaries(ColorPrimaries::Unknown)
-            .with_transfer(TransferFunction::Unknown),
+        PixelFormat::RGBA8_SRGB
+            .with_primaries(Primaries::Unknown)
+            .unwrap()
+            .with_transfer(Transfer::Unknown)
+            .unwrap(),
     )
     .unwrap()
-    .with_color_context(Arc::new(ColorContext::from_icc(icc)));
+    .with_origin(ColorOrigin::from_icc(Arc::from(icc)));
     EncodeRequest::new(ImageFormat::Png)
         .with_lossless(true)
         .with_metadata(Metadata::none().with_icc(icc.to_vec()))
-        .encode(buffer.as_slice(), false)
+        .encode(buffer.as_view())
         .unwrap()
         .into_vec()
 }
@@ -38,18 +42,23 @@ fn source_png(icc: &[u8]) -> Vec<u8> {
 fn explicit_srgb_transcode_converts_adobe_rgb_before_png_and_gif() {
     let source = source_png(ADOBE_RGB);
     let all = AllowedFormats::all();
-    let mut transform = MoxCms
-        .build_source_transform(
-            ColorProfileSource::Icc(ADOBE_RGB),
-            ColorProfileSource::Cicp(Cicp::SRGB),
-            PixelFormat::Rgba8,
-            PixelFormat::Rgba8,
-            &ConvertOptions::permissive(),
-        )
-        .unwrap()
+    let src_fmt = PixelFormat::new(
+        SampleLayout::RGBA8,
+        ColorSpace::icc(
+            Arc::from(ADOBE_RGB),
+            3,
+            AlphaMode::Straight,
+            RenderingIntent::Perceptual,
+        ),
+    )
+    .unwrap();
+    let transform = MoxCms
+        .build_transform(&src_fmt, &zenpixels::formats::RGBA8_SRGB, None)
         .unwrap();
     let mut expected = [0; 4];
-    transform.transform_row(&[191, 97, 53, 255], &mut expected, 1);
+    transform
+        .transform_row(&[191, 97, 53, 255], &mut expected, 1)
+        .unwrap();
     assert_ne!(expected, [191, 97, 53, 255]);
     // Explicit sRGB conversion for both; GIF also by default, because a
     // format that cannot carry the profile has its pixels fitted to sRGB
@@ -61,22 +70,28 @@ fn explicit_srgb_transcode_converts_adobe_rgb_before_png_and_gif() {
     ] {
         let mut decision = FormatDecision::for_format_quality(format, 100.0);
         decision.lossless = true;
-        let opts = TranscodeOptions {
-            color,
-            ..Default::default()
-        };
+        let opts = TranscodeOptions::new().with_color(color);
         let output = transcode(&source, &decision, &opts, &all).unwrap();
         let decoded = DecodeRequest::new(&output.data)
             .decode_full_frame()
             .unwrap();
         assert!(decoded.info().source_color.icc_profile.is_none());
         let pixels = decoded.into_buffer();
-        let view = pixels.as_slice();
-        assert_eq!(view.descriptor().transfer(), TransferFunction::Srgb);
+        let view = pixels.as_view();
+        assert!(matches!(
+            view.format().color(),
+            ColorSpace::Rgb {
+                transfer: Transfer::Srgb,
+                ..
+            } | ColorSpace::Gray {
+                transfer: Transfer::Srgb,
+                ..
+            }
+        ));
         for y in 0..4 {
             for pixel in view
                 .row(y)
-                .chunks_exact(view.descriptor().bytes_per_pixel())
+                .chunks_exact(view.format().layout().bytes_per_pixel())
             {
                 assert_eq!(&pixel[..3], &expected[..3], "{format:?}");
                 if pixel.len() == 4 {
@@ -87,31 +102,132 @@ fn explicit_srgb_transcode_converts_adobe_rgb_before_png_and_gif() {
     }
 }
 
+/// Construct a valid 4x4 RGBA8 PNG carrying an arbitrary (possibly invalid) iCCP payload.
+/// Uses the `png` crate directly so malformed ICC bytes can still be tested as decode inputs
+/// even though `zenpng 0.2` validates ICC headers at encode time.
+fn raw_png_with_iccp(icc: &[u8]) -> Vec<u8> {
+    let mut zlib = Vec::with_capacity(icc.len() + 11);
+    zlib.extend_from_slice(&[0x78, 0x01, 0x01]);
+    let len = u16::try_from(icc.len()).expect("short icc payload");
+    zlib.extend_from_slice(&len.to_le_bytes());
+    zlib.extend_from_slice(&(!len).to_le_bytes());
+    zlib.extend_from_slice(icc);
+    let (mut s1, mut s2) = (1u32, 0u32);
+    for &b in icc {
+        s1 = (s1 + u32::from(b)) % 65521;
+        s2 = (s2 + s1) % 65521;
+    }
+    zlib.extend_from_slice(&((s2 << 16) | s1).to_be_bytes());
+
+    let mut iccp = Vec::with_capacity(5 + zlib.len());
+    iccp.extend_from_slice(b"bad\0\0");
+    iccp.extend_from_slice(&zlib);
+
+    let mut out = Vec::new();
+    let mut enc = png::Encoder::new(&mut out, 4, 4);
+    enc.set_color(png::ColorType::Rgba);
+    enc.set_depth(png::BitDepth::Eight);
+    let mut writer = enc.write_header().unwrap();
+    writer.write_chunk(png::chunk::iCCP, &iccp).unwrap();
+    writer
+        .write_image_data(&[191, 97, 53, 255].repeat(16))
+        .unwrap();
+    drop(writer);
+    out
+}
+
 #[test]
 fn sdr_conversion_rejects_hdr_and_invalid_icc() {
-    let options = TranscodeOptions {
-        color: TranscodeColor::Srgb8,
-        ..Default::default()
-    };
+    let options = TranscodeOptions::new().with_color(TranscodeColor::Srgb8);
     let target = FormatDecision::for_format(ImageFormat::Png);
-    for transfer in [TransferFunction::Pq, TransferFunction::Hlg] {
-        let pixels = PixelBuffer::from_vec(
+    for transfer in [Transfer::Pq, Transfer::Hlg(HlgMode::Scene)] {
+        let pixels = PixelBuf::from_bytes(
             1000_u16.to_ne_bytes().repeat(3 * 4 * 4),
             4,
             4,
-            PixelDescriptor::RGB16_SRGB
+            PixelFormat::RGB16_SRGB
                 .with_transfer(transfer)
-                .with_primaries(ColorPrimaries::Bt2020),
+                .unwrap()
+                .with_primaries(Primaries::Bt2020)
+                .unwrap(),
         )
         .unwrap();
         let source = EncodeRequest::new(ImageFormat::Png)
             .with_lossless(true)
-            .encode(pixels.as_slice(), false)
+            .encode(pixels.as_view())
             .unwrap()
             .into_vec();
         let err = transcode(&source, &target, &options, &AllowedFormats::all()).unwrap_err();
         assert!(err.to_string().contains("tone-map policy"), "{err}");
     }
-    let source = source_png(b"not an ICC profile");
+    let source = raw_png_with_iccp(b"not an ICC profile");
     assert!(transcode(&source, &target, &options, &AllowedFormats::all()).is_err());
+}
+
+#[cfg(feature = "tonemap")]
+#[test]
+fn sdr_conversion_with_bt2408_tone_map_policy_succeeds_for_hdr() {
+    let pixels = PixelBuf::from_bytes(
+        38_000_u16.to_ne_bytes().repeat(3 * 4 * 4),
+        4,
+        4,
+        PixelFormat::RGB16_SRGB
+            .with_transfer(Transfer::Pq)
+            .unwrap()
+            .with_primaries(Primaries::Bt2020)
+            .unwrap(),
+    )
+    .unwrap();
+    let source = EncodeRequest::new(ImageFormat::Png)
+        .with_lossless(true)
+        .encode(pixels.as_view())
+        .unwrap()
+        .into_vec();
+    let options = TranscodeOptions::new()
+        .with_color(TranscodeColor::Srgb8)
+        .with_tone_map_policy(zencodecs::ToneMapPolicy::Bt2408);
+    let target = FormatDecision::for_format(ImageFormat::Png);
+    let out = transcode(&source, &target, &options, &AllowedFormats::all())
+        .expect("explicit Bt2408 tone-map policy should allow HDR -> Srgb8 transcode");
+    let decoded = DecodeRequest::new(&out.data).decode_full_frame().unwrap();
+    assert_eq!((decoded.width(), decoded.height()), (4, 4));
+}
+
+#[test]
+fn transcode_refuses_animation_by_default_and_allows_first_frame() {
+    // Build a 2-frame animated GIF via EncodeRequest::animation_frame_encoder.
+    let mut anim = EncodeRequest::new(ImageFormat::Gif)
+        .with_loop_count(Some(2))
+        .animation_frame_encoder(4, 4)
+        .expect("gif animation encoder");
+    let f0 = [255u8, 0, 0, 255].repeat(16);
+    let f1 = [0u8, 0, 255, 255].repeat(16);
+    let v0 = zenpixels::PixelView::new(&f0, 4, 4, 16, &zenpixels::formats::RGBA8_SRGB).unwrap();
+    let v1 = zenpixels::PixelView::new(&f1, 4, 4, 16, &zenpixels::formats::RGBA8_SRGB).unwrap();
+    anim.push_frame(v0, FrameDuration::from_millis(100), None)
+        .unwrap();
+    anim.push_frame(v1, FrameDuration::from_millis(100), None)
+        .unwrap();
+    let gif_bytes = anim.finish(None).unwrap().into_vec();
+
+    let decision = FormatDecision::for_format(ImageFormat::Png);
+    let all = AllowedFormats::all();
+
+    // Default AnimationPolicy::Refuse must reject multi-frame input cleanly.
+    let err = transcode(&gif_bytes, &decision, &TranscodeOptions::default(), &all)
+        .expect_err("default transcode must refuse animated input");
+    assert!(
+        matches!(
+            err.error(),
+            zencodecs::CodecError::UnsupportedOperation { .. }
+        ),
+        "expected UnsupportedOperation, got {err:?}"
+    );
+
+    // Explicit AnimationPolicy::FirstFrame must succeed and output frame 0.
+    let opts = TranscodeOptions::new().with_animation(zencodecs::AnimationPolicy::FirstFrame);
+    let out = transcode(&gif_bytes, &decision, &opts, &all)
+        .expect("FirstFrame animation policy must succeed");
+    let decoded = DecodeRequest::new(&out.data).decode_full_frame().unwrap();
+    assert_eq!((decoded.width(), decoded.height()), (4, 4));
 }

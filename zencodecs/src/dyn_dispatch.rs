@@ -12,6 +12,8 @@
 
 use alloc::borrow::Cow;
 use alloc::boxed::Box;
+use alloc::vec::Vec;
+use enough::Stop as _;
 
 use crate::codec_id::CodecId;
 use crate::config::CodecConfig;
@@ -25,12 +27,12 @@ use zencodec::decode::{DecodeJob as _, DecoderConfig as _, DynDecoderConfig, Out
 
 /// Wrap a BoxedError from a codec into a CodecError.
 fn wrap_boxed(format: ImageFormat, e: zencodec::decode::BoxedError) -> whereat::At<CodecError> {
-    at!(CodecError::Codec { format, source: e })
+    at!(CodecError::from_codec_boxed(format, e))
 }
 
 #[cfg(any(feature = "gif", feature = "webp", feature = "png"))]
 fn wrap_enc_boxed(format: ImageFormat, e: zencodec::encode::BoxedError) -> whereat::At<CodecError> {
-    at!(CodecError::Codec { format, source: e })
+    at!(CodecError::from_codec_boxed(format, e))
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -43,7 +45,7 @@ pub(crate) struct DecodeParams<'a> {
     pub codec_config: Option<&'a CodecConfig>,
     pub limits: Option<&'a Limits>,
     pub pulse: SharedPulse,
-    pub preferred: &'a [zenpixels::PixelDescriptor],
+    pub preferred: &'a [zenpixels::PixelFormat],
     pub decode_policy: Option<zencodec::decode::DecodePolicy>,
     /// When true, codecs that support gain maps will extract and attach
     /// gain map data to the `DecodeOutput` extras.
@@ -59,8 +61,13 @@ pub(crate) fn build_dyn_decoder_config(
     codec_config: Option<&CodecConfig>,
     _limits: Option<&Limits>,
 ) -> Result<Box<dyn DynDecoderConfig>> {
-    // Only the JPEG, WebP and AVIF arms read the codec config.
-    #[cfg(not(any(feature = "jpeg", feature = "webp", feature = "avif-decode")))]
+    #[cfg(not(any(
+        feature = "jpeg",
+        feature = "webp",
+        feature = "avif-decode",
+        feature = "jxl-decode",
+        feature = "raw-decode"
+    )))]
     let _ = codec_config;
     dispatch_format! {
         format, unsupported = Err(at!(CodecError::UnsupportedFormat(format)));
@@ -69,7 +76,7 @@ pub(crate) fn build_dyn_decoder_config(
         Gif => "gif" => Ok(Box::new(zengif::GifDecoderConfig::new())),
         Png => "png" => Ok(Box::new(zenpng::PngDecoderConfig::new())),
         Avif => "avif-decode" => Ok(Box::new(build_avif_decoder(codec_config))),
-        Jxl => "jxl-decode" => Ok(Box::new(zenjxl::JxlDecoderConfig::new())),
+        Jxl => "jxl-decode" => Ok(Box::new(crate::codecs::jxl_dec::build_decoder(codec_config))),
         Heic => "heic-decode" => Ok(Box::new(heic::HeicDecoderConfig::new())),
         Pnm => "bitmaps" => Ok(Box::new(zenbitmaps::PnmDecoderConfig::new())),
         Bmp => "bitmaps-bmp" => Ok(Box::new(zenbitmaps::BmpDecoderConfig::new())),
@@ -181,7 +188,9 @@ pub(crate) fn dyn_push_decode(
         ImageFormat::Avif => Err(at!(CodecError::UnsupportedFormat(format))),
 
         #[cfg(feature = "jxl-decode")]
-        ImageFormat::Jxl => push_dec_at!(zenjxl::JxlDecoderConfig::new()),
+        ImageFormat::Jxl => {
+            push_dec_at!(crate::codecs::jxl_dec::build_decoder(params.codec_config))
+        }
         #[cfg(not(feature = "jxl-decode"))]
         ImageFormat::Jxl => Err(at!(CodecError::UnsupportedFormat(format))),
 
@@ -273,9 +282,9 @@ pub(crate) fn dyn_animation_frame_decoder(
     if params.extract_gain_map {
         job.set_extract_gain_map(true);
     }
-    let data = Cow::Owned(params.data.to_vec());
+    let data = own_animation_input(format, params, copy_animation_input)?;
     let decoder = job
-        .into_animation_frame_decoder(data, params.preferred)
+        .into_animation_frame_decoder(Cow::Owned(data), params.preferred)
         .map_err(|e| wrap_boxed(format, e))?;
     Ok(match params.limits.and_then(|l| l.max_total_pixels) {
         Some(max) => Box::new(TotalPixelGuard {
@@ -285,6 +294,47 @@ pub(crate) fn dyn_animation_frame_decoder(
         }),
         None => decoder,
     })
+}
+
+/// Admit the complete input before the ownership transfer required by the
+/// erased animation decoder.
+fn own_animation_input(
+    format: ImageFormat,
+    params: &DecodeParams<'_>,
+    copy: impl FnOnce(&[u8], &SharedPulse) -> Result<Vec<u8>>,
+) -> Result<Vec<u8>> {
+    use zencodec::errors::CategorizedError as _;
+
+    if let Some(limits) = params.limits {
+        limits
+            .check_input_size(params.data.len() as u64)
+            .map_err(|error| {
+                at!(CodecError::from_codec(
+                    format,
+                    zencodec::CodecError::from_parts(None, error.category(), Box::new(error)),
+                ))
+            })?;
+    }
+    params
+        .pulse
+        .check()
+        .map_err(|reason| at!(CodecError::Stopped(reason)))?;
+    copy(params.data, &params.pulse)
+}
+
+fn copy_animation_input(data: &[u8], pulse: &SharedPulse) -> Result<Vec<u8>> {
+    let mut owned = Vec::new();
+    owned
+        .try_reserve_exact(data.len())
+        .map_err(|_| at!(CodecError::Oom))?;
+    // Check the same pulse while moving large inputs into the reserved buffer.
+    for chunk in data.chunks(1024 * 1024) {
+        pulse
+            .check()
+            .map_err(|reason| at!(CodecError::Stopped(reason)))?;
+        owned.extend_from_slice(chunk);
+    }
+    Ok(owned)
 }
 
 /// Cumulative `max_total_pixels` enforcement over an animation frame decoder
@@ -304,19 +354,28 @@ struct TotalPixelGuard {
 }
 
 impl TotalPixelGuard {
+    fn charge_counters(
+        consumed: &mut u64,
+        max: u64,
+        width: u32,
+        height: u32,
+    ) -> core::result::Result<(), zencodec::decode::BoxedError> {
+        *consumed = consumed.saturating_add(width as u64 * height as u64);
+        if *consumed > max {
+            return Err(Box::new(zencodec::LimitExceeded::TotalPixels {
+                actual: *consumed,
+                max,
+            }));
+        }
+        Ok(())
+    }
+
     fn charge(
         &mut self,
         width: u32,
         height: u32,
     ) -> core::result::Result<(), zencodec::decode::BoxedError> {
-        self.consumed = self.consumed.saturating_add(width as u64 * height as u64);
-        if self.consumed > self.max {
-            return Err(Box::new(zencodec::LimitExceeded::TotalPixels {
-                actual: self.consumed,
-                max: self.max,
-            }));
-        }
-        Ok(())
+        Self::charge_counters(&mut self.consumed, self.max, width, height)
     }
 }
 
@@ -345,6 +404,21 @@ impl zencodec::decode::DynAnimationFrameDecoder for TotalPixelGuard {
         self.inner.loop_count()
     }
 
+    fn render_next_frame(
+        &mut self,
+        pulse: Option<&dyn zencodec::Pulse>,
+    ) -> core::result::Result<
+        Option<zencodec::decode::AnimationFrame<'_>>,
+        zencodec::decode::BoxedError,
+    > {
+        let frame = self.inner.render_next_frame(pulse)?;
+        if let Some(f) = &frame {
+            let px = f.pixels();
+            Self::charge_counters(&mut self.consumed, self.max, px.width(), px.height())?;
+        }
+        Ok(frame)
+    }
+
     fn render_next_frame_owned(
         &mut self,
         pulse: Option<&dyn zencodec::Pulse>,
@@ -355,7 +429,7 @@ impl zencodec::decode::DynAnimationFrameDecoder for TotalPixelGuard {
         let frame = self.inner.render_next_frame_owned(pulse)?;
         if let Some(f) = &frame {
             let px = f.pixels();
-            self.charge(px.width(), px.rows())?;
+            self.charge(px.width(), px.height())?;
         }
         Ok(frame)
     }
@@ -403,7 +477,7 @@ impl<S: zencodec::decode::StreamingDecode + Send> zencodec::decode::DynStreaming
 {
     fn next_batch(
         &mut self,
-    ) -> core::result::Result<Option<(u32, zenpixels::PixelSlice<'_>)>, zencodec::decode::BoxedError>
+    ) -> core::result::Result<Option<(u32, zenpixels::PixelView<'_>)>, zencodec::decode::BoxedError>
     {
         self.0
             .next_batch()
@@ -638,10 +712,9 @@ pub(crate) fn dyn_animation_frame_encoder(
                 job = job.with_limits(to_resource_limits(lim));
             }
             if let Some(meta) = _params.metadata {
-                job = job.with_metadata_policy(
-                    crate::color_fit::exif_color_space(meta),
-                    _params.metadata_policy,
-                );
+                let meta = crate::color_fit::exif_color_space(meta);
+                let filtered = zenmeta::metadata::filter(&meta, &_params.metadata_policy);
+                job = job.with_unfiltered_metadata(filtered);
             }
             if let Some(mode) = _params.orientation_mode {
                 job.try_set_orientation_mode(mode)
@@ -773,4 +846,61 @@ fn inventory_decoder_config(
         return Ok(Box::new(zenpdf::PdfDecoderConfig::new()));
     }
     build_dyn_decoder_config(format, None, limits)
+}
+
+#[cfg(test)]
+mod animation_input_tests {
+    use super::*;
+    use enough::StopReason;
+    use zencodec::errors::{ErrorCategory, LimitKind, ResourceError};
+    use zencodec::how_far::StopOnly;
+
+    struct Stopped(StopReason);
+
+    impl enough::Stop for Stopped {
+        fn check(&self) -> core::result::Result<(), StopReason> {
+            Err(self.0)
+        }
+    }
+
+    #[test]
+    fn animation_admission_rejects_before_calling_the_copy() {
+        let data = b"encoded animation";
+        let short = Limits::none().with_max_input_bytes(data.len() as u64 - 1);
+        let exact = Limits::none().with_max_input_bytes(data.len() as u64);
+        let mut params = DecodeParams {
+            data,
+            codec_config: None,
+            limits: Some(&short),
+            pulse: SharedPulse::default(),
+            preferred: &[],
+            decode_policy: None,
+            extract_gain_map: false,
+        };
+        let must_not_copy = |_: &[u8], _: &SharedPulse| panic!("refused input reached the copy");
+        let error = own_animation_input(ImageFormat::Jxl, &params, must_not_copy).unwrap_err();
+        let limit = zencodec::find_cause::<zencodec::LimitExceeded>(&error).unwrap();
+        assert!(matches!(
+            limit,
+            zencodec::LimitExceeded::InputSize { actual, max }
+                if *actual == data.len() as u64 && *max + 1 == *actual
+        ));
+        assert_eq!(
+            zencodec::find_cause::<zencodec::CodecError>(&error)
+                .unwrap()
+                .category(),
+            ErrorCategory::Resource(ResourceError::Limits(LimitKind::InputSize))
+        );
+
+        params.limits = Some(&exact);
+        for reason in [StopReason::Cancelled, StopReason::TimedOut] {
+            params.pulse = SharedPulse::new(StopOnly::new(Stopped(reason)));
+            let error = own_animation_input(ImageFormat::Jxl, &params, must_not_copy).unwrap_err();
+            assert!(matches!(error.error(), CodecError::Stopped(actual) if *actual == reason));
+        }
+
+        params.pulse = SharedPulse::default();
+        let owned = own_animation_input(ImageFormat::Jxl, &params, copy_animation_input).unwrap();
+        assert_eq!(owned, data);
+    }
 }

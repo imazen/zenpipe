@@ -119,6 +119,7 @@ impl QualityProfile {
 /// Created from a [`QualityProfile`], a raw quality value, or constructed
 /// directly. Per-codec native values are computed via calibration tables.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct QualityIntent {
     /// Generic quality 0.0-100.0.
     pub quality: f32,
@@ -166,9 +167,7 @@ impl QualityIntent {
 
     /// JPEG quality (0-100, native scale).
     pub fn jpeg_quality(&self) -> u8 {
-        interpolate(&JPEG_TABLE, self.quality)
-            .round()
-            .clamp(0.0, 100.0) as u8
+        round_f32_nonneg(interpolate(&JPEG_TABLE, self.quality)).clamp(0.0, 100.0) as u8
     }
 
     /// WebP lossy quality (0-100, native scale).
@@ -178,9 +177,7 @@ impl QualityIntent {
 
     /// WebP method/effort (0-6).
     pub fn webp_method(&self) -> u8 {
-        interpolate(&WEBP_METHOD_TABLE, self.quality)
-            .round()
-            .clamp(0.0, 6.0) as u8
+        round_f32_nonneg(interpolate(&WEBP_METHOD_TABLE, self.quality)).clamp(0.0, 6.0) as u8
     }
 
     /// AVIF quality (0-100, native scale).
@@ -190,9 +187,7 @@ impl QualityIntent {
 
     /// AVIF speed (0-10, lower = slower + better).
     pub fn avif_speed(&self) -> u8 {
-        interpolate(&AVIF_SPEED_TABLE, self.quality)
-            .round()
-            .clamp(0.0, 10.0) as u8
+        round_f32_nonneg(interpolate(&AVIF_SPEED_TABLE, self.quality)).clamp(0.0, 10.0) as u8
     }
 
     /// JXL butteraugli distance (0-25, lower = better).
@@ -202,34 +197,25 @@ impl QualityIntent {
 
     /// JXL effort (1-9).
     pub fn jxl_effort(&self) -> u8 {
-        interpolate(&JXL_EFFORT_TABLE, self.quality)
-            .round()
-            .clamp(1.0, 9.0) as u8
+        round_f32_nonneg(interpolate(&JXL_EFFORT_TABLE, self.quality)).clamp(1.0, 9.0) as u8
     }
 
     /// PNG quantization quality range (min, max) for lossy PNG.
     pub fn png_quality_range(&self) -> (u8, u8) {
-        let min = interpolate(&PNG_MIN_TABLE, self.quality)
-            .round()
-            .clamp(0.0, 100.0) as u8;
-        let max = interpolate(&PNG_MAX_TABLE, self.quality)
-            .round()
-            .clamp(0.0, 100.0) as u8;
+        let min =
+            round_f32_nonneg(interpolate(&PNG_MIN_TABLE, self.quality)).clamp(0.0, 100.0) as u8;
+        let max =
+            round_f32_nonneg(interpolate(&PNG_MAX_TABLE, self.quality)).clamp(0.0, 100.0) as u8;
         (min, max.max(min))
     }
+}
 
-    // ═══════════════════════════════════════════════════════════════════
-    // Aliases matching imageflow / proposal naming
-    // ═══════════════════════════════════════════════════════════════════
-
-    /// Alias for [`jpeg_quality`](Self::jpeg_quality) -- mozjpeg native quality.
-    pub fn mozjpeg_quality(&self) -> u8 {
-        self.jpeg_quality()
-    }
-
-    /// Alias for [`webp_quality`](Self::webp_quality) -- libwebp native quality.
-    pub fn libwebp_quality(&self) -> f32 {
-        self.webp_quality()
+#[inline]
+fn round_f32_nonneg(v: f32) -> f32 {
+    if !v.is_finite() || v <= 0.0 {
+        0.0
+    } else {
+        ((v + 0.5) as u64) as f32
     }
 }
 
@@ -593,18 +579,6 @@ mod tests {
     fn profile_parse_invalid() {
         assert_eq!(QualityProfile::parse("bogus"), None);
         assert_eq!(QualityProfile::parse(""), None);
-    }
-
-    #[test]
-    fn mozjpeg_quality_alias() {
-        let intent = QualityIntent::from_quality(73.0);
-        assert_eq!(intent.mozjpeg_quality(), intent.jpeg_quality());
-    }
-
-    #[test]
-    fn libwebp_quality_alias() {
-        let intent = QualityIntent::from_quality(73.0);
-        assert!((intent.libwebp_quality() - intent.webp_quality()).abs() < 0.001);
     }
 
     // ═══════════════════════════════════════════════════════════════════

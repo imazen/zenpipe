@@ -7,6 +7,8 @@ All notable changes to the zenpipe workspace are documented here, per crate.
 
 ### [Unreleased]
 
+- zencodecs: repair strict lint compilation for minimal, AVIF decode, bitmap, GIF and checked JPEG/PNG feature subsets without changing codec selection or color refusal behavior.
+
 #### Added
 
 - JPEG XL Photo Studio in `tools/jxl-editor` saves editable raster and SVG layers in skippable boxes alongside a standard presentation. Its WebAssembly codec backend (`755b7a67`) supports relaxed SIMD and baseline workers.
@@ -71,6 +73,13 @@ All notable changes to the zenpipe workspace are documented here, per crate.
   `benchmarks/full_profile_2026-10-29.md` for scope and remaining failures.
 
 #### QUEUED BREAKING CHANGES
+
+- zenfilters: align pixel and converter bounds with the pipeline's 0.6 cohort; preserve filter arithmetic and row conversion while using the current format accessors.
+- zenpipe: consume reviewed GIF/resize pins and update existing streaming/animation test adapters without changing expectations (`96085120`, `5f136e4b`).
+
+- zencodecs: adopt zenpixels 0.6 checked descriptors and the paired streaming framework (`a43a0969`). JPEG metadata getters and allocation-free view reborrows preserve native row data (`3b4ed7de`); borrowed pending jobs retain async `Send` support (`714f1a09`).
+- Use repository-owned Rust CI setup and reusable gates so public PRs can start the existing validation matrix. Test commands, platform coverage and strict lint behavior are retained.
+- Keep six standalone consumer lockfiles and pin guards aligned with the reviewed AVIF/MP4 and JPEG revisions (`513cb0be`). Metadata services use the public limit-error path (`98804c20`), preserving rejection variants and limits. Full root validation remains blocked on compatible GIF, resize and optional JXL dependencies.
 
 - zencodecs: HDR pixels for a target with neither HDR nor CICP now tone-map by default, and the `tonemap` feature is on by default. `ToneMapPolicy::Preserve` keeps the old refusal, and strict encode policy still refuses. Jobs always have it.
 - `PipelineRows` follows the core row-source trait's optional borrowed Pulse

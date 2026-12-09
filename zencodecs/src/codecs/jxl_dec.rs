@@ -1,45 +1,95 @@
-//! JXL decode adapter -- delegates to zenjxl via trait interface.
+//! JPEG XL decode and admission via the typed zenjxl adapter.
 
 use alloc::borrow::Cow;
+use alloc::boxed::Box;
 
+use crate::config::CodecConfig;
+use crate::dyn_dispatch::DecodeParams;
 use crate::error::Result;
-use crate::limits::to_resource_limits;
-use crate::{
-    CodecError, DecodeJob, DecodeOutput, DecoderConfig, ImageFormat, ImageInfo, Limits, SharedPulse,
-};
-use whereat::{ResultAtExt, at_crate};
-use zencodec::decode::Decode;
+use crate::info::PROBE_CAP;
+use crate::{CodecError, DecodeJob, DecodeOutput, DecoderConfig, ImageFormat, ImageInfo, Limits};
+use whereat::{At, ResultAtExt, at, at_crate};
+use zencodec::decode::{Decode, OutputInfo};
+use zencodec::errors::{ErrorCategory, ImageError, ResourceError};
+use zenjxl::{JxlDecodeJob, JxlDecoderConfig};
 
-/// Probe JXL metadata without decoding pixels.
-pub(crate) fn probe(data: &[u8]) -> Result<ImageInfo> {
-    let dec = zenjxl::JxlDecoderConfig::new();
-    let job = dec.job();
-    at_crate!(job.probe(data)).map_err_at(|e| CodecError::from_codec(ImageFormat::Jxl, e))
+pub(crate) fn build_decoder(config: Option<&CodecConfig>) -> JxlDecoderConfig {
+    config
+        .and_then(|config| config.jxl_decoder.as_deref())
+        .cloned()
+        .unwrap_or_default()
 }
 
-/// Decode JXL to pixels.
-pub(crate) fn decode(
+fn job(config: JxlDecoderConfig, params: &DecodeParams<'_>) -> Result<JxlDecodeJob> {
+    let mut job = config.job().with_pulse(params.pulse.clone());
+    if let Some(limits) = params.limits {
+        job = job.with_limits(*limits);
+    }
+    if let Some(policy) = params.decode_policy {
+        job.try_set_policy(policy)
+            .map_err(|e| at!(CodecError::from_codec(ImageFormat::Jxl, e)))?;
+    }
+    Ok(job)
+}
+
+/// Use the same configured job on both attempts. Short input is the only
+/// reason to retry, since a larger slice cannot resolve other refusals.
+fn probe_capped<T>(
     data: &[u8],
     limits: Option<&Limits>,
-    pulse: SharedPulse,
-    decode_policy: Option<zencodec::decode::DecodePolicy>,
-    extract_gain_map: bool,
-) -> Result<DecodeOutput> {
-    let dec = zenjxl::JxlDecoderConfig::new();
-    let mut job = dec.job();
-    if extract_gain_map {
-        job = job.with_extract_gain_map(true);
+    probe: impl Fn(&[u8]) -> core::result::Result<T, At<zencodec::CodecError>>,
+) -> Result<(T, bool)> {
+    if let Some(limits) = limits {
+        limits.check_input_size(data.len() as u64).map_err(|e| {
+            at!(CodecError::from_codec(
+                ImageFormat::Jxl,
+                zencodec::CodecError::from_parts(
+                    Some("zenjxl"),
+                    ErrorCategory::Resource(ResourceError::Limits(e.kind())),
+                    Box::new(e),
+                )
+            ))
+        })?;
     }
-    if let Some(lim) = limits {
-        job = job.with_limits(to_resource_limits(lim));
+    let wrap = |error| CodecError::from_codec(ImageFormat::Jxl, error);
+    if data.len() > PROBE_CAP {
+        match at_crate!(probe(&data[..PROBE_CAP])) {
+            Err(error)
+                if error.error().category() == ErrorCategory::Image(ImageError::UnexpectedEof) => {}
+            result => return result.map(|info| (info, false)).map_err_at(wrap),
+        }
     }
-    job = job.with_pulse(pulse);
-    if let Some(dp) = decode_policy {
-        // Refuse a policy the codec cannot enforce instead of ignoring it.
-        job.try_set_policy(dp)
-            .map_err(|e| whereat::at!(CodecError::from_codec(ImageFormat::Jxl, e)))?;
+    at_crate!(probe(data))
+        .map(|info| (info, data.len() > PROBE_CAP))
+        .map_err_at(wrap)
+}
+
+pub(crate) fn probe(params: &DecodeParams<'_>) -> Result<ImageInfo> {
+    let config = build_decoder(params.codec_config);
+    let job = job(config, params)?;
+    let (mut info, retried) = probe_capped(params.data, params.limits, |data| job.probe(data))?;
+    if retried {
+        info.warnings.push(alloc::format!(
+            "metadata located beyond {}KB fast-probe cap; required full scan",
+            PROBE_CAP / 1024
+        ));
     }
-    let decoder = at_crate!(job.decoder(Cow::Borrowed(data), &[]))
+    Ok(info)
+}
+
+pub(crate) fn output_info(
+    config: &JxlDecoderConfig,
+    params: &DecodeParams<'_>,
+) -> Result<OutputInfo> {
+    let job = job(config.clone(), params)?;
+    let (info, _) = probe_capped(params.data, params.limits, |data| job.output_info(data))?;
+    Ok(info)
+}
+
+pub(crate) fn decode(params: &DecodeParams<'_>) -> Result<DecodeOutput> {
+    let config = build_decoder(params.codec_config);
+    let job = job(config, params)?.with_extract_gain_map(params.extract_gain_map);
+    let decoder = at_crate!(job.decoder(Cow::Borrowed(params.data), params.preferred))
         .map_err_at(|e| CodecError::from_codec(ImageFormat::Jxl, e))?;
     at_crate!(decoder.decode()).map_err_at(|e| CodecError::from_codec(ImageFormat::Jxl, e))
 }

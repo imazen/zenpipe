@@ -7,8 +7,8 @@
 //!
 //! See `docs/hdr-per-codec.md` for the full per-codec test plan.
 //!
-//! Real HDR fixtures live in `/mnt/v/GitHub/codec-corpus/jxl/features/` and
-//! are exercised by the `--ignored` tests at the bottom of this file.
+//! Set `ZENPIPE_JXL_FIXTURE_DIR` to the codec-corpus checkout's `jxl/features`
+//! directory, then run the corpus tests with `--ignored jxl_hdr_`.
 
 #![cfg(feature = "jxl-decode")]
 // Most fixtures and imports serve the `jxl-encode` tests; with only
@@ -19,13 +19,46 @@
 use imgref::{ImgRef, ImgVec};
 #[cfg(feature = "jxl-encode")]
 use rgb::{Rgb, Rgba};
-use zencodecs::DecodeRequest;
 #[cfg(feature = "jxl-encode")]
 use zencodecs::ImageFormat;
+use zencodecs::config::CodecConfig;
+use zencodecs::{DecodeRequest, JxlCodestreamLevel, JxlDecoderConfig};
 #[cfg(feature = "jxl-encode")]
 use zencodecs::{EncodeRequest, Metadata};
 #[cfg(feature = "jxl-encode")]
-use zenpixels::PixelSlice;
+use zenpixels::{ColorSpace, PixelView};
+
+fn level10_still() -> CodecConfig {
+    CodecConfig::default().with_jxl_decoder(
+        JxlDecoderConfig::new().with_max_still_codestream_level(JxlCodestreamLevel::Level10),
+    )
+}
+
+fn assert_native_limit(
+    error: &(dyn std::error::Error + 'static),
+    resource: &str,
+    actual: u64,
+    limit: u64,
+) {
+    let Some(zenjxl::JxlError::Decode(native)) = zencodec::find_cause::<zenjxl::JxlError>(error)
+    else {
+        panic!("missing native JXL refusal: {error:?}");
+    };
+    assert_eq!(
+        native.to_string(),
+        format!("Security limit exceeded: {resource} is {actual}, limit is {limit}")
+    );
+}
+
+fn assert_strict_still_refusal(bytes: &[u8], resource: &str) {
+    for error in [
+        DecodeRequest::new(bytes).probe().unwrap_err(),
+        DecodeRequest::new(bytes).estimate().unwrap_err(),
+        DecodeRequest::new(bytes).decode_full_frame().unwrap_err(),
+    ] {
+        assert_native_limit(&error, resource, 32, 16);
+    }
+}
 
 // ─── Inline fixtures ─────────────────────────────────────────────────────
 
@@ -85,11 +118,11 @@ fn encode_jxl_rgb8(img: ImgRef<'_, Rgb<u8>>, quality: f32) -> Vec<u8> {
 
 #[cfg(feature = "jxl-encode")]
 fn encode_jxl_with_meta(img: ImgRef<'_, Rgb<u8>>, meta: Metadata, quality: f32) -> Vec<u8> {
-    let typed: PixelSlice<'_, Rgb<u8>> = PixelSlice::from(img);
+    let view = PixelView::from_imgref(img, ColorSpace::SRGB).expect("from_imgref");
     EncodeRequest::new(ImageFormat::Jxl)
         .with_quality(quality)
         .with_metadata(meta)
-        .encode(typed.erase(), false)
+        .encode(view)
         .expect("encode JXL with metadata")
         .into_vec()
 }
@@ -122,6 +155,18 @@ fn jxl_rgb8_round_trip_dimensions_preserved() {
     assert_eq!(decoded.info().width, 48);
     assert_eq!(decoded.info().height, 32);
     assert_eq!(decoded.info().format, ImageFormat::Jxl);
+
+    let strict = DecodeRequest::new(&bytes);
+    let config = level10_still();
+    let opted_in = DecodeRequest::new(&bytes).with_codec_config(&config);
+    assert_eq!(
+        strict.probe().unwrap().width,
+        opted_in.probe().unwrap().width
+    );
+    assert_eq!(
+        strict.estimate().unwrap().peak_memory_bytes_est(),
+        opted_in.estimate().unwrap().peak_memory_bytes_est()
+    );
 }
 
 #[cfg(feature = "jxl-encode")]
@@ -144,14 +189,19 @@ fn jxl_quality_parameter_changes_size() {
 #[test]
 fn jxl_rgb_f32_hdr_encode_decode_round_trip() {
     let img = rgb_f32_gradient(32, 32, 4.0);
-    let typed: PixelSlice<'_, Rgb<f32>> = PixelSlice::from(img.as_ref());
+    let view = PixelView::from_imgref(img.as_ref(), ColorSpace::LINEAR_SRGB).expect("from_imgref");
     let bytes = EncodeRequest::new(ImageFormat::Jxl)
         .with_quality(95.0)
-        .encode(typed.erase(), false)
+        .encode(view)
         .expect("encode JXL HDR f32")
         .into_vec();
 
-    let decoded = decode_full(&bytes);
+    assert_strict_still_refusal(&bytes, "bits_per_sample");
+    let config = level10_still();
+    let decoded = DecodeRequest::new(&bytes)
+        .with_codec_config(&config)
+        .decode_full_frame()
+        .expect("decode explicitly admitted HDR still");
     assert_eq!(decoded.info().width, 32);
     assert_eq!(decoded.info().height, 32);
     // JXL preserves bit depth in the codestream — the decoded bit depth
@@ -165,14 +215,20 @@ fn jxl_rgb_f32_hdr_encode_decode_round_trip() {
 #[test]
 fn jxl_rgba_f32_hdr_encode_decode_round_trip() {
     let img = rgba_f32_gradient(16, 16, 2.5);
-    let typed: PixelSlice<'_, Rgba<f32>> = PixelSlice::from(img.as_ref());
+    let view =
+        PixelView::from_imgref(img.as_ref(), ColorSpace::LINEAR_SRGB_ALPHA).expect("from_imgref");
     let bytes = EncodeRequest::new(ImageFormat::Jxl)
         .with_quality(95.0)
-        .encode(typed.erase(), true)
+        .encode(view)
         .expect("encode JXL HDR rgba f32")
         .into_vec();
 
-    let decoded = decode_full(&bytes);
+    assert_strict_still_refusal(&bytes, "bits_per_sample");
+    let config = level10_still();
+    let decoded = DecodeRequest::new(&bytes)
+        .with_codec_config(&config)
+        .decode_full_frame()
+        .expect("decode explicitly admitted HDR still");
     assert_eq!(decoded.info().width, 16);
     assert_eq!(decoded.info().height, 16);
     assert!(
@@ -199,11 +255,11 @@ fn jxl_rejects_malformed_icc_at_encode_or_decode() {
     let icc = synthetic_icc(256);
     let meta = Metadata::none().with_icc(icc);
 
-    let typed: PixelSlice<'_, Rgb<u8>> = PixelSlice::from(img.as_ref());
+    let view = PixelView::from_imgref(img.as_ref(), ColorSpace::SRGB).expect("from_imgref");
     let encode_result = EncodeRequest::new(ImageFormat::Jxl)
         .with_quality(80.0)
         .with_metadata(meta)
-        .encode(typed.erase(), false);
+        .encode(view);
 
     match encode_result {
         Err(_) => {
@@ -367,7 +423,7 @@ fn jxl_gainmap_round_trip_inverse_direction() {
             gain_map: &gm_jpeg.gain_map,
             metadata: &gm_jpeg.metadata,
         })
-        .encode(pixels, false)
+        .encode(pixels)
         .expect("encode JXL with gain map");
 
     // Decode the JXL gain map back out.
@@ -380,7 +436,7 @@ fn jxl_gainmap_round_trip_inverse_direction() {
     // inverted (JXL convention is base_is_hdr=true). Assert we get
     // *some* consistent direction and the metadata is non-trivial.
     assert!(
-        gm_jxl.metadata.alternate_hdr_headroom > 0.0,
+        gm_jxl.metadata.alternate_hdr_headroom().to_f64() > 0.0,
         "round-tripped gain map must declare positive HDR headroom"
     );
 }
@@ -393,14 +449,23 @@ fn jxl_gainmap_round_trip_inverse_direction() {
 //                     → BT.2020 primaries + HLG transfer + identity matrix.
 // `pq_gradient.jxl`:  1088×64, 16-bit, CICP (1, 16, 0, true) → BT.709 + PQ.
 
-const HDR_PQ_JXL_FIXTURE: &str = "/mnt/v/GitHub/codec-corpus/jxl/features/hdr_pq_test.jxl";
-const HDR_HLG_JXL_FIXTURE: &str = "/mnt/v/GitHub/codec-corpus/jxl/features/hdr_hlg_test.jxl";
+fn hdr_fixture(file: &str) -> Vec<u8> {
+    let dir = std::env::var_os("ZENPIPE_JXL_FIXTURE_DIR").expect(
+        "set ZENPIPE_JXL_FIXTURE_DIR to the jxl/features directory of your codec-corpus checkout",
+    );
+    let path = std::path::Path::new(&dir).join(file);
+    std::fs::read(&path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
+}
 
 #[ignore = "needs codec-corpus JXL features corpus; run with cargo test -- --ignored"]
 #[test]
 fn jxl_hdr_pq_fixture_surfaces_rec2020_primaries_and_pq_transfer() {
-    let bytes = std::fs::read(HDR_PQ_JXL_FIXTURE).expect("HDR PQ JXL fixture must be present");
-    let info = zencodecs::from_bytes_with_registry(&bytes, &zencodecs::AllowedFormats::all())
+    let bytes = hdr_fixture("hdr_pq_test.jxl");
+    assert_strict_still_refusal(&bytes, "modular buffer bits");
+    let config = level10_still();
+    let info = DecodeRequest::new(&bytes)
+        .with_codec_config(&config)
+        .probe()
         .expect("probe JXL HDR PQ");
     let cicp = info.source_color.cicp.expect("JXL must surface CICP");
     assert_eq!(
@@ -419,8 +484,12 @@ fn jxl_hdr_pq_fixture_surfaces_rec2020_primaries_and_pq_transfer() {
 #[ignore = "needs codec-corpus JXL features corpus; run with cargo test -- --ignored"]
 #[test]
 fn jxl_hdr_hlg_fixture_surfaces_hlg_transfer() {
-    let bytes = std::fs::read(HDR_HLG_JXL_FIXTURE).expect("HDR HLG JXL fixture must be present");
-    let info = zencodecs::from_bytes_with_registry(&bytes, &zencodecs::AllowedFormats::all())
+    let bytes = hdr_fixture("hdr_hlg_test.jxl");
+    assert_strict_still_refusal(&bytes, "modular buffer bits");
+    let config = level10_still();
+    let info = DecodeRequest::new(&bytes)
+        .with_codec_config(&config)
+        .probe()
         .expect("probe JXL HDR HLG");
     let cicp = info.source_color.cicp.expect("JXL must surface CICP");
     assert_eq!(
@@ -433,18 +502,245 @@ fn jxl_hdr_hlg_fixture_surfaces_hlg_transfer() {
 #[ignore = "needs codec-corpus JXL features corpus; run with cargo test -- --ignored"]
 #[test]
 fn jxl_hdr_fixture_decode_preserves_10bit_pixel_width() {
-    use zenpixels::ChannelType;
-    let bytes = std::fs::read(HDR_PQ_JXL_FIXTURE).expect("HDR PQ JXL fixture must be present");
+    use zenpixels::SampleType;
+    let bytes = hdr_fixture("hdr_pq_test.jxl");
+    let config = level10_still();
     let decoded = DecodeRequest::new(&bytes)
+        .with_codec_config(&config)
         .decode_full_frame()
         .expect("decode HDR PQ JXL");
-    let desc = decoded.pixels().descriptor();
+    let pixels = decoded.pixels();
+    let fmt = pixels.format();
     // zenjxl decode preserves bit depth: 10-bit source surfaces as U16.
     // Verified empirically via probe.
     assert_ne!(
-        desc.channel_type(),
-        ChannelType::U8,
+        fmt.layout().sample(),
+        SampleType::U8,
         "10-bit HDR JXL must not narrow to U8; got {:?}",
-        desc.channel_type()
+        fmt.layout().sample()
     );
+}
+
+#[cfg(feature = "jxl-encode")]
+#[test]
+fn jxl_capped_probe_retains_level_limits_and_stop() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use zencodec::errors::{ErrorCategory, LimitKind, ResourceError};
+    use zencodec::how_far::{Stop, StopOnly, StopReason};
+    use zencodecs::{CodecError, Limits, SharedPulse};
+
+    struct StopAfterOne(AtomicUsize, StopReason);
+    impl Stop for StopAfterOne {
+        fn check(&self) -> Result<(), StopReason> {
+            if self.0.fetch_add(1, Ordering::Relaxed) == 0 {
+                Ok(())
+            } else {
+                Err(self.1)
+            }
+        }
+    }
+
+    let img = rgb_f32_gradient(32, 32, 4.0);
+    let view = PixelView::from_imgref(img.as_ref(), ColorSpace::LINEAR_SRGB).unwrap();
+    let bytes = EncodeRequest::new(ImageFormat::Jxl)
+        .with_quality(95.0)
+        .encode(view)
+        .unwrap()
+        .into_vec();
+
+    // Insert a real padding box before the encoded codestream.
+    let mut padded =
+        b"\x00\x00\x00\x0cJXL \x0d\x0a\x87\x0a\x00\x00\x00\x14ftypjxl \x00\x00\x00\x00jxl "
+            .to_vec();
+    let prefix_cap = 256 * 1024;
+    padded.extend_from_slice(&(prefix_cap as u32).to_be_bytes());
+    padded.extend_from_slice(b"free");
+    padded.resize(padded.len() + prefix_cap - 8, 0);
+    if bytes.starts_with(b"\xff\x0a") {
+        padded.extend_from_slice(&u32::try_from(bytes.len() + 8).unwrap().to_be_bytes());
+        padded.extend_from_slice(b"jxlc");
+        padded.extend_from_slice(&bytes);
+    } else {
+        assert_eq!(&bytes[..32], &padded[..32]);
+        padded.extend_from_slice(&bytes[32..]);
+    }
+
+    let config = level10_still();
+    let request = |data| DecodeRequest::new(data).with_codec_config(&config);
+    let original = request(&bytes).probe().unwrap();
+    let info = request(&padded).probe().unwrap();
+    assert_eq!((info.width, info.height), (original.width, original.height));
+    assert_eq!(info.source_color.bit_depth, Some(32));
+    assert!(
+        info.warnings
+            .iter()
+            .any(|warning| warning.contains("fast-probe cap"))
+    );
+    assert_eq!(
+        request(&padded).estimate().unwrap().peak_memory_bytes_est(),
+        request(&bytes).estimate().unwrap().peak_memory_bytes_est()
+    );
+    let decoded = request(&padded).decode_full_frame().unwrap();
+    assert_eq!(
+        (decoded.width(), decoded.height()),
+        (info.width, info.height)
+    );
+    assert_eq!(
+        decoded.pixel_format().layout().sample(),
+        zenpixels::SampleType::F32
+    );
+    assert_eq!(
+        zencodecs::decode_info_with_config(&padded, Some(&config))
+            .unwrap()
+            .source_color
+            .bit_depth,
+        Some(32)
+    );
+
+    let strict = DecodeRequest::new(&padded).probe().unwrap_err();
+    assert_native_limit(&strict, "bits_per_sample", 32, 16);
+
+    let capped = || {
+        request(&padded).with_limits(Limits::none().with_max_input_bytes(padded.len() as u64 - 1))
+    };
+    for error in [
+        capped().probe().unwrap_err(),
+        capped().estimate().unwrap_err(),
+    ] {
+        let native = zencodec::find_cause::<zencodec::CodecError>(&error).unwrap();
+        assert_eq!(
+            native.category(),
+            ErrorCategory::Resource(ResourceError::Limits(LimitKind::InputSize))
+        );
+        let source = zencodec::find_cause::<zencodec::LimitExceeded>(&error).unwrap();
+        assert!(matches!(
+            source,
+            zencodec::LimitExceeded::InputSize { actual, max }
+                if *actual == padded.len() as u64 && *max + 1 == *actual
+        ));
+    }
+    for reason in [StopReason::Cancelled, StopReason::TimedOut] {
+        let stopped = || {
+            request(&padded).with_pulse(SharedPulse::new(StopOnly::new(StopAfterOne(
+                AtomicUsize::new(0),
+                reason,
+            ))))
+        };
+        for error in [
+            stopped().probe().unwrap_err(),
+            stopped().estimate().unwrap_err(),
+        ] {
+            assert!(matches!(error.error(), CodecError::Stopped(actual) if *actual == reason));
+        }
+    }
+}
+
+#[cfg(feature = "jxl-encode")]
+#[test]
+fn jxl_animation_admission_is_separate_from_still_admission() {
+    use std::num::NonZeroU64;
+
+    use zencodec::animation::FrameDuration;
+    use zencodec::encode::{AnimationFrameEncoder, EncodeJob, EncoderConfig, Fidelity};
+    use zencodec::how_far::{Stop, StopOnly, StopReason};
+    use zencodecs::{CodecError, Limits, SharedPulse};
+    use zenpixels::{PixelBuf, PixelFormat};
+
+    struct Stopped(StopReason);
+    impl Stop for Stopped {
+        fn check(&self) -> Result<(), StopReason> {
+            Err(self.0)
+        }
+    }
+
+    let frames: [Vec<Rgb<u16>>; 2] = [0, 10_000].map(|base| {
+        (0..16)
+            .map(|i| Rgb {
+                r: base + i * 17,
+                g: 257 + i * 19,
+                b: 62_003 - i * 263,
+            })
+            .collect()
+    });
+    let duration = FrameDuration::from_millis(50);
+    let mut encoder = zenjxl::JxlEncoderConfig::new()
+        .with_fidelity(Fidelity::Lossless)
+        .job()
+        .animation_frame_encoder()
+        .unwrap();
+    let frames =
+        frames.map(|data| PixelBuf::from_typed(data, 4, 4, PixelFormat::RGB16_SRGB).unwrap());
+    for frame in &frames {
+        encoder.push_frame(frame.as_view(), duration, None).unwrap();
+    }
+    let bytes = encoder.finish(None).unwrap().into_vec();
+    let still_only = level10_still();
+    for request in [
+        DecodeRequest::new(&bytes),
+        DecodeRequest::new(&bytes).with_codec_config(&still_only),
+    ] {
+        let error = request.animation_frame_decoder().unwrap_err();
+        assert_native_limit(&error, "modular buffer bits", 32, 16);
+    }
+    let animation = |headers| {
+        CodecConfig::default().with_jxl_decoder(
+            JxlDecoderConfig::new().with_level10_animation(NonZeroU64::new(headers).unwrap()),
+        )
+    };
+    let exact = animation(2);
+    let request = || DecodeRequest::new(&bytes).with_codec_config(&exact);
+    assert_native_limit(
+        &request().probe().unwrap_err(),
+        "modular buffer bits",
+        32,
+        16,
+    );
+    let input_bytes = bytes.len() as u64;
+    let at_cap = Limits::none().with_max_input_bytes(input_bytes);
+    for limits in [Limits::none(), at_cap] {
+        let mut decoder = request()
+            .with_limits(limits)
+            .animation_frame_decoder()
+            .unwrap();
+        assert_eq!((decoder.info().width, decoder.info().height), (4, 4));
+        for (index, expected) in frames.iter().enumerate() {
+            let frame = decoder.render_next_frame_owned(None).unwrap().unwrap();
+            assert_eq!(frame.frame_index(), index as u32);
+            assert_eq!(frame.duration(), duration);
+            assert_eq!(frame.pixels().format().layout(), expected.format().layout());
+            assert_eq!(
+                frame.pixels().to_contiguous_bytes().unwrap(),
+                expected.as_view().to_contiguous_bytes().unwrap()
+            );
+        }
+        assert!(decoder.render_next_frame_owned(None).unwrap().is_none());
+    }
+
+    let over_cap = request()
+        .with_limits(Limits::none().with_max_input_bytes(input_bytes - 1))
+        .animation_frame_decoder()
+        .unwrap_err();
+    assert!(matches!(
+        zencodec::find_cause::<zencodec::LimitExceeded>(&over_cap),
+        Some(zencodec::LimitExceeded::InputSize { actual, max })
+            if *actual == input_bytes && *max == input_bytes - 1
+    ));
+    for reason in [StopReason::Cancelled, StopReason::TimedOut] {
+        let error = request()
+            .with_limits(at_cap)
+            .with_pulse(SharedPulse::new(StopOnly::new(Stopped(reason))))
+            .animation_frame_decoder()
+            .unwrap_err();
+        assert!(matches!(error.error(), CodecError::Stopped(actual) if *actual == reason));
+    }
+    let short = animation(1);
+    let mut decoder = DecodeRequest::new(&bytes)
+        .with_codec_config(&short)
+        .animation_frame_decoder()
+        .unwrap();
+    for _ in 0..2 {
+        let error = decoder.render_next_frame_owned(None).unwrap_err();
+        assert_native_limit(error.as_ref(), "frame_headers", 2, 1);
+    }
 }

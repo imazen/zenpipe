@@ -66,16 +66,16 @@ impl TracingSource {
         let width = upstream.width();
         let height = upstream.height();
         let format = upstream.format();
-        let buf = StripBuf::new(width, 16u32.min(height), format);
+        let buf = StripBuf::new(width, 16u32.min(height), format.clone());
+        #[cfg(feature = "std")]
+        let bpp = format.layout().bytes_per_pixel();
 
         Self {
             upstream,
             buf,
             #[cfg(feature = "std")]
             dump_buf: if dump_path.is_some() {
-                Some(Vec::with_capacity(
-                    width as usize * height as usize * format.bytes_per_pixel(),
-                ))
+                Some(Vec::with_capacity(width as usize * height as usize * bpp))
             } else {
                 None
             },
@@ -144,16 +144,15 @@ impl Source for TracingSource {
 
         match upstream_strip {
             Some(strip) => {
-                let rows = strip.rows();
-                let stride = strip.stride();
-                let data = strip.as_strided_bytes();
+                let rows = strip.height();
+                let bpp = self.format.layout().bytes_per_pixel();
 
                 // Record timing.
                 #[cfg(feature = "std")]
                 if let (Some(timing_arc), Some(start)) = (&self.timing, start) {
                     let elapsed = start.elapsed();
-                    let bytes = (u64::from(self.width) * u64::from(rows))
-                        .saturating_mul(self.format.bytes_per_pixel() as u64);
+                    let bytes =
+                        (u64::from(self.width) * u64::from(rows)).saturating_mul(bpp as u64);
                     let mut t = timing_arc.lock().unwrap_or_else(PoisonError::into_inner);
                     // Commit the event before advancing its counters. Saturation keeps
                     // timing arithmetic from interrupting the update.
@@ -178,8 +177,8 @@ impl Source for TracingSource {
                 if let Some(acct) = self.memory.as_mut()
                     && !acct.charged
                 {
-                    let strip_bytes = (u64::from(self.width) * u64::from(rows))
-                        .saturating_mul(self.format.bytes_per_pixel() as u64);
+                    let strip_bytes =
+                        (u64::from(self.width) * u64::from(rows)).saturating_mul(bpp as u64);
                     let strip =
                         alloc::format!("+strip {} {}x{} rows", acct.label, self.width, rows);
                     let materialize = (acct.materialize_bytes > 0)
@@ -197,18 +196,16 @@ impl Source for TracingSource {
                 // Accumulate for dump if active.
                 #[cfg(feature = "std")]
                 if let Some(ref mut dump) = self.dump_buf {
-                    dump.extend_from_slice(data);
+                    for r in 0..rows {
+                        dump.extend_from_slice(strip.row(r));
+                    }
                 }
 
                 // Copy to our buffer for re-emission (row by row).
                 self.buf.reset();
-                self.buf.reconfigure(self.width, rows, self.format);
+                self.buf.reconfigure(self.width, rows, self.format.clone());
                 for r in 0..rows {
-                    let row_start = r as usize * stride;
-                    let row_end = row_start + self.width as usize * self.format.bytes_per_pixel();
-                    if row_end <= data.len() {
-                        self.buf.push_row(&data[row_start..row_end]);
-                    }
+                    self.buf.push_row(strip.row(r));
                 }
 
                 Ok(Some(self.buf.as_strip()))
@@ -243,10 +240,10 @@ impl Source for TracingSource {
     }
 
     fn format(&self) -> PixelFormat {
-        self.format
+        self.format.clone()
     }
-    fn color_context(&self) -> Option<alloc::sync::Arc<zenpixels::ColorContext>> {
-        self.upstream.color_context()
+    fn color_origin(&self) -> Option<zenpixels::ColorOrigin> {
+        self.upstream.color_origin()
     }
 }
 
@@ -267,7 +264,7 @@ impl TracingSource {
             let _ = std::fs::create_dir_all(parent);
         }
 
-        let bpp = self.format.bytes_per_pixel();
+        let bpp = self.format.layout().bytes_per_pixel();
         let stride = self.width as usize * bpp;
         let actual_rows = data.len() / stride.max(1);
 

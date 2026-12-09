@@ -4,7 +4,7 @@
 use zencodec::ImageFormat;
 use zencodecs::{BoolKeep, CodecIntent, DecodeRequest, EncodeRequest, FormatChoice};
 use zenpipe::job::{CmsMode, ImageJob};
-use zenpixels::{PixelDescriptor, PixelSlice};
+use zenpixels::PixelView;
 
 #[test]
 fn png16_identity_job_preserves_every_sample() {
@@ -23,23 +23,23 @@ fn png16_identity_job_preserves_every_sample() {
                 .copy_from_slice(&sample.to_ne_bytes());
         }
     }
-    let pixels = PixelSlice::new(
+    let pixels = PixelView::new(
         &storage,
         width as u32,
         height as u32,
         stride,
-        PixelDescriptor::RGBA16_SRGB,
+        &zenpixels::formats::RGBA16_SRGB,
     )
     .unwrap();
     let input = EncodeRequest::new(ImageFormat::Png)
         .with_lossless(true)
-        .encode(pixels.clone(), true)
+        .encode(pixels.clone())
         .expect("16-bit PNG fixture")
         .into_vec();
     let baseline = DecodeRequest::new(&input).decode_full_frame().unwrap();
     assert_eq!(
-        baseline.pixels().descriptor().channel_type(),
-        zenpixels::ChannelType::U16
+        baseline.pixels().format().layout().sample(),
+        zenpixels::SampleType::U16
     );
     for y in 0..height {
         assert_eq!(baseline.pixels().row(y as u32), pixels.row(y as u32));
@@ -48,17 +48,17 @@ fn png16_identity_job_preserves_every_sample() {
         .add_input(0, input)
         .add_output(1)
         .with_cms(CmsMode::Preserve)
-        .with_intent(CodecIntent {
-            format: Some(FormatChoice::Specific(ImageFormat::Png)),
-            lossless: Some(BoolKeep::True),
-            ..Default::default()
-        })
+        .with_intent(
+            CodecIntent::new()
+                .with_format(FormatChoice::Specific(ImageFormat::Png))
+                .with_lossless(BoolKeep::True),
+        )
         .run()
         .expect("lossless identity job");
     let output = DecodeRequest::new(&result.encode_results[0].bytes)
         .decode_full_frame()
         .unwrap();
-    assert_eq!(output.pixels().descriptor(), baseline.pixels().descriptor());
+    assert_eq!(output.pixels().format(), baseline.pixels().format());
     for y in 0..height {
         assert_eq!(
             output.pixels().row(y as u32),

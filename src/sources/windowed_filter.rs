@@ -105,8 +105,8 @@ impl WindowedFilterSource {
     ) -> crate::PipeResult<Self> {
         if upstream.format() != format::RGBAF32_LINEAR {
             return Err(at!(PipeError::FormatMismatch {
-                expected: format::RGBAF32_LINEAR,
-                got: upstream.format(),
+                expected: Box::new(format::RGBAF32_LINEAR),
+                got: Box::new(upstream.format()),
             }));
         }
 
@@ -220,10 +220,12 @@ impl WindowedFilterSource {
             return Ok(None);
         };
 
+        use crate::strip::BufferResultExt as _;
+        let (bytes, stride) = strip.to_strided_bytes().pipe_err()?;
         let mut pending = PendingStrip {
-            data: strip.as_strided_bytes().to_vec(),
-            stride: strip.stride(),
-            total_rows: strip.rows(),
+            data: bytes.into_owned(),
+            stride,
+            total_rows: strip.height(),
             next_row: 0,
         };
 

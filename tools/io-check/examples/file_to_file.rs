@@ -3,12 +3,12 @@
 //! `cargo run -p zenpipe-io-check --example file_to_file -- in.jpg out.png`
 use zencodec::CodecSet;
 use zencodec::encode::EncoderConfig;
-use zencodec::operation::{DecodeRequest, PolicySet};
+use zencodec::operation::{DecodeOptions as CodecDecodeOptions, PolicySet};
 use zencodec::storage::StorageBudget;
 use zencodec_io::destination::SeekBack;
 use zencodec_io::row_encode::{self, Options};
 use zencodec_io::{DriveOptions, FileReadAt};
-use zenpipe::io::{DecodeOptions, DecodeSource, PipelineRows};
+use zenpipe::io::{DecodeSource, PipelineRows, SourceOptions};
 
 fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let args: Vec<String> = std::env::args().collect();
@@ -20,10 +20,10 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .with_decoder(zenpng::PngDecoderConfig::new());
     let source = DecodeSource::new(
         &codecs,
-        &DecodeRequest::new(),
+        &CodecDecodeOptions::new(),
         FileReadAt::open(input)?,
         PolicySet::new(),
-        DecodeOptions::new(StorageBudget::new(256 << 20, 64))
+        SourceOptions::new(StorageBudget::new(256 << 20, 64))
             .with_drive(DriveOptions::new(0, 1 << 20)),
     )?;
     let stats = source.stats();

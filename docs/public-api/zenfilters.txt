@@ -6,24 +6,24 @@
 # impls omitted; re-export duplicates annotated `[also: path]`.
 # DO NOT EDIT BY HAND — commit regenerated changes with the code.
 #
-# files: zenfilters.txt 979 lines (supported surface) | zenfilters.features.txt 852 added (features: experimental,local-darktable,local-fixtures,local-vips,serde,srgb-compat,srgb-filters,zennode,zenquant) | zenfilters.internal.txt 58 lines (66 hidden + 0 excluded-feature)
+# files: zenfilters.txt 1120 lines (supported surface) | zenfilters.features.txt 853 added (features: experimental,local-darktable,local-fixtures,local-vips,serde,srgb-compat,srgb-filters,zennode,zenquant) | zenfilters.internal.txt 65 lines (73 hidden + 0 excluded-feature)
 
 ## summary
 #
-#   pub modules                                13
-#   pub types (struct/enum/trait/alias)       121
-#   pub consts/statics                         32
+#   pub modules                                14
+#   pub types (struct/enum/trait/alias)       133
+#   pub consts/statics                         44
 #   free functions                             30
-#   inherent methods                          162
-#   struct fields                             360
-#   enum variants                             141
-#   trait roster entries (type × trait)       477
+#   inherent methods                          209
+#   struct fields                             400
+#   enum variants                             177
+#   trait roster entries (type × trait)       502
 #   conditional trait impls (verbatim)          1
-#   auto-trait-complete types                 112
+#   auto-trait-complete types                 118
 #   auto-trait exceptions                       4
 #
 # per-module pub lines:
-#   (root)                          160
+#   (root)                          220
 #   analysis                         37
 #   filter_compat                    45
 #   filters                         435
@@ -31,11 +31,12 @@
 #   metric_gate                       8
 #   param_schema                     60
 #   presets                          43
+#   recipe                           88
 #   regional                         36
 #   resize_pipeline                   2
 #   slider                           14
 
-## items (858 lines)
+## items (994 lines)
 
 pub mod zenfilters
 pub mod analysis
@@ -683,6 +684,73 @@ pub struct presets::PresetSigmoid
 pub presets::PresetSigmoid::contrast: f32
 pub presets::PresetSigmoid::skew: f32
 pub fn presets::builtin_presets() -> alloc::vec::Vec<presets::Preset>
+pub mod recipe
+pub recipe::FilterOp::Blur
+pub recipe::FilterOp::Blur::sigma: f32
+pub recipe::FilterOp::Clarity
+pub recipe::FilterOp::Clarity::amount: f32
+pub recipe::FilterOp::Clarity::sigma: f32
+pub recipe::FilterOp::Contrast
+pub recipe::FilterOp::Contrast::amount: f32
+pub recipe::FilterOp::Exposure
+pub recipe::FilterOp::Exposure::stops: f32
+pub recipe::FilterOp::Grayscale
+pub recipe::FilterOp::HighlightsShadows
+pub recipe::FilterOp::HighlightsShadows::highlights: f32
+pub recipe::FilterOp::HighlightsShadows::shadows: f32
+pub recipe::FilterOp::Invert
+pub recipe::FilterOp::Saturation
+pub recipe::FilterOp::Saturation::factor: f32
+pub recipe::FilterOp::Sepia
+pub recipe::FilterOp::Sepia::amount: f32
+pub recipe::FilterOp::Sharpen
+pub recipe::FilterOp::Sharpen::amount: f32
+pub recipe::FilterOp::Sharpen::sigma: f32
+pub recipe::FilterOp::Temperature
+pub recipe::FilterOp::Temperature::shift: f32
+pub recipe::FilterOp::Tint
+pub recipe::FilterOp::Tint::shift: f32
+pub recipe::FilterOp::Vibrance
+pub recipe::FilterOp::Vibrance::amount: f32
+pub recipe::FilterOp::Vibrance::protection: f32
+pub fn recipe::FilterOp::blur(f32) -> core::result::Result<Self, recipe::FilterRecipeError>
+pub fn recipe::FilterOp::clarity(f32, f32) -> core::result::Result<Self, recipe::FilterRecipeError>
+pub fn recipe::FilterOp::contrast(f32) -> core::result::Result<Self, recipe::FilterRecipeError>
+pub fn recipe::FilterOp::exposure(f32) -> core::result::Result<Self, recipe::FilterRecipeError>
+pub fn recipe::FilterOp::highlights_shadows(f32, f32) -> core::result::Result<Self, recipe::FilterRecipeError>
+pub fn recipe::FilterOp::saturation(f32) -> core::result::Result<Self, recipe::FilterRecipeError>
+pub fn recipe::FilterOp::sepia(f32) -> core::result::Result<Self, recipe::FilterRecipeError>
+pub fn recipe::FilterOp::sharpen(f32, f32) -> core::result::Result<Self, recipe::FilterRecipeError>
+pub fn recipe::FilterOp::temperature(f32) -> core::result::Result<Self, recipe::FilterRecipeError>
+pub fn recipe::FilterOp::tint(f32) -> core::result::Result<Self, recipe::FilterRecipeError>
+pub fn recipe::FilterOp::validate(&self) -> core::result::Result<(), recipe::FilterRecipeError>
+pub fn recipe::FilterOp::vibrance(f32, f32) -> core::result::Result<Self, recipe::FilterRecipeError>
+pub recipe::FilterRecipeError::NonFiniteParameter
+pub recipe::FilterRecipeError::OutOfRange(&'static str)
+pub recipe::FilterRecipeError::ZeroReferenceWidth
+pub recipe::FilterSupport::Point
+pub recipe::FilterSupport::Window
+pub recipe::FilterSupport::Window::max_radius: u32
+pub recipe::FilterSupport::Window::total_halo: u32
+pub fn recipe::FilterRecipe::new() -> Self
+pub fn recipe::FilterRecipe::ops(&self) -> &[recipe::FilterOp]
+pub fn recipe::FilterRecipe::prepare(&self, zenpixels::color::Primaries, zenpixels::hdr::DiffuseWhite, u32, u32, bool) -> core::result::Result<recipe::PreparedFilter, whereat::at::At<PipelineError>>
+pub fn recipe::FilterRecipe::push(&mut self, recipe::FilterOp) -> core::result::Result<(), recipe::FilterRecipeError>
+pub fn recipe::FilterRecipe::with_gamut_mapping(self, GamutMapping) -> Self
+pub fn recipe::FilterRecipe::with_op(self, recipe::FilterOp) -> core::result::Result<Self, recipe::FilterRecipeError>
+pub fn recipe::FilterRecipe::with_reference_width(self, u32) -> core::result::Result<Self, recipe::FilterRecipeError>
+pub fn recipe::FilterRecipe::with_working_space(self, WorkingSpace) -> Self
+pub recipe::FilterScratchQuote::full_frame_required: bool
+pub recipe::FilterScratchQuote::planar_bytes: u64
+pub recipe::FilterScratchQuote::strip_rows: u32
+pub fn recipe::PreparedFilter::apply_strided_with_pulse(&self, &[f32], usize, &mut [f32], usize, &mut FilterContext, core::option::Option<&dyn how_far::pulse::Pulse>) -> core::result::Result<(), whereat::at::At<PipelineError>>
+pub fn recipe::PreparedFilter::apply_with_pulse(&self, &[f32], &mut [f32], &mut FilterContext, core::option::Option<&dyn how_far::pulse::Pulse>) -> core::result::Result<(), whereat::at::At<PipelineError>>
+pub const fn recipe::PreparedFilter::diffuse_white(&self) -> zenpixels::hdr::DiffuseWhite [also: (root)]
+pub const fn recipe::PreparedFilter::dimensions(&self) -> (u32, u32) [also: (root)]
+pub const fn recipe::PreparedFilter::primaries(&self) -> zenpixels::color::Primaries [also: (root)]
+pub const fn recipe::PreparedFilter::scratch_quote(&self) -> recipe::FilterScratchQuote [also: (root)]
+pub const fn recipe::PreparedFilter::support(&self) -> recipe::FilterSupport [also: (root)]
+pub const fn recipe::PreparedFilter::total_workspace_bytes(&self) -> u64 [also: (root)]
 pub mod regional
 pub struct regional::RegionalComparison
 pub regional::RegionalComparison::aggregate: f32
@@ -741,8 +809,58 @@ pub fn slider::sharpen_noise_floor_to_slider(f32) -> f32
 #[non_exhaustive] pub enum ConvenienceError
 pub ConvenienceError::Convert(zenpixels_convert::error::ConvertError)
 pub ConvenienceError::Pipeline(PipelineError)
-pub ConvenienceError::UnsupportedLayout(zenpixels::descriptor::ChannelLayout)
-pub ConvenienceError::UnsupportedPrimaries(zenpixels::descriptor::ColorPrimaries)
+pub ConvenienceError::UnsupportedLayout(zenpixels::layout::ChannelOrder)
+pub ConvenienceError::UnsupportedPrimaries(zenpixels::color::Primaries)
+#[non_exhaustive] pub enum FilterOp [also: recipe]
+pub FilterOp::Blur
+pub FilterOp::Blur::sigma: f32
+pub FilterOp::Clarity
+pub FilterOp::Clarity::amount: f32
+pub FilterOp::Clarity::sigma: f32
+pub FilterOp::Contrast
+pub FilterOp::Contrast::amount: f32
+pub FilterOp::Exposure
+pub FilterOp::Exposure::stops: f32
+pub FilterOp::Grayscale
+pub FilterOp::HighlightsShadows
+pub FilterOp::HighlightsShadows::highlights: f32
+pub FilterOp::HighlightsShadows::shadows: f32
+pub FilterOp::Invert
+pub FilterOp::Saturation
+pub FilterOp::Saturation::factor: f32
+pub FilterOp::Sepia
+pub FilterOp::Sepia::amount: f32
+pub FilterOp::Sharpen
+pub FilterOp::Sharpen::amount: f32
+pub FilterOp::Sharpen::sigma: f32
+pub FilterOp::Temperature
+pub FilterOp::Temperature::shift: f32
+pub FilterOp::Tint
+pub FilterOp::Tint::shift: f32
+pub FilterOp::Vibrance
+pub FilterOp::Vibrance::amount: f32
+pub FilterOp::Vibrance::protection: f32
+pub fn recipe::FilterOp::blur(f32) -> core::result::Result<Self, recipe::FilterRecipeError>
+pub fn recipe::FilterOp::clarity(f32, f32) -> core::result::Result<Self, recipe::FilterRecipeError>
+pub fn recipe::FilterOp::contrast(f32) -> core::result::Result<Self, recipe::FilterRecipeError>
+pub fn recipe::FilterOp::exposure(f32) -> core::result::Result<Self, recipe::FilterRecipeError>
+pub fn recipe::FilterOp::highlights_shadows(f32, f32) -> core::result::Result<Self, recipe::FilterRecipeError>
+pub fn recipe::FilterOp::saturation(f32) -> core::result::Result<Self, recipe::FilterRecipeError>
+pub fn recipe::FilterOp::sepia(f32) -> core::result::Result<Self, recipe::FilterRecipeError>
+pub fn recipe::FilterOp::sharpen(f32, f32) -> core::result::Result<Self, recipe::FilterRecipeError>
+pub fn recipe::FilterOp::temperature(f32) -> core::result::Result<Self, recipe::FilterRecipeError>
+pub fn recipe::FilterOp::tint(f32) -> core::result::Result<Self, recipe::FilterRecipeError>
+pub fn recipe::FilterOp::validate(&self) -> core::result::Result<(), recipe::FilterRecipeError>
+pub fn recipe::FilterOp::vibrance(f32, f32) -> core::result::Result<Self, recipe::FilterRecipeError>
+#[non_exhaustive] pub enum FilterRecipeError [also: recipe]
+pub FilterRecipeError::NonFiniteParameter
+pub FilterRecipeError::OutOfRange(&'static str)
+pub FilterRecipeError::ZeroReferenceWidth
+#[non_exhaustive] pub enum FilterSupport [also: recipe]
+pub FilterSupport::Point
+pub FilterSupport::Window
+pub FilterSupport::Window::max_radius: u32
+pub FilterSupport::Window::total_halo: u32
 #[non_exhaustive] pub enum GamutMapping
 pub GamutMapping::Bypass
 pub GamutMapping::ChromaReduce
@@ -755,7 +873,7 @@ pub PipelineError::BufferSize
 pub PipelineError::BufferSize::actual: usize
 pub PipelineError::BufferSize::expected: usize
 pub PipelineError::Cancelled(enough::reason::StopReason)
-pub PipelineError::UnsupportedPrimaries(zenpixels::descriptor::ColorPrimaries)
+pub PipelineError::UnsupportedPrimaries(zenpixels::color::Primaries)
 pub enum PlaneSemantics
 pub PlaneSemantics::Any
 pub PlaneSemantics::Oklab
@@ -787,6 +905,19 @@ pub fn FilterContext::return_u8(&mut self, alloc::vec::Vec<u8>)
 pub fn FilterContext::take_f32(&mut self, usize) -> alloc::vec::Vec<f32>
 pub fn FilterContext::take_u8(&mut self, usize) -> alloc::vec::Vec<u8>
 pub fn FilterContext::u8_pool_size(&self) -> usize
+pub struct FilterRecipe [also: recipe]
+pub fn recipe::FilterRecipe::new() -> Self
+pub fn recipe::FilterRecipe::ops(&self) -> &[recipe::FilterOp]
+pub fn recipe::FilterRecipe::prepare(&self, zenpixels::color::Primaries, zenpixels::hdr::DiffuseWhite, u32, u32, bool) -> core::result::Result<recipe::PreparedFilter, whereat::at::At<PipelineError>>
+pub fn recipe::FilterRecipe::push(&mut self, recipe::FilterOp) -> core::result::Result<(), recipe::FilterRecipeError>
+pub fn recipe::FilterRecipe::with_gamut_mapping(self, GamutMapping) -> Self
+pub fn recipe::FilterRecipe::with_op(self, recipe::FilterOp) -> core::result::Result<Self, recipe::FilterRecipeError>
+pub fn recipe::FilterRecipe::with_reference_width(self, u32) -> core::result::Result<Self, recipe::FilterRecipeError>
+pub fn recipe::FilterRecipe::with_working_space(self, WorkingSpace) -> Self
+pub struct FilterScratchQuote [also: recipe]
+pub FilterScratchQuote::full_frame_required: bool
+pub FilterScratchQuote::planar_bytes: u64
+pub FilterScratchQuote::strip_rows: u32
 pub struct FusedAdjustParams
 pub FusedAdjustParams::bp: f32
 pub FusedAdjustParams::contrast_exp: f32
@@ -849,9 +980,7 @@ pub struct Pipeline
 pub fn Pipeline::apply(&self, &[f32], &mut [f32], u32, u32, u32, &mut FilterContext) -> core::result::Result<(), whereat::at::At<PipelineError>>
 pub fn Pipeline::apply_planar(&self, &mut OklabPlanes, &mut FilterContext)
 pub fn Pipeline::apply_planar_with_pulse(&self, &mut OklabPlanes, &mut FilterContext, core::option::Option<&dyn how_far::pulse::Pulse>) -> core::result::Result<(), whereat::at::At<PipelineError>>
-pub fn Pipeline::apply_planar_with_stop(&self, &mut OklabPlanes, &mut FilterContext, &dyn enough::Stop) -> core::result::Result<(), whereat::at::At<PipelineError>>
 pub fn Pipeline::apply_with_pulse(&self, &[f32], &mut [f32], u32, u32, u32, &mut FilterContext, core::option::Option<&dyn how_far::pulse::Pulse>) -> core::result::Result<(), whereat::at::At<PipelineError>>
-pub fn Pipeline::apply_with_stop(&self, &[f32], &mut [f32], u32, u32, u32, &mut FilterContext, &dyn enough::Stop) -> core::result::Result<(), whereat::at::At<PipelineError>>
 pub fn Pipeline::config(&self) -> &PipelineConfig
 pub fn Pipeline::has_neighborhood_filter(&self) -> bool
 pub fn Pipeline::is_empty(&self) -> bool
@@ -865,10 +994,15 @@ pub fn Pipeline::split_scaled(self, u32, u32) -> (Self, Self)
 pub fn Pipeline::total_halo(&self, u32, u32) -> u32
 #[non_exhaustive] pub struct PipelineConfig
 pub PipelineConfig::gamut_mapping: GamutMapping
-pub PipelineConfig::primaries: zenpixels::descriptor::ColorPrimaries
+pub PipelineConfig::primaries: zenpixels::color::Primaries
 pub PipelineConfig::reference_white: f32
 pub PipelineConfig::reference_width: core::option::Option<u32>
 pub PipelineConfig::working_space: WorkingSpace
+pub fn PipelineConfig::new(WorkingSpace) -> Self
+pub fn PipelineConfig::with_gamut_mapping(self, GamutMapping) -> Self
+pub fn PipelineConfig::with_primaries(self, zenpixels::color::Primaries) -> Self
+pub fn PipelineConfig::with_reference_white(self, f32) -> Self
+pub fn PipelineConfig::with_reference_width(self, core::option::Option<u32>) -> Self
 pub struct PlaneMask(_)
 pub const PlaneMask::ALL: Self
 pub const PlaneMask::ALPHA: Self
@@ -878,6 +1012,9 @@ pub const PlaneMask::NONE: Self
 pub const fn PlaneMask::intersection(self, Self) -> Self
 pub const fn PlaneMask::is_empty(self) -> bool
 pub const fn PlaneMask::union(self, Self) -> Self
+pub struct PreparedFilter [also: recipe]
+pub fn recipe::PreparedFilter::apply_strided_with_pulse(&self, &[f32], usize, &mut [f32], usize, &mut FilterContext, core::option::Option<&dyn how_far::pulse::Pulse>) -> core::result::Result<(), whereat::at::At<PipelineError>>
+pub fn recipe::PreparedFilter::apply_with_pulse(&self, &[f32], &mut [f32], &mut FilterContext, core::option::Option<&dyn how_far::pulse::Pulse>) -> core::result::Result<(), whereat::at::At<PipelineError>>
 pub trait Filter: core::marker::Send + core::marker::Sync
 pub fn Filter::apply(&self, &mut OklabPlanes, &mut FilterContext)
 pub fn Filter::channel_access(&self) -> ChannelAccess
@@ -888,15 +1025,15 @@ pub fn Filter::resize_phase(&self) -> ResizePhase
 pub fn Filter::scale_for_resolution(&mut self, f32)
 pub fn Filter::tag(&self) -> filter_compat::FilterTag
 pub trait PipelineBufferExt
-pub fn PipelineBufferExt::apply_buffer(&self, &zenpixels::buffer::PixelBuffer, &mut FilterContext) -> core::result::Result<zenpixels::buffer::PixelBuffer, whereat::at::At<ConvenienceError>>
-pub fn PipelineBufferExt::apply_buffer_linear(&self, &zenpixels::buffer::PixelBuffer, &mut FilterContext) -> core::result::Result<zenpixels::buffer::PixelBuffer, whereat::at::At<ConvenienceError>>
-pub fn apply_to_buffer(&Pipeline, &zenpixels::buffer::PixelBuffer, bool, &mut FilterContext) -> core::result::Result<zenpixels::buffer::PixelBuffer, whereat::at::At<ConvenienceError>>
+pub fn PipelineBufferExt::apply_buffer(&self, &zenpixels::pixel::buf::PixelBuf, &mut FilterContext) -> core::result::Result<zenpixels::pixel::buf::PixelBuf, whereat::at::At<ConvenienceError>>
+pub fn PipelineBufferExt::apply_buffer_linear(&self, &zenpixels::pixel::buf::PixelBuf, &mut FilterContext) -> core::result::Result<zenpixels::pixel::buf::PixelBuf, whereat::at::At<ConvenienceError>>
+pub fn apply_to_buffer(&Pipeline, &zenpixels::pixel::buf::PixelBuf, bool, &mut FilterContext) -> core::result::Result<zenpixels::pixel::buf::PixelBuf, whereat::at::At<ConvenienceError>>
 pub fn gather_from_oklab(&OklabPlanes, &mut [f32], u32, &zenpixels_convert::gamut::GamutMatrix, f32)
 pub fn gather_oklab_to_srgb_u8(&OklabPlanes, &mut [u8], u32, &zenpixels_convert::gamut::GamutMatrix)
 pub fn scatter_srgb_u8_to_oklab(&[u8], &mut OklabPlanes, u32, &zenpixels_convert::gamut::GamutMatrix)
 pub fn scatter_to_oklab(&[f32], &mut OklabPlanes, u32, &zenpixels_convert::gamut::GamutMatrix, f32)
 
-## trait impls (115 types)
+## trait impls (120 types)
 
 ChannelAccess: Clone, Copy, Debug, Eq, PartialEq
 ConvenienceError: Debug, Display, Error, From<zenpixels_convert::error::ConvertError>
@@ -1011,14 +1148,19 @@ presets::Preset: Clone, Debug
 presets::PresetAdjust: Clone, Debug, Default
 presets::PresetCategory: Clone, Copy, Debug, Eq, PartialEq
 presets::PresetSigmoid: Clone, Debug
+recipe::FilterOp: Clone, Copy, Debug, PartialEq
+recipe::FilterRecipe: Clone, Debug, Default, PartialEq
+recipe::FilterRecipeError: Clone, Copy, Debug, Display, Eq, Error, PartialEq
+recipe::FilterScratchQuote: Clone, Copy, Debug, Eq, PartialEq
+recipe::FilterSupport: Clone, Copy, Debug, Eq, PartialEq
 regional::RegionalComparison: Clone, Debug, Default
 regional::RegionalFeatures: Clone, Debug, Default
 impl<F> metric_gate::QualityMetric for F where F: core::ops::function::Fn(&OklabPlanes, &OklabPlanes) -> f32
 
 ## auto traits
 
-112 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
-ConvenienceError: !RefUnwindSafe !UnwindSafe
+118 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
 Pipeline: !RefUnwindSafe !UnwindSafe
 masked::MaskedFilter: !RefUnwindSafe !UnwindSafe
 metric_gate::MetricGated<M>: !Freeze !RefUnwindSafe !Send !Sync !Unpin !UnwindSafe
+recipe::PreparedFilter: !RefUnwindSafe !UnwindSafe

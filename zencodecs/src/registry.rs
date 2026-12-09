@@ -580,21 +580,22 @@ mod tests {
         // A Custom format this crate doesn't wire up (any name outside
         // "dng"/"raw"/"pdf"/"svg") must never be allowed — not even under `all()`
         // — since it can't be enabled, and never bypassed.
-        static UNKNOWN: zencodec::ImageFormatDefinition = zencodec::ImageFormatDefinition::new(
-            "some-future-format",
-            None,
-            "Some Future Format",
-            "fut",
-            &["fut"],
-            "application/x-future",
-            &["application/x-future"],
-            false,
-            false,
-            false,
-            false,
-            4,
-            |_data| false,
-        );
+        static UNKNOWN: zencodec::advanced::ImageFormatDefinition =
+            zencodec::advanced::ImageFormatDefinition::new(
+                "some-future-format",
+                None,
+                "Some Future Format",
+                "fut",
+                &["fut"],
+                "application/x-future",
+                &["application/x-future"],
+                false,
+                false,
+                false,
+                false,
+                4,
+                |_data| false,
+            );
         let all = AllowedFormats::all();
         assert!(!all.can_decode(ImageFormat::Custom(&UNKNOWN)));
         let none = AllowedFormats::none();

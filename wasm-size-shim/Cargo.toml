@@ -25,7 +25,7 @@ zenlayout = { path = "../zenlayout" }
 zenblend = { version = "0.1.2", default-features = false }
 zenfilters = { path = "../zenfilters" }
 zencodec = { version = ">=0.2.0, <0.4.0" }
-zenpixels = { version = ">=0.3.1, <0.5.0" }
+zenpixels = { version = ">=0.6.0, <0.7.0" }
 hashbrown = "0.16"
 rgb = "0.8"
 bytemuck = { version = "1", features = ["derive"] }
@@ -50,149 +50,47 @@ zenwebp = { version = "0.5.0" }
 
 
 [patch.crates-io]
-# The optional AVIF tuner resolves this unpublished predictor from the same workspace.
-zenpredict = { git = "https://github.com/imazen/zenanalyze", rev = "6bbcacb11313923ded6e5eeebb725878c5736453" }
-zenresize = { git = "https://github.com/imazen/zenresize", rev = "dc40e8e642d191c5f45c04745d3cbf29e2fccdd6" }
-# Optional borrowed Pulse family; source alignment only, original locks retained.
-# Dependencies use version edges, so each consumer root selects this source.
-zencodec = { git = "https://github.com/imazen/zencodec", rev = "3f4fd14feb9bdfed041e426aaa569b236a201158" }
-zencodec-testkit = { git = "https://github.com/imazen/zencodec", rev = "3f4fd14feb9bdfed041e426aaa569b236a201158" }
-zencodec-io = { git = "https://github.com/imazen/zencodec", rev = "3f4fd14feb9bdfed041e426aaa569b236a201158" }
-zencodec-coroutine = { git = "https://github.com/imazen/zencodec", rev = "3f4fd14feb9bdfed041e426aaa569b236a201158" }
-zenmeta = { git = "https://github.com/imazen/zencodec", rev = "3f4fd14feb9bdfed041e426aaa569b236a201158" }
-# Transitive source prerequisites: dependency patch tables do not propagate.
-zenflate = { git = "https://github.com/imazen/zenflate", rev = "f710674304d6f72318f0b1f64f460c022a8fa844" }
+zenpixels = { git = "https://github.com/imazen/zenpixels", rev = "e7de5fd72f3e7c71799a92b413422f8f6e5eeb76" }
+zenpixels-convert = { git = "https://github.com/imazen/zenpixels", rev = "e7de5fd72f3e7c71799a92b413422f8f6e5eeb76" }
+garb = { git = "https://github.com/imazen/garb", rev = "457ff8b9153e9d675a39dc098052b2ffeb6206fa" }
+zencodec = { git = "https://github.com/imazen/zencodec", rev = "008dc990a5e8fe20e425755c0fb26a2db0d1d944" }
+zencodec-testkit = { git = "https://github.com/imazen/zencodec", rev = "008dc990a5e8fe20e425755c0fb26a2db0d1d944" }
+zencodec-io = { git = "https://github.com/imazen/zencodec", rev = "008dc990a5e8fe20e425755c0fb26a2db0d1d944" }
+zencodec-media = { git = "https://github.com/imazen/zencodec", rev = "008dc990a5e8fe20e425755c0fb26a2db0d1d944" }
+zencodec-render = { git = "https://github.com/imazen/zencodec", rev = "008dc990a5e8fe20e425755c0fb26a2db0d1d944" }
+zencodec-coroutine = { git = "https://github.com/imazen/zencodec", rev = "008dc990a5e8fe20e425755c0fb26a2db0d1d944" }
+zenmeta = { git = "https://github.com/imazen/zencodec", rev = "008dc990a5e8fe20e425755c0fb26a2db0d1d944" }
+zenresize = { git = "https://github.com/imazen/zenresize", rev = "26103a4e06593f7ec0c3b05485b35fb7c1bd9e83" }
+zenflate = { git = "https://github.com/imazen/zenflate", rev = "7270e38faca9cdbae793938fa229d40ac4fe4c39" }
 tiff = { git = "https://github.com/lilith/image-tiff", rev = "10a3b6b2fa88eb5943525066a989ea9e64e644d5" }
 hayro-syntax = { git = "https://github.com/lilith/hayro", rev = "2ce50d0164878b8505e118f81dcb1d0367b26957" }
-# Optional borrowed Pulse JPEG source; consumer qualification remains unrun.
-zenjpeg = { git = "https://github.com/imazen/zenjpeg", rev = "9274e38073684876c4283918251f5ccdb4a0b02f" }
-# Retained HEIC source still needs its owned-Pulse adapter migration.
-# Keep its full-profile/API feature and existing assertions enabled.
-heic = { git = "https://github.com/imazen/heic", rev = "869c5d653e40f54b1ae1dbd618ad457ef1084b95" }
-# Optional-control TIFF source with the matching image-tiff resource-limit fork.
-# Consumer resolution, pixel parity and native qualification remain pending.
-zentiff = { git = "https://github.com/imazen/zenextras", rev = "dc37b3ecf6d174048978125b47eac4651fe135bc" }
-# Prepared row conversion with current color context (zenpixels PR 92).
-zenpixels = { git = "https://github.com/imazen/zenpixels", rev = "18afc75f1fd40c7feafeef6deae4df8e97e5e1b9" }
-zenpixels-convert = { git = "https://github.com/imazen/zenpixels", rev = "18afc75f1fd40c7feafeef6deae4df8e97e5e1b9" }
-# The consumed ultrahdr-core package uses version edges for shared types.
-# Match the source selected by the optional-control codec roots.
-ultrahdr-core = { git = "https://github.com/imazen/ultrahdr", rev = "ade3c857f5541aaff3828e0c7fad073bfe109fd9" }
-# zenjxl main carries the `jpeg-lossy` feature (JPEG→JXL coefficient-domain
-# transcode); the published 0.2.1 predates it.
-zenjxl = { git = "https://github.com/imazen/zenjxl", rev = "1d14f0e092900aab84a4fd27ab3635c823adc553" }
-# jxl-encoder 0.3.2 (lossy-JPEG recompression API) is not yet on crates.io.
-jxl-encoder = { git = "https://github.com/imazen/jxl-encoder", rev = "c087fbd66d2db60de1c39bb401444f41b7435a54" }
-# zenjxl-decoder main has the mode-aware orientation API zenjxl main's adapter
-# uses; 0.3.10 on crates.io predates it (same version number, older content).
-zenjxl-decoder = { git = "https://github.com/imazen/zenjxl-decoder", rev = "e1c366b089b29511ef66f1b5af5d9e208dbff5d1" }
-# Optional borrowed Pulse WebP source; consumer qualification remains unrun.
-zenwebp = { git = "https://github.com/imazen/zenwebp", rev = "9ee8650770d617410236edba89483875fa63f4cf" }
-# Optional borrowed Pulse PNG source with its required zenflate source patch.
-# Consumer lock resolution and native qualification remain pending.
-zenpng = { git = "https://github.com/imazen/zenpng", rev = "8605d8c4443e3bff6273cde438d3adfa0cbdb2b8" }
-# zennode main has NodeRole variants (DisplayAdjust, ToneMap, …) the published
-# 0.1.1 predates (same version number, older content).
+zenjpeg = { git = "https://github.com/imazen/zenjpeg", rev = "9cba8e86279b7dd4dfb9396aca22230720296b4d" }
+heic = { git = "https://github.com/imazen/heic", rev = "2eb6d863280db1b0f5ce5d62123f918be421fa18" }
+zentiff = { git = "https://github.com/imazen/zenextras", rev = "f4764dfe7ef1502c70ef74b6d89e320e33e06d26" }
+zenpdf = { git = "https://github.com/imazen/zenextras", rev = "f4764dfe7ef1502c70ef74b6d89e320e33e06d26" }
+ultrahdr-core = { git = "https://github.com/imazen/ultrahdr", rev = "e2d892a099a0ba43c9274924ddf403e335d62a18" }
+fast-ssim2 = { git = "https://github.com/imazen/fast-ssim2", rev = "838f9b51ca28a7c1877ae887f04b783e300b0e38" }
+zenjxl = { git = "https://github.com/imazen/zenjxl", rev = "1e9618ec87ac134edea2c8eea681e8dcc968300d" }
+jxl-encoder = { git = "https://github.com/imazen/jxl-encoder", rev = "21b586c18b8d1a63ef7e3d72a222c533862ba7a6" }
+zenjxl-decoder = { git = "https://github.com/imazen/zenjxl-decoder", rev = "e2700cdecf47cf1b98259f99c7303ca429dc8d59" }
+zenwebp = { git = "https://github.com/imazen/zenwebp", rev = "357fff7ed0bb1f1818b19aec2944f723ffd3a129" }
+zenpng = { git = "https://github.com/imazen/zenpng", rev = "5abbf4a873c3b1a6c6463e92d35be234e3ce876f" }
+zenbitmaps = { git = "https://github.com/imazen/zenbitmaps", rev = "b37102692999003baba1a072ad2eb5f8cc4f97c2" }
+zengif = { git = "https://github.com/imazen/zengif", rev = "669a0bfd8052e2cba99fc031dbb5bacfab8b0053" }
+zenavif = { git = "https://github.com/imazen/zenavif", rev = "b19c38b9ff3c41c291cdee8fd4ed11a38c0917fc" }
+zenavif-serialize = { git = "https://github.com/imazen/zenavif", rev = "b19c38b9ff3c41c291cdee8fd4ed11a38c0917fc" }
+zenraw = { git = "https://github.com/imazen/zenraw", rev = "5a56c9483e0435216aed241b2e84d29be5227d4c" }
+zensim = { git = "https://github.com/imazen/zensim", rev = "f6ce89fd6d2675fc124eea7a124417235701c58e" }
+zensim-regress = { git = "https://github.com/imazen/zensim", rev = "f6ce89fd6d2675fc124eea7a124417235701c58e" }
 zennode = { git = "https://github.com/imazen/zennode" }
 zennode-derive = { git = "https://github.com/imazen/zennode" }
-# zensim 0.3.0 / zensim-regress 0.4.0 are unpublished (crates.io: 0.2.7 / 0.3.1).
-zensim = { git = "https://github.com/imazen/zensimx", rev = "878f57688257349c90d08a015fe6444d0d6792bf" }
-zensim-regress = { git = "https://github.com/imazen/zensimx", rev = "878f57688257349c90d08a015fe6444d0d6792bf" }
-# zenanalyze-api 0.1.0 IS on crates.io (zencodecs declares it from the registry),
-# but zenpicker/zenpredict (git mains, unpublished) pull THEIR copy from the
-# zenanalyze git checkout via an internal `{ version, path }` dep — so a bare
-# registry zenanalyze-api in zencodecs would be a SECOND instance and the
-# `zenanalyze_api::Offer`/`Request` contract wouldn't typecheck across the picker
-# boundary (verified: E0308). Patch the registry crate to the same git source to
-# unify to one instance. Drop this once zenpicker/zenpredict publish (then every
-# edge resolves zenanalyze-api from the registry).
-#
-# MEASURED 2026-09-04 — WHAT "ONE INSTANCE" ACTUALLY REQUIRES, AND THE TRAP.
-# The floating git spec here and the floating `zenpicker`/`zenpredict` git deps
-# in zencodecs/Cargo.toml all name the SAME repo, so a clean resolve converges
-# them on ONE checkout and yields exactly ONE zenanalyze-api. That is the whole
-# mechanism — there is nothing else to configure. But it is only true of a
-# FRESHLY RESOLVED lock: `Cargo.lock` records the rev each entry was locked at,
-# and entries locked at different times drift onto DIFFERENT revs of this repo.
-# When they do, the graph carries two checkouts and cargo does not report a
-# version conflict — it dies with a bogus-looking internal error:
-#   error: failed to download `zenanalyze-api v0.1.1 (…zenanalyze#<revA>)`
-#   Caused by: failed to find zenanalyze-api v0.1.1 (…) in path source
-#   note: this is an unexpected cargo internal error
-# That message names neither the second rev nor the real cause. Do NOT read it
-# as a manifest conflict, and do NOT "fix" it by re-pinning revs or converting
-# this entry to a path — both move the duplicate rather than removing it.
-# THE FIX IS A LOCK RE-RESOLVE, and it is three lines of diff:
-#   cargo update -p 'git+https://github.com/imazen/zenanalyze#zenpicker@0.1.0' \
-#                -p 'git+https://github.com/imazen/zenanalyze#zenpredict@0.2.0'
-# Verify with: `grep -c 'name = "zenanalyze-api"' Cargo.lock` — it must print 1.
-# (2026-09-04 this had drifted to zenanalyze-api@6b080abf vs
-# zenpicker/zenpredict@7b84d53c, which broke `--features picker-api` and
-# `--features avif-autotune` outright; converged to #f7fe3435, zero manifest
-# changes, `cargo public-api` delta ZERO for both zenpipe and zencodecs.)
-#
-# WHY THE REGISTRY 0.1.0 IS NOT ENOUGH TODAY (the reason this entry still
-# exists). zenanalyze-api is FROZEN at 0.1.x by policy (zenanalyze CLAUDE.md,
-# user directive 2026-07-19) and the sibling is 0.1.1 — an ADDITIVE patch
-# release whose only public-surface delta over the published 0.1.0 is
-# `Select::Names`, a new variant on an already `#[non_exhaustive]` enum (item
-# diff vs the published crate is EMPTY, so the frozen contract is intact).
-# zenanalyze 0.2.x MATCHES on that variant (zenanalyze/src/offer.rs) and
-# requires `^0.1.1`, which crates.io cannot satisfy. Publishing zenanalyze-api
-# 0.1.1 is therefore all that stands between this graph and a registry-only
-# resolve; `FeatureProvider`, cited by older comments as the blocking addition,
-# was CUT before 0.1.1 (zenanalyze 62bfd43) and has no consumers.
-zenanalyze-api = { git = "https://github.com/imazen/zenanalyze", rev = "6bbcacb11313923ded6e5eeebb725878c5736453" }
-# zenanalyze itself: git-only forever. Its main is 0.2.0 (the `hdr` feature /
-# retired `composites`), while the registry tops out at 0.1.0 and stays there —
-# zenanalyze's public API is frozen at 0.1.x by policy, so 0.2.x only exists on
-# git. zenjpeg 147444fe (2026-08-29) moved its own zenanalyze dep from a git rev
-# pin to a crates.io VERSION resolved through a [patch.crates-io] at the ZENJPEG
-# workspace root — the right shape there, because one root patch unifies the
-# `zenanalyze_api::Offer` contract across every consumer where per-manifest rev
-# pins had produced several incompatible `Offer` types in one graph. But a
-# dependency's [patch] table is ignored when that dependency is consumed from
-# outside its own workspace, which is exactly how we consume zenjpeg (git patch
-# above). So the moment 147444fe landed, every fresh resolve of this graph asked
-# crates.io for `zenanalyze ^0.2.0` and died before compiling a line:
-#   error: failed to select a version for the requirement `zenanalyze = "^0.2.0"`
-#   candidate versions found which didn't match: 0.1.0
-# That took down the Pages deploy (runs 33229080325 / 33230408160), which deletes
-# Cargo.lock and re-resolves from scratch; committed locks still pointed at the
-# pre-147444fe zenjpeg and hid it locally. Fix: carry the sibling's patch here —
-# same shape and same reason as zenjxl 1ae0da79. Floating (no rev) like every
-# other entry in this table on purpose: a rev pin would strand us the next time
-# zenjpeg's main bumps its zenanalyze requirement.
-zenanalyze = { git = "https://github.com/imazen/zenanalyze", rev = "6bbcacb11313923ded6e5eeebb725878c5736453" }
-# zenpredict 0.2.x is unpublished (registry 0.1.0). `zenavif_tuner` (the
-# sibling ../zenavif) asks for the registry `zenpredict = "0.2.0"`, which only
-# zenavif's own patch table satisfies; this entry points it at the same repo
-# as zencodecs' `picker` dep so the root graph resolves without that table.
-# imageflow_types / imageflow_riapi are not published (imageflow-compat feature).
+zenpredict = { git = "https://github.com/imazen/zenanalyze", rev = "6bbcacb11313923ded6e5eeebb725878c5736453" }
+zenanalyze-api = { git = "https://github.com/imazen/zenanalyze", rev = "d21abbdd718ca7c9624eec32af57998bce28b91b" }
+zenanalyze = { git = "https://github.com/imazen/zenanalyze", rev = "d21abbdd718ca7c9624eec32af57998bce28b91b" }
 imageflow_types = { git = "https://github.com/imazen/imageflow" }
 imageflow_riapi = { git = "https://github.com/imazen/imageflow" }
-# zensally / zensally-zentract are not published (nodes-faces feature).
 zensally = { git = "https://github.com/imazen/zensally" }
 zensally-zentract = { git = "https://github.com/imazen/zensally" }
-# Bitmap/QOI optional-control source; consumer qualification remains unrun.
-zenbitmaps = { git = "https://github.com/imazen/zenbitmaps", rev = "a690400254ff9f0eba576a89b8e648f7ff790b3f" }
-# zengif main (0.7.3, unreleased-beyond-tag content) adopted the zencodec
-# Pattern B error boundary (`type Error = At<zencodec::CodecError>`) and made
-# `zencodec` a required, always-on dependency (zengif#13); crates.io 0.7.3
-# predates both changes.
-zengif = { git = "https://github.com/imazen/zengif", rev = "9db7cd7aad4ac4aa12d6d0cc0434f2f5a8097a83" }
-# AVIF/parse/MP4 optional-control source, matching the direct parser edge.
-# Its rav1d-safe source stays b19aec65; orientation expectations are unchanged.
-# This consumer graph is unbuilt.
-zenavif = { git = "https://github.com/imazen/zenavif", rev = "706b90aad8507dbabfe00cd19f2817f688788a81" }
-# Application-root selection for zenravif's unpublished registry serializer.
-zenavif-serialize = { git = "https://github.com/imazen/zenavif", rev = "706b90aad8507dbabfe00cd19f2817f688788a81" }
-# RAW optional-Pulse adapter; full-profile compilation is qualified.
-# Full corpus/platform qualification remains separate.
-zenraw = { git = "https://github.com/imazen/zenraw", rev = "d1abe340364a5707301ec07844f04c4437477ac1" }
-# Optional-control PDF source with its matching hayro-syntax resource-limit fork.
-# Full consumer qualification remains pending.
-zenpdf = { git = "https://github.com/imazen/zenextras", rev = "dc37b3ecf6d174048978125b47eac4651fe135bc" }
 
 # Override zenresize's git dep on zenlayout to use our workspace copy
 [patch."https://github.com/imazen/zenlayout.git"]

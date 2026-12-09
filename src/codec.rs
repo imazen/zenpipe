@@ -8,8 +8,7 @@ use alloc::string::ToString;
 use alloc::vec::Vec;
 
 use zencodec::decode::DynStreamingDecoder;
-use zencodec::encode::DynEncoder;
-use zenpixels::PixelDescriptor;
+use zencodec::encode::{DynEncodeJob, DynRowEncoder, EncodeDeclaration};
 
 use crate::Source;
 #[allow(unused_imports)]
@@ -18,6 +17,14 @@ use whereat::at;
 use crate::error::PipeError;
 use crate::format::PixelFormat;
 use crate::strip::{Strip, StripBuf};
+
+fn dyn_err_to_pipe(e: &(dyn core::error::Error + 'static)) -> whereat::At<PipeError> {
+    if let Some(reason) = crate::error::codec_stop_reason(e) {
+        at!(PipeError::Stopped(reason))
+    } else {
+        at!(PipeError::Op(e.to_string()))
+    }
+}
 
 // =============================================================================
 // DecoderSource
@@ -55,13 +62,13 @@ impl<'a> DecoderSource<'a> {
         // Eagerly decode first batch to discover output pixel format.
         let first = decoder
             .next_batch()
-            .map_err(|e| at!(PipeError::Op(e.to_string())))?;
+            .map_err(|e| dyn_err_to_pipe(e.as_ref()))?;
 
         let (format, first_batch) = match first {
             Some((_batch_y, pixels)) => {
-                let fmt = pixels.descriptor();
-                let rows = pixels.rows();
-                let bpp = fmt.bytes_per_pixel();
+                let fmt = pixels.format().clone();
+                let rows = pixels.height();
+                let bpp = fmt.layout().bytes_per_pixel();
                 let row_bytes = (w as usize).checked_mul(bpp).ok_or_else(|| {
                     at!(PipeError::LimitExceeded(alloc::format!(
                         "DecoderSource row_bytes overflow: w={w} bpp={bpp}"
@@ -93,13 +100,14 @@ impl<'a> DecoderSource<'a> {
         };
 
         let sh = 16u32.min(h);
+        let buf = StripBuf::try_new(w, sh, format.clone())?;
 
         Ok(Self {
             decoder,
             width: w,
             height: h,
             format,
-            buf: StripBuf::try_new(w, sh, format)?,
+            buf,
             first_batch,
             y: 0,
         })
@@ -116,13 +124,14 @@ impl<'a> DecoderSource<'a> {
         let w = info.width;
         let h = info.height;
         let sh = 16u32.min(h);
+        let buf = StripBuf::try_new(w, sh, format.clone())?;
 
         Ok(Self {
             decoder,
             width: w,
             height: h,
             format,
-            buf: StripBuf::try_new(w, sh, format)?,
+            buf,
             first_batch: None,
             y: 0,
         })
@@ -137,7 +146,7 @@ impl Source for DecoderSource<'_> {
 
         // Serve the eagerly-decoded first batch if available.
         if let Some((rows, data, row_bytes)) = self.first_batch.take() {
-            self.buf.reconfigure(self.width, rows, self.format);
+            self.buf.reconfigure(self.width, rows, self.format.clone());
             self.buf.reset();
             let rb = row_bytes as usize;
             for r in 0..rows as usize {
@@ -151,17 +160,17 @@ impl Source for DecoderSource<'_> {
         let batch = self
             .decoder
             .next_batch()
-            .map_err(|e| at!(PipeError::Op(e.to_string())))?;
+            .map_err(|e| dyn_err_to_pipe(e.as_ref()))?;
 
         let Some((_batch_y, pixels)) = batch else {
             return Ok(None);
         };
 
-        let rows = pixels.rows();
-        let bpp = self.format.bytes_per_pixel();
+        let rows = pixels.height();
+        let bpp = self.format.layout().bytes_per_pixel();
         let row_bytes = self.width as usize * bpp;
 
-        self.buf.reconfigure(self.width, rows, self.format);
+        self.buf.reconfigure(self.width, rows, self.format.clone());
         self.buf.reset();
 
         for r in 0..rows {
@@ -180,7 +189,7 @@ impl Source for DecoderSource<'_> {
         self.height
     }
     fn format(&self) -> PixelFormat {
-        self.format
+        self.format.clone()
     }
 }
 
@@ -188,9 +197,23 @@ impl Source for DecoderSource<'_> {
 // EncoderSink
 // =============================================================================
 
-/// Wraps a zencodec [`DynEncoder`] as a zenpipe [`Sink`].
+enum SinkEncoder<'a> {
+    Job(Box<dyn DynEncodeJob + Send + 'a>),
+    BufferedJob {
+        job: Box<dyn DynEncodeJob + Send + 'a>,
+        width: u32,
+        rows: Vec<u8>,
+        filled: u32,
+    },
+    Row(Box<dyn DynRowEncoder + 'a>),
+    #[cfg(feature = "zennode")]
+    Streaming(Box<dyn zencodecs::DynStreamingEncoder + Send + 'a>),
+}
+
+/// Wraps a zencodec encoder ([`DynEncodeJob`], [`DynRowEncoder`], or
+/// `zencodecs::DynStreamingEncoder`) as a zenpipe [`Sink`].
 ///
-/// Receives pixel strips, converts them to [`PixelSlice`]s, and pushes
+/// Receives pixel strips, converts them to [`PixelView`]s, and pushes
 /// rows into the encoder. Call [`take_output()`](EncoderSink::take_output)
 /// after [`finish()`](crate::Sink::finish) to retrieve the encoded bytes.
 ///
@@ -208,9 +231,9 @@ impl Source for DecoderSource<'_> {
 /// writer on failure and refuses further rows or successful completion. A
 /// writer that borrows a transport leaves aborting that transport to its owner.
 pub struct EncoderSink<'a> {
-    encoder: Option<Box<dyn DynEncoder + Send + 'a>>,
+    encoder: Option<SinkEncoder<'a>>,
     output: Option<zencodec::encode::EncodeOutput>,
-    descriptor: PixelDescriptor,
+    format: PixelFormat,
     writer: Option<Writer<'a>>,
     timing: Option<zencodec::encode::OutputTiming>,
     rows_started: bool,
@@ -220,15 +243,46 @@ pub struct EncoderSink<'a> {
 type Writer<'a> = Box<dyn FnMut(&[u8]) -> crate::PipeResult<()> + Send + 'a>;
 
 impl<'a> EncoderSink<'a> {
-    /// Create an `EncoderSink` from a dyn encoder.
+    /// Create an `EncoderSink` from a dyn encode job.
     ///
     /// `format` specifies the pixel format that will be pushed into the encoder.
-    /// The caller must ensure strips match this format.
-    pub fn new(encoder: Box<dyn DynEncoder + Send + 'a>, format: PixelFormat) -> Self {
+    /// The caller must ensure strips match this format. Calling
+    /// [`begin`](Self::begin) starts a row encoder natively; pushing strips
+    /// without `begin` buffers rows and encodes one-shot at [`finish`](crate::Sink::finish).
+    pub fn new(job: Box<dyn DynEncodeJob + Send + 'a>, format: PixelFormat) -> Self {
         Self {
-            encoder: Some(encoder),
+            encoder: Some(SinkEncoder::Job(job)),
             output: None,
-            descriptor: format,
+            format,
+            writer: None,
+            timing: None,
+            rows_started: false,
+        }
+    }
+
+    /// Create an `EncoderSink` from an already-started row encoder.
+    pub fn from_row_encoder(encoder: Box<dyn DynRowEncoder + 'a>, format: PixelFormat) -> Self {
+        let timing = encoder.plan().timing;
+        Self {
+            encoder: Some(SinkEncoder::Row(encoder)),
+            output: None,
+            format,
+            writer: None,
+            timing: Some(timing),
+            rows_started: false,
+        }
+    }
+
+    /// Create an `EncoderSink` from a `zencodecs` streaming encoder.
+    #[cfg(feature = "zennode")]
+    pub fn from_streaming(
+        encoder: Box<dyn zencodecs::DynStreamingEncoder + Send + 'a>,
+        format: PixelFormat,
+    ) -> Self {
+        Self {
+            encoder: Some(SinkEncoder::Streaming(encoder)),
+            output: None,
+            format,
             writer: None,
             timing: None,
             rows_started: false,
@@ -249,8 +303,8 @@ impl<'a> EncoderSink<'a> {
         self
     }
 
-    /// Declare the image to the encoder before the first strip
-    /// ([`DynEncoder::begin`]) and return when its bytes will arrive.
+    /// Declare the image to the encoder before the first strip and return when
+    /// its bytes will arrive.
     pub fn begin(
         &mut self,
         width: u32,
@@ -263,11 +317,41 @@ impl<'a> EncoderSink<'a> {
         }
         let encoder = self
             .encoder
-            .as_mut()
+            .take()
             .ok_or_else(|| at!(PipeError::Op("encoder already finished".to_string())))?;
-        let timing = encoder
-            .begin(width, height, self.descriptor)
-            .map_err(|e| at!(PipeError::Op(e.to_string())))?;
+        let (encoder, timing) = match encoder {
+            SinkEncoder::Job(job) => {
+                let decl = EncodeDeclaration::new(width, height, self.format.clone());
+                let job: Box<dyn DynEncodeJob + 'a> = job;
+                let row = match job.into_row_encoder(&decl) {
+                    Ok(row) => row,
+                    Err(e) => {
+                        self.abort();
+                        return Err(dyn_err_to_pipe(e.as_ref()));
+                    }
+                };
+                let timing = row.plan().timing;
+                (SinkEncoder::Row(row), timing)
+            }
+            #[cfg(feature = "zennode")]
+            SinkEncoder::Streaming(mut enc) => {
+                let timing = match enc.begin(width, height, self.format.clone()) {
+                    Ok(timing) => timing,
+                    Err(e) => {
+                        self.abort();
+                        return Err(dyn_err_to_pipe(e.as_ref()));
+                    }
+                };
+                (SinkEncoder::Streaming(enc), timing)
+            }
+            SinkEncoder::Row(_) | SinkEncoder::BufferedJob { .. } => {
+                self.encoder = Some(encoder);
+                return Err(at!(PipeError::Op(
+                    "begin after an earlier declaration or rows".to_string()
+                )));
+            }
+        };
+        self.encoder = Some(encoder);
         self.timing = Some(timing);
         self.drain()?;
         Ok(timing)
@@ -278,25 +362,36 @@ impl<'a> EncoderSink<'a> {
         self.timing
     }
 
-    /// Encoded bytes ready to send (see [`DynEncoder::pending_output`]);
-    /// always empty with a writer attached, which takes them at once.
+    /// Encoded bytes ready to send; always empty with a writer attached, which
+    /// takes them at once.
     pub fn pending_output(&self) -> &[u8] {
-        self.encoder.as_ref().map_or(&[], |e| e.pending_output())
+        match self.encoder.as_ref() {
+            Some(SinkEncoder::Row(e)) => e.pending_output(),
+            #[cfg(feature = "zennode")]
+            Some(SinkEncoder::Streaming(e)) => e.pending_output(),
+            _ => &[],
+        }
     }
 
     /// Mark the first `n` pending bytes as sent.
     pub fn consume_output(&mut self, n: usize) {
-        if let Some(e) = self.encoder.as_mut() {
-            e.consume_output(n);
+        match self.encoder.as_mut() {
+            Some(SinkEncoder::Row(e)) => e.consume_output(n),
+            #[cfg(feature = "zennode")]
+            Some(SinkEncoder::Streaming(e)) => e.consume_output(n),
+            _ => {}
         }
     }
 
-    /// Append every pending byte to `into` and mark it sent (see
-    /// [`DynEncoder::take_output`]): with `into` empty, encoders that keep
-    /// their output in an `OutputBuffer` hand over the buffer itself.
+    /// Append every pending byte to `into` and mark it sent: with `into` empty,
+    /// encoders that keep their output in an `OutputBuffer` hand over the buffer
+    /// itself.
     pub fn take_pending_output(&mut self, into: &mut Vec<u8>) {
-        if let Some(e) = self.encoder.as_mut() {
-            e.take_output(into);
+        match self.encoder.as_mut() {
+            Some(SinkEncoder::Row(e)) => e.take_output(into),
+            #[cfg(feature = "zennode")]
+            Some(SinkEncoder::Streaming(e)) => e.take_output(into),
+            _ => {}
         }
     }
 
@@ -304,12 +399,27 @@ impl<'a> EncoderSink<'a> {
     fn drain(&mut self) -> crate::PipeResult<()> {
         let result =
             if let (Some(writer), Some(encoder)) = (self.writer.as_mut(), self.encoder.as_mut()) {
-                let pending = encoder.pending_output();
-                if !pending.is_empty() {
-                    let n = pending.len();
-                    writer(pending).map(|()| encoder.consume_output(n))
-                } else {
-                    Ok(())
+                match encoder {
+                    SinkEncoder::Row(e) => {
+                        let pending = e.pending_output();
+                        if !pending.is_empty() {
+                            let n = pending.len();
+                            writer(pending).map(|()| e.consume_output(n))
+                        } else {
+                            Ok(())
+                        }
+                    }
+                    #[cfg(feature = "zennode")]
+                    SinkEncoder::Streaming(e) => {
+                        let pending = e.pending_output();
+                        if !pending.is_empty() {
+                            let n = pending.len();
+                            writer(pending).map(|()| e.consume_output(n))
+                        } else {
+                            Ok(())
+                        }
+                    }
+                    SinkEncoder::Job(_) | SinkEncoder::BufferedJob { .. } => Ok(()),
                 }
             } else {
                 Ok(())
@@ -335,38 +445,87 @@ impl<'a> EncoderSink<'a> {
 
     /// Suggested strip height for the encoder (e.g., JPEG MCU height).
     pub fn preferred_strip_height(&self) -> u32 {
-        self.encoder
-            .as_ref()
-            .map_or(0, |e| e.preferred_strip_height())
+        match self.encoder.as_ref() {
+            Some(SinkEncoder::Row(e)) => e.preferred_strip_height(),
+            #[cfg(feature = "zennode")]
+            Some(SinkEncoder::Streaming(e)) => e.preferred_strip_height(),
+            _ => 0,
+        }
     }
 }
 
 impl crate::Sink for EncoderSink<'_> {
     fn consume(&mut self, strip: &Strip<'_>) -> crate::PipeResult<()> {
-        let encoder = self
-            .encoder
-            .as_mut()
-            .ok_or_else(|| at!(PipeError::Op("encoder already finished".to_string())))?;
+        if self.encoder.is_none() {
+            return Err(at!(PipeError::Op("encoder already finished".to_string())));
+        }
 
-        let pixels = match zenpixels::PixelSlice::new(
-            strip.as_strided_bytes(),
-            strip.width(),
-            strip.rows(),
-            strip.stride(),
-            self.descriptor,
-        ) {
+        let pixels = match strip.clone().with_format(&self.format) {
             Ok(pixels) => pixels,
             Err(e) => {
                 self.abort();
                 return Err(at!(PipeError::Op(alloc::format!(
-                    "PixelSlice construction failed: {e}"
+                    "PixelView re-tagging failed: {e}"
                 ))));
             }
         };
 
         self.rows_started = true;
-        if let Err(e) = encoder.push_rows(pixels) {
-            let error = at!(PipeError::Op(e.to_string()));
+        if matches!(self.encoder, Some(SinkEncoder::Job(_))) {
+            let Some(SinkEncoder::Job(job)) = self.encoder.take() else {
+                unreachable!()
+            };
+            self.encoder = Some(SinkEncoder::BufferedJob {
+                job,
+                width: strip.width(),
+                rows: Vec::new(),
+                filled: 0,
+            });
+        }
+        let push_result = match self.encoder.as_mut().unwrap() {
+            SinkEncoder::Row(enc) => enc
+                .push_rows(pixels)
+                .map_err(|e| dyn_err_to_pipe(e.as_ref())),
+            #[cfg(feature = "zennode")]
+            SinkEncoder::Streaming(enc) => enc
+                .push_rows(pixels)
+                .map_err(|e| dyn_err_to_pipe(e.as_ref())),
+            SinkEncoder::BufferedJob {
+                width,
+                rows,
+                filled,
+                ..
+            } => {
+                if strip.width() != *width {
+                    Err(at!(PipeError::Op(
+                        "strip width differs from previous strips".to_string()
+                    )))
+                } else {
+                    let row_bytes = (*width as usize)
+                        .checked_mul(self.format.layout().bytes_per_pixel())
+                        .ok_or_else(|| at!(PipeError::Op("row size overflow".to_string())))?;
+                    let next_filled = filled
+                        .checked_add(strip.height())
+                        .ok_or_else(|| at!(PipeError::Op("row count overflow".to_string())))?;
+                    let add = row_bytes
+                        .checked_mul(strip.height() as usize)
+                        .ok_or_else(|| at!(PipeError::Op("strip size overflow".to_string())))?;
+                    if rows.try_reserve(add).is_err() {
+                        Err(at!(PipeError::Op(
+                            "row buffer allocation failed".to_string()
+                        )))
+                    } else {
+                        for y in 0..strip.height() {
+                            rows.extend_from_slice(&pixels.row(y)[..row_bytes]);
+                        }
+                        *filled = next_filled;
+                        Ok(())
+                    }
+                }
+            }
+            SinkEncoder::Job(_) => unreachable!(),
+        };
+        if let Err(error) = push_result {
             self.abort();
             return Err(error);
         }
@@ -379,11 +538,37 @@ impl crate::Sink for EncoderSink<'_> {
             .take()
             .ok_or_else(|| at!(PipeError::Op("encoder already finished".to_string())))?;
 
-        let mut output = match encoder.finish() {
+        let encode_result = match encoder {
+            SinkEncoder::Row(enc) => enc.finish(),
+            #[cfg(feature = "zennode")]
+            SinkEncoder::Streaming(enc) => enc.finish(),
+            SinkEncoder::BufferedJob {
+                job,
+                width,
+                rows,
+                filled,
+            } => {
+                let row_bytes = (width as usize)
+                    .checked_mul(self.format.layout().bytes_per_pixel())
+                    .ok_or_else(|| at!(PipeError::Op("row size overflow".to_string())))?;
+                let pixels =
+                    zenpixels::PixelView::new(&rows, width, filled, row_bytes, &self.format)
+                        .map_err(|e| {
+                            at!(PipeError::Op(alloc::format!(
+                                "PixelView construction failed: {e}"
+                            )))
+                        })?;
+                let job: Box<dyn DynEncodeJob + '_> = job;
+                job.encode(pixels)
+            }
+            SinkEncoder::Job(_) => Err("finish before rows or declaration".into()),
+        };
+
+        let mut output = match encode_result {
             Ok(output) => output,
             Err(e) => {
                 self.abort();
-                return Err(at!(PipeError::Op(e.to_string())));
+                return Err(dyn_err_to_pipe(e.as_ref()));
             }
         };
 

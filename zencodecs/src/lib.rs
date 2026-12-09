@@ -35,12 +35,12 @@
 //!
 //! ```no_run
 //! use zencodecs::{EncodeRequest, ImageFormat};
-//! use zenpixels::{PixelBuffer, PixelDescriptor};
+//! use zenpixels::{PixelBuf, PixelFormat};
 //!
-//! let buf = PixelBuffer::from_vec(vec![0u8; 100 * 100 * 4], 100, 100, PixelDescriptor::RGBA8_SRGB).unwrap();
+//! let buf = PixelBuf::from_bytes(vec![0u8; 100 * 100 * 4], 100, 100, PixelFormat::RGBA8_SRGB).unwrap();
 //! let webp = EncodeRequest::new(ImageFormat::WebP)
 //!     .with_quality(85.0)
-//!     .encode(buf.as_slice(), false)?;
+//!     .encode(buf.as_view())?;
 //! println!("Encoded {} bytes", webp.data().len());
 //! # Ok::<(), whereat::At<zencodecs::CodecError>>(())
 //! ```
@@ -67,7 +67,7 @@
 //!
 //! let data: &[u8] = &[]; // your image bytes
 //! let decoded = DecodeRequest::new(data)
-//!     .with_registry(&registry)
+//!     .with_registry(registry)
 //!     .decode_full_frame()?;
 //! # Ok::<(), whereat::At<zencodecs::CodecError>>(())
 //! ```
@@ -119,6 +119,7 @@ extern crate alloc;
 
 whereat::define_at_crate_info!();
 
+pub mod bundles;
 #[cfg(feature = "cms")]
 pub mod cms;
 pub mod codec_id;
@@ -131,6 +132,7 @@ mod decode;
 mod dispatch;
 mod dyn_dispatch;
 mod encode;
+pub mod engine;
 mod error;
 pub mod estimate;
 mod format_set;
@@ -138,8 +140,16 @@ pub mod gainmap;
 mod info;
 pub mod intent;
 pub mod inventory;
+#[cfg(any(
+    feature = "iqa-zensim",
+    feature = "iqa-ssimulacra2",
+    feature = "iqa-butteraugli"
+))]
+pub mod iqa;
 mod limits;
 mod macros;
+#[cfg(feature = "media")]
+pub mod media;
 #[cfg(feature = "metadata")]
 pub mod metadata;
 mod orient_fit;
@@ -150,8 +160,7 @@ pub mod policy;
 pub mod quality;
 pub(crate) mod quality_calibration;
 mod registry;
-#[cfg(feature = "riapi")]
-pub mod riapi_parse;
+pub mod routing;
 #[cfg(any(
     feature = "jpeg",
     feature = "webp",
@@ -180,8 +189,22 @@ pub use codec_id::CodecId;
 pub use codecs::jpeg::codec_config_for_preset as jpeg_codec_config_for_preset;
 pub use decision::FormatDecision;
 pub use decode::{DecodeOutput, DecodeRequest};
+pub use dispatch::DynStreamingEncoder;
 pub use dispatch::{AnyEncoder, ConfiguredJob, StreamingEncoder};
 pub use encode::{EncodeOutput, EncodeRequest};
+pub use engine::{
+    AIM_SEED_REVISION, AlphaPolicy, ChromaPolicy, ChromaSampling, CodecOptions, Coding,
+    ColorTarget, Completion, DecodeNeeds, DecodeOrientation, Effort, Encoded, Engine, EngineError,
+    EngineResult, Failure, FormatPreferences, GainMapAction, GainMapEffect, GainMapEncodePolicy,
+    GainMapFidelity, GainMapRendition, GamutMode, Inspect, Inspection, LoopCount, LoopPolicy,
+    MediaEnvelope, MediaKind, MetadataPolicy as OutputMetadataPolicy, Metric, MetricScorer,
+    MetricScorerMetadata, MetricTarget, OptionMode, OptionValue, OrientationMode, OutputIntent,
+    PrepareError, PrepareResult, PreparedDecode, PreparedMetricScorer, ProbeDepth, ProbedInput,
+    PublicationMode, QualityLevel, RegisteredMetricInfo, RejectReason, RouteKind, RouteReport, Run,
+    SelectionEvent, SelectionTrace as RouteTrace, SequencePolicy, Stage, TargetFormat,
+    TimingPolicy, ToneMap, ToneMapMethod, ToneMapPolicy as OutputToneMapPolicy, TrackPolicy,
+    UnspecifiedColor, WorkspacePolicy,
+};
 pub use error::{CodecError, Result};
 pub use estimate::{ComputeEnvironment, ImageCharacteristics, ResourceEstimate};
 pub use estimate::{
@@ -200,22 +223,28 @@ pub use picker::MlpFormatPicker;
 pub use picker::OfferPick;
 pub use policy::CodecPolicy;
 pub use quality::{QualityIntent, QualityProfile};
+pub use routing::{Routing, RoutingError, Rule, RuleKey};
 pub use speed::EncodeSpeed;
 // quality_calibration is `pub(crate)` for now — the measured tables/helpers are
 // internal until the public quality-conversion surface is finalized. Reach them
 // via `crate::quality_calibration::...` inside the crate.
 pub use registry::AllowedFormats;
-#[cfg(feature = "riapi")]
-pub use riapi_parse::{CodecEngine, parse_codec_keys};
 pub use select::ImageFacts;
 pub use select::{FormatPicker, select_format_from_intent, select_format_from_intent_with_picker};
 pub use trace::SelectionTrace;
 pub use transcode::{
-    SupplementPolicy, SupplementSet, TranscodeColor, TranscodeOptions, TranscodeOutput,
-    TranscodeSink, TranscodeWriter,
+    AnimationPolicy, SupplementPolicy, SupplementSet, TranscodeColor, TranscodeOptions,
+    TranscodeOutput, TranscodeSink, TranscodeWriter,
 };
 pub use zencodec::ImageFormat;
 pub use zencodec::Metadata;
+
+/// Apply a retention [`MetadataPolicy`] to extracted [`Metadata`] and reconcile
+/// its embedded EXIF orientation tag against `metadata.orientation`.
+#[must_use]
+pub fn filter_metadata(metadata: &Metadata, policy: &MetadataPolicy) -> Metadata {
+    zenmeta::metadata::filter(metadata, policy)
+}
 pub use zencodec::decode::SourceColor;
 /// New in zencodec 0.1.21: field-level metadata retention ([`MetadataPolicy`])
 /// and color-carrier emission ([`ColorEmitPolicy`]). Set them on an
@@ -242,23 +271,48 @@ pub use gainmap::decode_gain_map_source;
 pub use gainmap::transcode_to_hdr_pq_png;
 #[cfg(feature = "jpeg-ultrahdr")]
 pub use gainmap::{DecodedGainMap, GainMap, GainMapMetadata, GainMapSource};
+pub use zencodec::decode::GainMapRender;
 pub use zencodec::gainmap::{
-    GainMapDirection, GainMapInfo, GainMapParams, GainMapPresence, GainMapRender,
+    GainMapDirection, GainMapInfo, GainMapMetadata as GainMapParams, GainMapPresence,
 };
 
 // zencodec trait re-exports
 pub use zencodec::decode::{
-    DecodeJob, DecodePolicy, DecodeRowSink, DecoderConfig, DynAnimationFrameDecoder,
-    DynStreamingDecoder, OutputInfo,
+    AnimationFrame, DecodeJob, DecodePolicy, DecodeRowSink, DecoderConfig,
+    DynAnimationFrameDecoder, DynStreamingDecoder, OutputInfo, OwnedAnimationFrame,
 };
 pub use zencodec::encode::{
-    DynAnimationFrameEncoder, DynEncoder, EncodeJob, EncodePolicy, EncoderConfig,
+    DynAnimationFrameEncoder, DynEncoder, DynRowEncoder, EncodeJob, EncodePolicy, EncoderConfig,
 };
-pub use zencodec::{AnimationFrame, OwnedAnimationFrame};
 
-// Pixel conversion extension traits
-pub use zenpixels_convert::PixelBufferConvertExt;
-pub use zenpixels_convert::PixelBufferConvertTypedExt;
+// Pixel conversion helpers (delegating to zenpixels-convert 0.5 ImagePlan)
+/// Convert pixels to RGB8 sRGB if opaque, or RGBA8 sRGB if translucent.
+pub fn to_rgb8_if_opaque<S: zenpixels_convert::PixelSource + ?Sized>(
+    src: &S,
+) -> core::result::Result<zenpixels::PixelBuf, whereat::At<zenpixels_convert::ConvertError>> {
+    zenpixels_convert::PixelPlan::to_rgb8_if_opaque(src)
+}
+
+/// Convert pixels to RGBA8 sRGB.
+pub fn to_rgba8<S: zenpixels_convert::PixelSource + ?Sized>(
+    src: &S,
+) -> core::result::Result<zenpixels::PixelBuf, whereat::At<zenpixels_convert::ConvertError>> {
+    zenpixels_convert::PixelPlan::to_rgba8(src)
+}
+
+/// Convert pixels to BGRA8 sRGB.
+pub fn to_bgra8<S: zenpixels_convert::PixelSource + ?Sized>(
+    src: &S,
+) -> core::result::Result<zenpixels::PixelBuf, whereat::At<zenpixels_convert::ConvertError>> {
+    zenpixels_convert::PixelPlan::to_bgra8(src)
+}
+
+/// Convert pixels to Gray8 sRGB if opaque, or RGBA8 sRGB if translucent.
+pub fn to_gray8_if_opaque<S: zenpixels_convert::PixelSource + ?Sized>(
+    src: &S,
+) -> core::result::Result<zenpixels::PixelBuf, whereat::At<zenpixels_convert::ConvertError>> {
+    zenpixels_convert::PixelPlan::to_gray8_if_opaque(src)
+}
 
 #[cfg(feature = "png")]
 pub use zenpng::{PngDecodeJob, PngDecoderConfig, PngEncodeJob, PngEncoderConfig};
@@ -276,7 +330,7 @@ pub use zenjpeg::{JpegDecodeJob, JpegDecoderConfig, JpegEncodeJob, JpegEncoderCo
 pub use zenjpeg::ultrahdr::UltraHdrExtras;
 
 #[cfg(feature = "jxl-decode")]
-pub use zenjxl::{JxlDecodeJob, JxlDecoderConfig};
+pub use zenjxl::{JxlCodestreamLevel, JxlDecodeJob, JxlDecoderConfig};
 
 #[cfg(feature = "jxl-encode")]
 pub use zenjxl::{JxlEncodeJob, JxlEncoderConfig};
@@ -328,7 +382,7 @@ pub fn push_decode(
     registry: &AllowedFormats,
 ) -> error::Result<zencodec::decode::OutputInfo> {
     DecodeRequest::new(data)
-        .with_registry(registry)
+        .with_registry(*registry)
         .push_decode(sink)
 }
 
@@ -345,13 +399,8 @@ pub fn push_decode(
 ///
 /// ```rust,ignore
 /// use zencodecs::{streaming_encoder, AllowedFormats, FormatDecision, ImageFormat};
-/// use zencodecs::quality::QualityIntent;
 ///
-/// let decision = FormatDecision {
-///     format: ImageFormat::Jpeg,
-///     quality: QualityIntent::from_quality(85.0),
-///     ..Default::default()
-/// };
+/// let decision = FormatDecision::for_format_quality(ImageFormat::Jpeg, 85.0);
 ///
 /// let se = zencodecs::streaming_encoder(
 ///     ImageFormat::Jpeg,
@@ -373,7 +422,7 @@ pub fn streaming_encoder(
 ) -> error::Result<StreamingEncoder> {
     let mut request = EncodeRequest::new(format)
         .with_quality(decision.quality.quality)
-        .with_registry(registry);
+        .with_registry(*registry);
 
     if decision.lossless {
         request = request.with_lossless(true);
@@ -427,7 +476,7 @@ pub fn probe(data: &[u8], registry: &AllowedFormats) -> error::Result<zencodec::
 /// ```
 pub fn decode_full_frame(data: &[u8], registry: &AllowedFormats) -> error::Result<DecodeOutput> {
     DecodeRequest::new(data)
-        .with_registry(registry)
+        .with_registry(*registry)
         .decode_full_frame()
 }
 
@@ -452,7 +501,7 @@ pub fn decode_gain_map(
     registry: &AllowedFormats,
 ) -> error::Result<(DecodeOutput, Option<gainmap::DecodedGainMap>)> {
     DecodeRequest::new(data)
-        .with_registry(registry)
+        .with_registry(*registry)
         .decode_gain_map()
 }
 

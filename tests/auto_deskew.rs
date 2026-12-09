@@ -32,7 +32,7 @@ fn drain_luma(src: &mut dyn Source) -> (Vec<u8>, u32, u32) {
     let (w, h) = (src.width(), src.height());
     let mut luma = Vec::with_capacity((w * h) as usize);
     while let Some(strip) = src.next().unwrap() {
-        for r in 0..strip.rows() {
+        for r in 0..strip.height() {
             for px in strip.row(r)[..w as usize * 4].as_chunks::<4>().0.iter() {
                 let a = u32::from(px[3]);
                 let l =
@@ -169,7 +169,15 @@ fn autodeskew_querystring_straightens_through_the_bridge() {
         "autodeskew key must create the node"
     );
     zenpipe::riapi::riapi_order(&mut nodes);
-    let compiled = zenpipe::bridge::compile_nodes(&nodes, &[], w, h, None).unwrap();
+    let compiled = zenpipe::bridge::compile_nodes(
+        &nodes,
+        &[],
+        w,
+        h,
+        #[cfg(feature = "std")]
+        None,
+    )
+    .unwrap();
 
     // Before execution the plan only knows the barrier's input dims: the
     // constraint was computed on 320×240, so the placeholder plan says

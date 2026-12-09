@@ -64,6 +64,8 @@ pub fn export_querystring_keys() -> Value {
 
 #[cfg(test)]
 mod tests {
+    use alloc::string::{String, ToString};
+
     use super::*;
 
     #[test]

@@ -12,12 +12,12 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-jxl-encoder = { git = "https://github.com/imazen/jxl-encoder", rev = "459e86b79b3ea15ab3575404c8faae5db4c2c399", default-features = false, features = ["std"] }
+jxl-encoder = { git = "https://github.com/imazen/jxl-encoder", rev = "8f373cfd2342e7e6bd4af97567be0fd067949c3d", default-features = false, features = ["std"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-zenjxl-decoder = { git = "https://github.com/imazen/zenjxl-decoder", rev = "025852d2d13dc49b42fc484703d8c5bf6f4fa013", default-features = false, features = ["wasm128", "cms", "jpeg"] }
-zenpixels = { git = "https://github.com/imazen/zenpixels", rev = "2099470337b8f2089a49f208d6b6bbacd2f8e485", default-features = false, features = ["planar"] }
-zencodec = { git = "https://github.com/imazen/zencodec", rev = "b0ae9ae2211726c14b7d8fe696fb3c374acc8f83", default-features = false }
+zenjxl-decoder = { git = "https://github.com/imazen/zenjxl-decoder", rev = "927c70a656aba18a2be1a3eba2eff70e89e3e6ca", default-features = false, features = ["wasm128", "cms", "jpeg"] }
+zenpixels = { git = "https://github.com/imazen/zenpixels", rev = "d60e1abe71d6dbdab84b7872efc3214544797220", default-features = false, features = ["planar"] }
+zencodec = { git = "https://github.com/imazen/zencodec", rev = "352d9186d2f2ae17729d4273a6cbc55eff00e7a1", default-features = false }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "=0.2.129"
@@ -32,5 +32,5 @@ incremental = false
 
 [patch.crates-io]
 # Zencodec PR 214 and encoder conversion retain the native 0.3.1 layout.
-zenpixels = { git = "https://github.com/imazen/zenpixels", rev = "fde59b96632557592cffa9b7301acd8db96ed078" }
-zenpixels-convert = { git = "https://github.com/imazen/zenpixels", rev = "fde59b96632557592cffa9b7301acd8db96ed078" }
+zenpixels = { git = "https://github.com/imazen/zenpixels", rev = "d60e1abe71d6dbdab84b7872efc3214544797220" }
+zenpixels-convert = { git = "https://github.com/imazen/zenpixels", rev = "d60e1abe71d6dbdab84b7872efc3214544797220" }

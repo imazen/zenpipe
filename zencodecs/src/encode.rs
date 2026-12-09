@@ -2,7 +2,7 @@
 //!
 //! Uses [`dispatch::build_encoder`](crate::dispatch::build_encoder) for format dispatch.
 //! Each codec's `Encoder` trait impl handles pixel format dispatch internally;
-//! pixel format negotiation is handled by [`zenpixels_convert::adapt::adapt_for_encode_cow`].
+//! pixel format negotiation is handled by [`zenpixels_convert::OutputPlan::adapt_for_encode`].
 
 use crate::config::CodecConfig;
 use crate::dispatch::EncodeParams;
@@ -21,7 +21,7 @@ use crate::{AllowedFormats, CodecError, ImageFormat, Limits, Metadata, SharedPul
 use whereat::at;
 use zencodec::encode::EncodePolicy;
 use zencodec::{ColorEmitPolicy, MetadataPolicy};
-use zenpixels::PixelDescriptor;
+use zenpixels::{ColorSpace, PixelFormat, PixelView};
 
 pub use zencodec::encode::EncodeOutput;
 
@@ -31,12 +31,12 @@ pub use zencodec::encode::EncodeOutput;
 ///
 /// ```no_run
 /// use zencodecs::{EncodeRequest, ImageFormat};
-/// use zenpixels::{PixelBuffer, PixelDescriptor};
+/// use zenpixels::{PixelBuf, PixelFormat};
 ///
-/// let buf = PixelBuffer::from_vec(vec![0u8; 100 * 100 * 4], 100, 100, PixelDescriptor::RGBA8_SRGB).unwrap();
+/// let buf = PixelBuf::from_bytes(vec![0u8; 100 * 100 * 4], 100, 100, PixelFormat::RGBA8_SRGB).unwrap();
 /// let output = EncodeRequest::new(ImageFormat::WebP)
 ///     .with_quality(85.0)
-///     .encode(buf.as_slice(), false)?;
+///     .encode(buf.as_view())?;
 /// # Ok::<(), whereat::At<zencodecs::CodecError>>(())
 /// ```
 pub struct EncodeRequest<'a> {
@@ -50,17 +50,24 @@ pub struct EncodeRequest<'a> {
     speed: Option<EncodeSpeed>,
     lossless: bool,
     prefer_streaming: bool,
-    limits: Option<&'a Limits>,
+    limits: Option<Limits>,
     pulse: SharedPulse,
     metadata: Option<Metadata>,
     /// Retention policy applied to `metadata` when the codec embeds it.
     /// Defaults to [`MetadataPolicy::PreserveExact`] (verbatim).
     metadata_policy: MetadataPolicy,
-    registry: Option<&'a AllowedFormats>,
+    registry: Option<AllowedFormats>,
     codec_config: Option<&'a CodecConfig>,
     policy: Option<CodecPolicy>,
     encode_policy: Option<EncodePolicy>,
     orientation_mode: Option<zencodec::encode::EncodeOrientation>,
+    /// Optional loop count for animation encoding (`Some(0)` = infinite,
+    /// `Some(n)` = `n` loops, `None` = codec default).
+    loop_count: Option<u32>,
+    /// Optional explicit alpha-presence hint for auto-format selection when
+    /// encoding buffers whose pixel format has an alpha slot but whose pixels
+    /// are actually opaque.
+    alpha_hint: Option<bool>,
     #[cfg(feature = "tonemap")]
     tone_map_policy: crate::ToneMapPolicy,
     image_facts: Option<ImageFacts>,
@@ -97,6 +104,8 @@ impl<'a> EncodeRequest<'a> {
             policy: None,
             encode_policy: None,
             orientation_mode: None,
+            loop_count: None,
+            alpha_hint: None,
             #[cfg(feature = "tonemap")]
             tone_map_policy: crate::ToneMapPolicy::Bt2408,
             image_facts: None,
@@ -113,6 +122,21 @@ impl<'a> EncodeRequest<'a> {
     /// encoding; metadata supplies the intrinsic orientation.
     pub fn with_orientation_mode(mut self, mode: zencodec::encode::EncodeOrientation) -> Self {
         self.orientation_mode = Some(mode);
+        self
+    }
+
+    /// Set the animation loop count (`Some(0)` = infinite, `Some(n)` = `n` loops,
+    /// `None` = codec default). Used by [`animation_frame_encoder`](Self::animation_frame_encoder).
+    pub fn with_loop_count(mut self, count: Option<u32>) -> Self {
+        self.loop_count = count;
+        self
+    }
+
+    /// Override alpha presence for auto-format selection (e.g. set `false` when
+    /// encoding an RGBA8 buffer whose pixels are all opaque so JPEG remains eligible).
+    /// Ignored when an explicit format or [`with_image_facts`](Self::with_image_facts) is set.
+    pub fn with_alpha_hint(mut self, has_alpha: bool) -> Self {
+        self.alpha_hint = Some(has_alpha);
         self
     }
 
@@ -136,6 +160,8 @@ impl<'a> EncodeRequest<'a> {
             policy: None,
             encode_policy: None,
             orientation_mode: None,
+            loop_count: None,
+            alpha_hint: None,
             #[cfg(feature = "tonemap")]
             tone_map_policy: crate::ToneMapPolicy::Bt2408,
             image_facts: None,
@@ -209,7 +235,7 @@ impl<'a> EncodeRequest<'a> {
     /// anything (only `Fastest` does). `None` → use the caller's limits as-is.
     fn speed_limits(&self) -> Option<Limits> {
         let speed = self.speed?;
-        let base = self.limits.copied().unwrap_or_else(Limits::none);
+        let base = self.limits.unwrap_or_else(Limits::none);
         let applied = speed.apply_to_limits(base);
         (applied.threading != base.threading).then_some(applied)
     }
@@ -221,7 +247,7 @@ impl<'a> EncodeRequest<'a> {
     }
 
     /// Set resource limits.
-    pub fn with_limits(mut self, limits: &'a Limits) -> Self {
+    pub fn with_limits(mut self, limits: Limits) -> Self {
         self.limits = Some(limits);
         self
     }
@@ -253,15 +279,14 @@ impl<'a> EncodeRequest<'a> {
     /// only a stale EXIF orientation tag (the double-rotation guard). For web
     /// publishing prefer [`MetadataPolicy::Web`], which strips
     /// GPS/camera/timestamps/XMP while keeping orientation, rights, and color
-    /// signaling. The policy is applied at the codec boundary via
-    /// [`zencodec::encode::EncodeJob::with_metadata_policy`].
+    /// signaling. The policy is applied before handing the metadata to the codec.
     pub fn with_metadata_policy(mut self, policy: MetadataPolicy) -> Self {
         self.metadata_policy = policy;
         self
     }
 
     /// Set a codec registry to control which formats are enabled.
-    pub fn with_registry(mut self, registry: &'a AllowedFormats) -> Self {
+    pub fn with_registry(mut self, registry: AllowedFormats) -> Self {
         self.registry = Some(registry);
         self
     }
@@ -304,19 +329,19 @@ impl<'a> EncodeRequest<'a> {
         self
     }
 
-    /// Set encode security policy.
+    /// Set encode color-emission and strictness policy.
     ///
-    /// Controls which metadata the encoder embeds in the output.
+    /// Metadata retention is controlled by [`Self::with_metadata_policy`].
     /// See [`EncodePolicy`] for details.
     ///
     /// # Example
     ///
     /// ```
     /// use zencodecs::{EncodeRequest, ImageFormat};
-    /// use zencodec::encode::EncodePolicy;
+    /// use zencodec::{ColorEmitPolicy, encode::EncodePolicy};
     ///
     /// let request = EncodeRequest::new(ImageFormat::Jpeg)
-    ///     .with_encode_policy(EncodePolicy::strip_all().with_embed_icc(true));
+    ///     .with_encode_policy(EncodePolicy::none().with_color(ColorEmitPolicy::Compatibility));
     /// ```
     pub fn with_encode_policy(mut self, policy: EncodePolicy) -> Self {
         self.encode_policy = Some(policy);
@@ -328,8 +353,8 @@ impl<'a> EncodeRequest<'a> {
     /// ICC) or [`ColorEmitPolicy::Compatibility`] (always embed an ICC).
     ///
     /// Convenience over [`with_encode_policy`](Self::with_encode_policy): it merges
-    /// into the encode policy's `color` field, leaving the coarse `embed_*` gates
-    /// untouched. Codecs read it during encode via
+    /// into the encode policy's `color` field, preserving its strictness.
+    /// Codecs read it during encode via
     /// [`EncodePolicy::resolve_color`](zencodec::encode::EncodePolicy::resolve_color)
     /// and reconcile it against their carriers with `zencodec::resolve_color_emit`.
     pub fn with_color_emit_policy(mut self, policy: ColorEmitPolicy) -> Self {
@@ -420,8 +445,7 @@ impl<'a> EncodeRequest<'a> {
             )));
         }
 
-        let default_registry = AllowedFormats::all();
-        let registry = self.registry.unwrap_or(&default_registry);
+        let registry = self.registry.unwrap_or_else(AllowedFormats::all);
 
         if !registry.can_encode(ImageFormat::Jpeg) {
             return Err(at!(CodecError::DisabledFormat(ImageFormat::Jpeg)));
@@ -433,7 +457,7 @@ impl<'a> EncodeRequest<'a> {
             self.gainmap_quality,
             self.metadata.as_ref(),
             self.codec_config,
-            self.limits,
+            self.limits.as_ref(),
             self.pulse,
         )
     }
@@ -452,8 +476,7 @@ impl<'a> EncodeRequest<'a> {
             )));
         }
 
-        let default_registry = AllowedFormats::all();
-        let registry = self.registry.unwrap_or(&default_registry);
+        let registry = self.registry.unwrap_or_else(AllowedFormats::all);
 
         if !registry.can_encode(ImageFormat::Jpeg) {
             return Err(at!(CodecError::DisabledFormat(ImageFormat::Jpeg)));
@@ -465,7 +488,7 @@ impl<'a> EncodeRequest<'a> {
             self.gainmap_quality,
             self.metadata.as_ref(),
             self.codec_config,
-            self.limits,
+            self.limits.as_ref(),
             self.pulse,
         )
     }
@@ -483,7 +506,6 @@ impl<'a> EncodeRequest<'a> {
     ///
     /// ```no_run
     /// use zencodecs::{EncodeRequest, ImageFormat};
-    /// use zenpixels::PixelSlice;
     ///
     /// let mut encoder = EncodeRequest::new(ImageFormat::Gif)
     ///     .with_quality(80.0)
@@ -497,8 +519,7 @@ impl<'a> EncodeRequest<'a> {
         width: u32,
         height: u32,
     ) -> Result<alloc::boxed::Box<dyn zencodec::encode::DynAnimationFrameEncoder>> {
-        let default_registry = AllowedFormats::all();
-        let registry = self.registry.unwrap_or(&default_registry);
+        let registry = self.registry.unwrap_or_else(AllowedFormats::all);
 
         let format = match self.format {
             Some(f) => f,
@@ -517,9 +538,10 @@ impl<'a> EncodeRequest<'a> {
         let effort = self.effort_for(format);
         let speed_limits = self.speed_limits();
 
-        // Frames are written upright, like a still (`crate::orient_fit`):
-        // the canvas is the rotated one and each frame is rotated on push.
-        let (orientation, metadata) = crate::orient_fit::upright(self.metadata.as_ref());
+        // Frames are written upright, like a still (`crate::orient_fit`),
+        // unless `EncodeOrientation::PreserveStored` was requested.
+        let (orientation, metadata) =
+            crate::orient_fit::plan(self.metadata.as_ref(), self.orientation_mode);
         let (canvas_width, canvas_height) = orientation.output_dimensions(width, height);
         let inner = crate::dyn_dispatch::dyn_animation_frame_encoder(
             format,
@@ -531,13 +553,13 @@ impl<'a> EncodeRequest<'a> {
                 metadata,
                 metadata_policy: self.metadata_policy,
                 codec_config: self.codec_config,
-                limits: speed_limits.as_ref().or(self.limits),
+                limits: speed_limits.as_ref().or(self.limits.as_ref()),
                 pulse: self.pulse,
                 encode_policy: self.encode_policy,
                 orientation_mode: self.orientation_mode,
                 canvas_width,
                 canvas_height,
-                loop_count: None,
+                loop_count: self.loop_count,
             },
         )?;
         if orientation == zencodec::Orientation::Identity {
@@ -556,35 +578,40 @@ impl<'a> EncodeRequest<'a> {
     ///
     /// Returns a [`StreamingEncoder`] containing:
     /// - A `DynEncoder` that accepts rows via `push_rows()` / `finish()`
-    /// - The encoder's `supported` pixel descriptors (for `adapt_for_encode_cow`)
+    /// - The encoder's `supported` pixel formats (for `adapt_for_encode`)
     /// - The resolved output `format`
     ///
     /// The caller is responsible for pixel format conversion per-strip via
-    /// [`adapt_for_encode_cow`]. This avoids materializing the full image for
+    /// [`adapt_for_encode`]. This avoids materializing the full image for
     /// format conversion — only a strip-sized buffer is needed.
     ///
     /// Codecs that require the full image (WebP, AVIF) buffer internally
     /// inside their `push_rows()` implementation. That's the codec's
     /// decision — the pipeline never buffers.
     ///
-    /// [`adapt_for_encode_cow`]: zenpixels_convert::adapt::adapt_for_encode_cow
+    /// [`adapt_for_encode`]: zenpixels_convert::OutputPlan::adapt_for_encode
     ///
     /// # Example
     ///
     /// ```rust,ignore
     /// use zencodecs::{EncodeRequest, ImageFormat};
-    /// use zenpixels_convert::adapt::adapt_for_encode_cow;
+    /// use zenpixels::{ColorOrigin, PeakSource};
+    /// use zenpixels_convert::{ConvertPolicy, OutputPlan, OutputSignaling};
     ///
     /// let se = EncodeRequest::new(ImageFormat::Jpeg)
     ///     .with_quality(85.0)
     ///     .build_streaming_encoder(1920, 1080)?;
     ///
     /// // Per strip:
-    /// let adapted = adapt_for_encode_cow(
-    ///     strip_bytes, descriptor, width, strip_rows, stride,
+    /// let (_, ready) = OutputPlan::adapt_for_encode(
+    ///     strip_view,
+    ///     &ColorOrigin::assumed(),
     ///     se.supported,
+    ///     &ConvertPolicy::permissive(),
+    ///     PeakSource::Declared,
+    ///     OutputSignaling::Strip,
     /// )?;
-    /// se.encoder.push_rows(adapted.as_slice())?;
+    /// se.encoder.push_rows(ready.pixels().as_view())?;
     ///
     /// // Finalize:
     /// let output = se.encoder.finish()?;
@@ -619,8 +646,7 @@ impl<'a> EncodeRequest<'a> {
         height: u32,
         build: impl FnOnce(ImageFormat, crate::dispatch::EncodeParams<'_>) -> Result<T>,
     ) -> Result<T> {
-        let default_registry = AllowedFormats::all();
-        let registry = self.registry.unwrap_or(&default_registry);
+        let registry = self.registry.unwrap_or_else(AllowedFormats::all);
         let default_policy = CodecPolicy::new();
         let policy = self.policy.as_ref().unwrap_or(&default_policy);
 
@@ -628,11 +654,12 @@ impl<'a> EncodeRequest<'a> {
             Some(f) => f,
             None => {
                 let facts = self.image_facts.clone().unwrap_or(ImageFacts {
+                    has_alpha: self.alpha_hint.unwrap_or(false),
                     pixel_count: width as u64 * height as u64,
                     ..Default::default()
                 });
                 let intent = self.quality_intent();
-                crate::select::select_format(&facts, &intent, registry, policy)?.format
+                crate::select::select_format(&facts, &intent, &registry, policy)?.format
             }
         };
 
@@ -660,7 +687,7 @@ impl<'a> EncodeRequest<'a> {
             metadata: self.metadata,
             metadata_policy: self.metadata_policy,
             codec_config: self.codec_config,
-            limits: speed_limits.as_ref().or(self.limits),
+            limits: speed_limits.as_ref().or(self.limits.as_ref()),
             pulse: self.pulse,
             encode_policy: self.encode_policy,
             orientation_mode: self.orientation_mode,
@@ -678,33 +705,34 @@ impl<'a> EncodeRequest<'a> {
 
     /// Encode pixels (one-shot, full materialization).
     ///
-    /// `pixels` is a type-erased pixel buffer with descriptor, dimensions,
-    /// and stride. Construct via [`PixelSlice::new()`](zenpixels::PixelSlice::new).
+    /// `pixels` is a type-erased pixel view with format, dimensions,
+    /// and stride. Construct via [`PixelView::new()`](zenpixels::PixelView::new).
     ///
-    /// `has_meaningful_alpha` tells the auto-format selector whether the image
-    /// has alpha that must be preserved. When `true`, JPEG (which doesn't support
-    /// alpha) is excluded from auto-selection. When `false`, the alpha channel
-    /// (if any) is treated as padding. This flag is ignored when `format` is
-    /// explicitly set.
+    /// For auto-format selection (`EncodeRequest::auto()`), alpha presence is
+    /// derived from `pixels.format().color.alpha()` (straight or premultiplied
+    /// alpha excludes JPEG). Override with [`with_alpha_hint`](Self::with_alpha_hint)
+    /// or [`with_image_facts`](Self::with_image_facts) when encoding an RGBA
+    /// buffer whose pixels are actually opaque.
     ///
     /// For streaming encode, use [`build_streaming_encoder`](Self::build_streaming_encoder).
-    pub fn encode(
-        self,
-        pixels: zenpixels::PixelSlice<'_>,
-        has_meaningful_alpha: bool,
-    ) -> Result<EncodeOutput> {
-        self.encode_dispatch(pixels, has_meaningful_alpha)
+    pub fn encode(self, pixels: PixelView<'_>) -> Result<EncodeOutput> {
+        let has_alpha = self.alpha_hint.unwrap_or_else(|| {
+            matches!(
+                pixels.format().color().alpha(),
+                zenpixels::AlphaMode::Straight | zenpixels::AlphaMode::Premultiplied
+            )
+        });
+        self.encode_dispatch(pixels, has_alpha)
     }
 
     // ═══════════════════════════════════════════════════════════════════
     // Typed convenience: full-frame encode from imgref::ImgRef
     //
-    // Each method picks the right `PixelDescriptor` from the typed pixel
-    // and calls [`encode`](Self::encode). RGB/Gray paths set
-    // `has_meaningful_alpha=false`; RGBA/BGRA paths set `true`.
+    // Each method picks the right `PixelFormat` from the typed pixel
+    // and calls [`encode`](Self::encode).
     //
-    // These are restored convenience wrappers — the canonical entry point
-    // is [`encode`](Self::encode) with a hand-built `PixelSlice`.
+    // These are convenience wrappers — the canonical entry point
+    // is [`encode`](Self::encode) with a hand-built `PixelView`.
     // ═══════════════════════════════════════════════════════════════════
 
     /// Encode a full RGB8 (sRGB) frame from an `imgref::ImgRef<rgb::Rgb<u8>>`.
@@ -712,8 +740,9 @@ impl<'a> EncodeRequest<'a> {
         self,
         img: imgref::ImgRef<'_, rgb::Rgb<u8>>,
     ) -> Result<EncodeOutput> {
-        let typed: zenpixels::PixelSlice<'_, rgb::Rgb<u8>> = zenpixels::PixelSlice::from(img);
-        self.encode(typed.erase(), false)
+        let pixels = PixelView::from_imgref(img, ColorSpace::SRGB)
+            .map_err(|e| at!(CodecError::InvalidInput(alloc::format!("{e}"))))?;
+        self.encode(pixels)
     }
 
     /// Encode a full RGBA8 (sRGB, straight alpha) frame.
@@ -721,8 +750,9 @@ impl<'a> EncodeRequest<'a> {
         self,
         img: imgref::ImgRef<'_, rgb::Rgba<u8>>,
     ) -> Result<EncodeOutput> {
-        let typed: zenpixels::PixelSlice<'_, rgb::Rgba<u8>> = zenpixels::PixelSlice::from(img);
-        self.encode(typed.erase(), true)
+        let pixels = PixelView::from_imgref(img, ColorSpace::SRGB_ALPHA)
+            .map_err(|e| at!(CodecError::InvalidInput(alloc::format!("{e}"))))?;
+        self.encode(pixels)
     }
 
     /// Encode a full BGRA8 (sRGB) frame.
@@ -730,8 +760,9 @@ impl<'a> EncodeRequest<'a> {
         self,
         img: imgref::ImgRef<'_, rgb::Bgra<u8>>,
     ) -> Result<EncodeOutput> {
-        let typed: zenpixels::PixelSlice<'_, rgb::Bgra<u8>> = zenpixels::PixelSlice::from(img);
-        self.encode(typed.erase(), true)
+        let pixels = PixelView::from_imgref(img, ColorSpace::SRGB_ALPHA)
+            .map_err(|e| at!(CodecError::InvalidInput(alloc::format!("{e}"))))?;
+        self.encode(pixels)
     }
 
     /// Encode a full BGRX8 frame — alpha byte present but treated as padding.
@@ -739,9 +770,27 @@ impl<'a> EncodeRequest<'a> {
         self,
         img: imgref::ImgRef<'_, rgb::Bgra<u8>>,
     ) -> Result<EncodeOutput> {
-        let typed: zenpixels::PixelSlice<'_, rgb::Bgra<u8>> = zenpixels::PixelSlice::from(img);
-        let pixels = typed.with_descriptor(PixelDescriptor::BGRX8_SRGB).erase();
-        self.encode(pixels, false)
+        let width = u32::try_from(img.width())
+            .map_err(|_| at!(CodecError::InvalidInput("image width overflows u32".into())))?;
+        let height = u32::try_from(img.height()).map_err(|_| {
+            at!(CodecError::InvalidInput(
+                "image height overflows u32".into()
+            ))
+        })?;
+        let stride = img.stride().checked_mul(4).ok_or_else(|| {
+            at!(CodecError::InvalidInput(
+                "image stride overflows usize".into()
+            ))
+        })?;
+        let pixels = PixelView::new(
+            bytemuck::cast_slice(img.buf()),
+            width,
+            height,
+            stride,
+            &zenpixels::formats::BGRX8_SRGB,
+        )
+        .map_err(|e| at!(CodecError::InvalidInput(alloc::format!("{e}"))))?;
+        self.encode(pixels)
     }
 
     /// Encode a full grayscale 8-bit (sRGB) frame.
@@ -749,8 +798,9 @@ impl<'a> EncodeRequest<'a> {
         self,
         img: imgref::ImgRef<'_, rgb::Gray<u8>>,
     ) -> Result<EncodeOutput> {
-        let typed: zenpixels::PixelSlice<'_, rgb::Gray<u8>> = zenpixels::PixelSlice::from(img);
-        self.encode(typed.erase(), false)
+        let pixels = PixelView::from_imgref(img, ColorSpace::GRAY_SRGB)
+            .map_err(|e| at!(CodecError::InvalidInput(alloc::format!("{e}"))))?;
+        self.encode(pixels)
     }
 
     /// Encode a full RGB f32 (linear light) frame.
@@ -758,8 +808,9 @@ impl<'a> EncodeRequest<'a> {
         self,
         img: imgref::ImgRef<'_, rgb::Rgb<f32>>,
     ) -> Result<EncodeOutput> {
-        let typed: zenpixels::PixelSlice<'_, rgb::Rgb<f32>> = zenpixels::PixelSlice::from(img);
-        self.encode(typed.erase(), false)
+        let pixels = PixelView::from_imgref(img, ColorSpace::LINEAR_SRGB)
+            .map_err(|e| at!(CodecError::InvalidInput(alloc::format!("{e}"))))?;
+        self.encode(pixels)
     }
 
     /// Encode a full RGBA f32 (linear light, straight alpha) frame.
@@ -767,8 +818,9 @@ impl<'a> EncodeRequest<'a> {
         self,
         img: imgref::ImgRef<'_, rgb::Rgba<f32>>,
     ) -> Result<EncodeOutput> {
-        let typed: zenpixels::PixelSlice<'_, rgb::Rgba<f32>> = zenpixels::PixelSlice::from(img);
-        self.encode(typed.erase(), true)
+        let pixels = PixelView::from_imgref(img, ColorSpace::LINEAR_SRGB_ALPHA)
+            .map_err(|e| at!(CodecError::InvalidInput(alloc::format!("{e}"))))?;
+        self.encode(pixels)
     }
 
     /// Encode a full grayscale f32 (linear light) frame.
@@ -776,23 +828,9 @@ impl<'a> EncodeRequest<'a> {
         self,
         img: imgref::ImgRef<'_, rgb::Gray<f32>>,
     ) -> Result<EncodeOutput> {
-        let typed: zenpixels::PixelSlice<'_, rgb::Gray<f32>> = zenpixels::PixelSlice::from(img);
-        self.encode(typed.erase(), false)
-    }
-
-    /// Legacy spelling: same as [`encode_full_frame_rgba8`](Self::encode_full_frame_rgba8)
-    /// with explicit straight-alpha tagging.
-    pub fn encode_full_frame_srgba8_imgref(
-        self,
-        img: imgref::ImgRef<'_, rgb::Rgba<u8>>,
-    ) -> Result<EncodeOutput> {
-        let typed: zenpixels::PixelSlice<'_, rgb::Rgba<u8>> = zenpixels::PixelSlice::from(img);
-        let pixels = typed
-            .with_descriptor(
-                PixelDescriptor::RGBA8_SRGB.with_alpha(Some(zenpixels::AlphaMode::Straight)),
-            )
-            .erase();
-        self.encode(pixels, true)
+        let pixels = PixelView::from_imgref(img, ColorSpace::GRAY_LINEAR)
+            .map_err(|e| at!(CodecError::InvalidInput(alloc::format!("{e}"))))?;
+        self.encode(pixels)
     }
 
     // ═══════════════════════════════════════════════════════════════════
@@ -855,10 +893,16 @@ impl<'a> EncodeRequest<'a> {
         &self,
         width: u32,
         height: u32,
-        descriptor: PixelDescriptor,
+        pixel_format: PixelFormat,
     ) -> Result<ResourceEstimate> {
-        let format = self.resolve_encode_format(width, height, descriptor.has_alpha())?;
-        let image = ImageCharacteristics::new(width, height, descriptor);
+        let has_alpha = self.alpha_hint.unwrap_or_else(|| {
+            matches!(
+                pixel_format.color().alpha(),
+                zenpixels::AlphaMode::Straight | zenpixels::AlphaMode::Premultiplied
+            )
+        });
+        let format = self.resolve_encode_format(width, height, has_alpha)?;
+        let image = ImageCharacteristics::new(width, height, pixel_format);
         estimate_encode(
             format,
             &self.quality_intent(),
@@ -877,8 +921,7 @@ impl<'a> EncodeRequest<'a> {
         height: u32,
         has_alpha: bool,
     ) -> Result<ImageFormat> {
-        let default_registry = AllowedFormats::all();
-        let registry = self.registry.unwrap_or(&default_registry);
+        let registry = self.registry.unwrap_or_else(AllowedFormats::all);
         let default_policy = CodecPolicy::new();
         let policy = self.policy.as_ref().unwrap_or(&default_policy);
 
@@ -892,7 +935,7 @@ impl<'a> EncodeRequest<'a> {
                     ..Default::default()
                 });
                 let intent = self.quality_intent();
-                crate::select::select_format(&facts, &intent, registry, policy)?.format
+                crate::select::select_format(&facts, &intent, &registry, policy)?.format
             }
         };
 
@@ -910,14 +953,10 @@ impl<'a> EncodeRequest<'a> {
 
     /// Internal: resolve format → validate → build encoder →
     /// negotiate pixel format via zenpixels → encode.
-    fn encode_dispatch(
-        self,
-        pixels: zenpixels::PixelSlice<'_>,
-        has_alpha: bool,
-    ) -> Result<EncodeOutput> {
-        let descriptor = pixels.descriptor();
+    fn encode_dispatch(self, pixels: PixelView<'_>, has_alpha: bool) -> Result<EncodeOutput> {
+        let pixel_format = pixels.format().clone();
         let width = pixels.width();
-        let height = pixels.rows();
+        let height = pixels.height();
         let format = self.resolve_encode_format(width, height, has_alpha)?;
         #[cfg(feature = "jpeg-ultrahdr")]
         if self.orientation_mode.is_some() && self.gain_map_source.is_some() {
@@ -931,10 +970,10 @@ impl<'a> EncodeRequest<'a> {
         // before building the encoder if the calibrated encode estimate exceeds it.
         // Gated on the est (the admission-safe upper bound), matching the decode path;
         // the est already includes the input frame, so we do not add it on top.
-        if let Some(limits) = self.limits
+        if let Some(ref limits) = self.limits
             && limits.max_memory_bytes.is_some()
         {
-            let image = ImageCharacteristics::new(width, height, descriptor);
+            let image = ImageCharacteristics::new(width, height, pixel_format);
             let est = estimate_encode(
                 format,
                 &self.quality_intent(),
@@ -948,7 +987,7 @@ impl<'a> EncodeRequest<'a> {
         let resolved_quality = self.resolve_quality();
         let effort = self.effort_for(format);
         let speed_limits = self.speed_limits();
-        let limits = speed_limits.as_ref().or(self.limits);
+        let limits = speed_limits.as_ref().or(self.limits.as_ref());
 
         #[cfg(feature = "jpeg-ultrahdr")]
         let gain_map_source_metadata = if self.gain_map_source.is_some() {
@@ -990,24 +1029,12 @@ impl<'a> EncodeRequest<'a> {
         if let Some(crate::gainmap::GainMapSource::Precomputed { gain_map, metadata }) =
             &self.gain_map_source
         {
-            // Coarse privacy gates still apply on the specialized path. The
-            // retention guard rejects a gate that would alter rendering.
-            let mut fields = self.metadata_policy.fields();
-            if let Some(policy) = self.encode_policy {
-                if !policy.resolve_icc(true) {
-                    fields.icc = zencodec::IccRetention::Drop;
-                }
-                if !policy.resolve_exif(true) {
-                    fields.exif = zencodec::exif::ExifPolicy::DISCARD_ALL;
-                }
-                if !policy.resolve_xmp(true) {
-                    fields.xmp = zencodec::Retention::Discard;
-                }
-            }
+            // Apply the caller's retention policy on the specialized path.
+            // The guard rejects removal that would alter rendering.
             let retained = zenmeta::display::filter_for_gain_map(
                 &gain_map_source_metadata,
                 metadata,
-                &MetadataPolicy::Custom(fields),
+                &self.metadata_policy,
             )
             .map_err(|e| {
                 at!(CodecError::InvalidInput(alloc::format!(
@@ -1015,37 +1042,39 @@ impl<'a> EncodeRequest<'a> {
                 )))
             })?;
             // Use zenpixels to negotiate the cheapest pixel format conversion.
-            // The adaptation helper owns a complete rectangular buffer;
-            // pack strided views first, borrowing the tightly packed case.
-            let data = pixels.contiguous_bytes();
-            let adapted = zenpixels_convert::adapt::adapt_for_encode_cow(
-                &data,
-                descriptor,
-                width,
-                height,
-                descriptor.aligned_stride(width),
+            let (_, ready) = zenpixels_convert::OutputPlan::adapt_for_encode(
+                pixels,
+                &zenpixels::ColorOrigin::assumed(),
                 built.supported,
+                &zenpixels_convert::ConvertPolicy::permissive(),
+                zenpixels::PeakSource::Declared,
+                zenpixels_convert::OutputSignaling::Strip,
             )
             .map_err(|e| {
                 at!(CodecError::InvalidInput(alloc::format!(
                     "pixel format negotiation: {e}"
                 )))
             })?;
-            let pixel_slice = adapted.as_slice();
+            let pixel_view = ready.pixels().as_view();
+            let contiguous = pixel_view.to_contiguous_bytes().map_err(|e| {
+                at!(CodecError::InvalidInput(alloc::format!(
+                    "contiguous pixel bytes: {e}"
+                )))
+            })?;
 
             if format == ImageFormat::Jpeg {
                 // For JPEG: use the specialized gain map encoder that produces
                 // UltraHDR JPEG (base + gain map + XMP metadata)
                 let channels =
-                    if pixel_slice.descriptor().layout() == zenpixels::ChannelLayout::Rgba {
+                    if pixel_view.format().layout().order() == zenpixels::ChannelOrder::Rgba {
                         4u8
                     } else {
                         3u8
                     };
                 return crate::codecs::jpeg::encode_with_precomputed_gainmap(
-                    &pixel_slice.contiguous_bytes(),
-                    pixel_slice.width(),
-                    pixel_slice.rows(),
+                    &contiguous,
+                    pixel_view.width(),
+                    pixel_view.height(),
                     channels,
                     Some(resolved_quality),
                     self.codec_config,
@@ -1058,10 +1087,10 @@ impl<'a> EncodeRequest<'a> {
             #[cfg(all(feature = "jxl-encode", feature = "jxl-decode"))]
             if format == ImageFormat::Jxl {
                 return crate::codecs::jxl_enc::encode_with_precomputed_gainmap(
-                    &pixel_slice.contiguous_bytes(),
-                    pixel_slice.width(),
-                    pixel_slice.rows(),
-                    pixel_slice.descriptor(),
+                    &contiguous,
+                    pixel_view.width(),
+                    pixel_view.height(),
+                    pixel_view.format().clone(),
                     Some(resolved_quality),
                     gain_map,
                     metadata,
@@ -1072,10 +1101,10 @@ impl<'a> EncodeRequest<'a> {
             #[cfg(all(feature = "avif-encode", feature = "avif-decode"))]
             if format == ImageFormat::Avif {
                 return crate::codecs::avif_enc::encode_with_precomputed_gainmap(
-                    &pixel_slice.contiguous_bytes(),
-                    pixel_slice.width(),
-                    pixel_slice.rows(),
-                    pixel_slice.descriptor(),
+                    &contiguous,
+                    pixel_view.width(),
+                    pixel_view.height(),
+                    pixel_view.format().clone(),
                     Some(resolved_quality),
                     effort,
                     self.codec_config,
@@ -1132,10 +1161,10 @@ mod tests {
             100,
             100,
         );
-        let ps = zenpixels::PixelSlice::from(img.as_ref()).erase();
+        let ps = PixelView::from_imgref(img.as_ref(), ColorSpace::SRGB).unwrap();
         let result = EncodeRequest::new(ImageFormat::Jpeg)
             .with_lossless(true)
-            .encode(ps, false);
+            .encode(ps);
 
         assert!(matches!(
             result.as_ref().map_err(|e| e.error()),
@@ -1174,10 +1203,10 @@ mod tests {
             10,
             10,
         );
-        let ps = zenpixels::PixelSlice::from(img.as_ref()).erase();
+        let ps = PixelView::from_imgref(img.as_ref(), ColorSpace::SRGB_ALPHA).unwrap();
         let output = EncodeRequest::new(ImageFormat::Jpeg)
             .with_quality(75.0)
-            .encode(ps, false)
+            .encode(ps)
             .unwrap();
         assert!(!output.data().is_empty());
     }
@@ -1199,10 +1228,10 @@ mod tests {
             10,
         );
         // WebP supports alpha
-        let ps = zenpixels::PixelSlice::from(img.as_ref()).erase();
+        let ps = PixelView::from_imgref(img.as_ref(), ColorSpace::SRGB_ALPHA).unwrap();
         let output = EncodeRequest::new(ImageFormat::WebP)
             .with_quality(75.0)
-            .encode(ps, true)
+            .encode(ps)
             .unwrap();
         assert!(!output.data().is_empty());
     }
@@ -1212,11 +1241,17 @@ mod tests {
     #[cfg(all(feature = "jpeg", feature = "webp"))]
     fn any_encoder_dyn_dispatch() {
         use crate::AnyEncoder;
-        use zencodec::encode::EncoderConfig as _;
 
         // This function has NO generic parameters
         fn encode_with(config: &dyn AnyEncoder, img: imgref::ImgRef<Rgba<u8>>) -> EncodeOutput {
-            config.encode_srgba8_imgref(img, true).unwrap()
+            let pixels = PixelView::from_imgref(
+                img,
+                ColorSpace::SRGB_ALPHA.with_alpha(zenpixels::AlphaMode::Opaque),
+            )
+            .unwrap();
+            config
+                .encode_pixels(pixels, None, None, SharedPulse::default())
+                .unwrap()
         }
 
         let img = imgref::ImgVec::new(
@@ -1233,7 +1268,7 @@ mod tests {
             10,
         );
 
-        let jpeg = zenjpeg::JpegEncoderConfig::new().with_generic_quality(75.0);
+        let jpeg = zenjpeg::JpegEncoderConfig::new().with_calibrated_quality(75.0);
         let webp = zenwebp::zencodec::WebpEncoderConfig::lossy();
 
         let jpeg_out = encode_with(&jpeg, img.as_ref());
@@ -1260,10 +1295,10 @@ mod tests {
             10,
             10,
         );
-        let ps = zenpixels::PixelSlice::from(img.as_ref()).erase();
+        let ps = PixelView::from_imgref(img.as_ref(), ColorSpace::SRGB).unwrap();
         let output = EncodeRequest::new(ImageFormat::Jpeg)
             .with_quality_profile(QualityProfile::Good)
-            .encode(ps, false)
+            .encode(ps)
             .unwrap();
         assert!(!output.data().is_empty());
     }
@@ -1287,13 +1322,13 @@ mod tests {
         let high = EncodeRequest::new(ImageFormat::Jpeg)
             .with_quality_profile(QualityProfile::Good)
             .with_dpr(1.0)
-            .encode(zenpixels::PixelSlice::from(img.as_ref()).erase(), false)
+            .encode(PixelView::from_imgref(img.as_ref(), ColorSpace::SRGB).unwrap())
             .unwrap();
         // DPR 6.0 should decrease quality (smaller output)
         let low = EncodeRequest::new(ImageFormat::Jpeg)
             .with_quality_profile(QualityProfile::Good)
             .with_dpr(6.0)
-            .encode(zenpixels::PixelSlice::from(img.as_ref()).erase(), false)
+            .encode(PixelView::from_imgref(img.as_ref(), ColorSpace::SRGB).unwrap())
             .unwrap();
         // Higher quality should generally produce more bytes
         assert!(
@@ -1347,7 +1382,7 @@ mod tests {
         // An explicit Sequential from the caller is never widened by a preset.
         let seq = Limits::none().with_threading(ThreadingPolicy::Sequential);
         let req = EncodeRequest::new(ImageFormat::Png)
-            .with_limits(&seq)
+            .with_limits(seq)
             .with_speed(EncodeSpeed::OfflineMax);
         assert!(req.speed_limits().is_none());
         // No preset → nothing to apply.
@@ -1377,21 +1412,31 @@ mod tests {
                 ]
             })
             .collect();
-        let ps =
-            zenpixels::PixelSlice::new(&px, w as u32, h as u32, w * 3, PixelDescriptor::RGB8_SRGB)
-                .unwrap();
+        let ps = PixelView::new(
+            &px,
+            w as u32,
+            h as u32,
+            w * 3,
+            &zenpixels::formats::RGB8_SRGB,
+        )
+        .unwrap();
         let fast = EncodeRequest::new(ImageFormat::Png)
             .with_lossless(true)
             .with_speed(EncodeSpeed::Fastest)
-            .encode(ps, false)
+            .encode(ps)
             .unwrap();
-        let ps =
-            zenpixels::PixelSlice::new(&px, w as u32, h as u32, w * 3, PixelDescriptor::RGB8_SRGB)
-                .unwrap();
+        let ps = PixelView::new(
+            &px,
+            w as u32,
+            h as u32,
+            w * 3,
+            &zenpixels::formats::RGB8_SRGB,
+        )
+        .unwrap();
         let max = EncodeRequest::new(ImageFormat::Png)
             .with_lossless(true)
             .with_speed(EncodeSpeed::OfflineMax)
-            .encode(ps, false)
+            .encode(ps)
             .unwrap();
         assert!(
             fast.data().len() > max.data().len(),
@@ -1428,11 +1473,11 @@ mod tests {
             10,
             10,
         );
-        let ps = zenpixels::PixelSlice::from(img.as_ref()).erase();
+        let ps = PixelView::from_imgref(img.as_ref(), ColorSpace::SRGB).unwrap();
         let output = EncodeRequest::auto()
             .with_quality(75.0)
             .with_policy(CodecPolicy::web_safe_output())
-            .encode(ps, false)
+            .encode(ps)
             .unwrap();
         // web_safe_output only allows JPEG, PNG, GIF — for opaque lossy, JPEG wins
         assert_eq!(output.format(), ImageFormat::Jpeg);
@@ -1459,11 +1504,11 @@ mod tests {
             pixel_count: 100,
             ..Default::default()
         };
-        let ps = zenpixels::PixelSlice::from(img.as_ref()).erase();
+        let ps = PixelView::from_imgref(img.as_ref(), ColorSpace::SRGB_ALPHA).unwrap();
         let output = EncodeRequest::auto()
             .with_quality(75.0)
             .with_image_facts(facts)
-            .encode(ps, true)
+            .encode(ps)
             .unwrap();
         // With alpha, should pick a format that supports alpha (not JPEG)
         assert_ne!(output.format(), ImageFormat::Jpeg);

@@ -13,7 +13,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 zenfilters = { path = "../../../zenfilters" }
-zenresize = { git = "https://github.com/imazen/zenresize", rev = "dc40e8e642d191c5f45c04745d3cbf29e2fccdd6", default-features = false, features = ["std"] }
+zenresize = { git = "https://github.com/imazen/zenresize", rev = "f05350a249c4d8bd52c9660cc5611da47334f9ef", default-features = false, features = ["std"] }
 filter-pixels = { package = "zenpixels", version = ">=0.3.1, <0.4.0" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -31,5 +31,5 @@ incremental = false
 
 [patch.crates-io]
 # Match the Zenpipe workspace's filter and gamut conversion ABI.
-zenpixels = { git = "https://github.com/imazen/zenpixels", rev = "18afc75f1fd40c7feafeef6deae4df8e97e5e1b9" }
-zenpixels-convert = { git = "https://github.com/imazen/zenpixels", rev = "18afc75f1fd40c7feafeef6deae4df8e97e5e1b9" }
+zenpixels = { git = "https://github.com/imazen/zenpixels", rev = "d60e1abe71d6dbdab84b7872efc3214544797220" }
+zenpixels-convert = { git = "https://github.com/imazen/zenpixels", rev = "d60e1abe71d6dbdab84b7872efc3214544797220" }

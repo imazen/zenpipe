@@ -14,6 +14,7 @@ MANIFESTS = (
     "zencodecs/fuzz/Cargo.toml",
     "demo/crate/Cargo.toml",
     "wasm-size-shim/Cargo.toml",
+    "tools/metadata-services/Cargo.toml",
 )
 INTERFACE_PACKAGES = ("zencodec", "zencodec-io", "zencodec-testkit", "zenmeta")
 URL = "https://github.com/imazen/zencodec"

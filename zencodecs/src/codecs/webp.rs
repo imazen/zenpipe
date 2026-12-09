@@ -81,7 +81,7 @@ pub(crate) fn build_encoding(
     } else {
         let mut e = zenwebp::zencodec::WebpEncoderConfig::lossy();
         if let Some(q) = quality {
-            e = e.with_generic_quality(q);
+            e = e.with_fidelity(zencodec::encode::Fidelity::codec_quality(q));
         }
         if let Some(effort) = effort {
             e = e.with_generic_effort(effort as i32);

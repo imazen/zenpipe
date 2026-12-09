@@ -13,14 +13,13 @@ own `zencodecs/CLAUDE.md`.
   workstreams W1–W10. Provenance: zenpipe @ da8d8da, imageflow @ 0ba1c9ea.
 - `ORDERING-DESIGN.md` — node ordering/coalescing/fusion semantics.
 
-**Architectural hazard:** there are FOUR RIAPI parser implementations in this
-repo. Wired: the zennode registry (`#[kv]`/`from_kv` via
+**Architectural note (RIAPI parsers):** there are TWO RIAPI parser
+implementations in this repo: the zennode registry (`#[kv]`/`from_kv` via
 `full_registry().from_querystring` — CLI `--qs`, `expand_zen`) and the legacy
-`imageflow_riapi` engine (`imageflow-compat` feature). Dead/unwired:
-`zenlayout::riapi`, `zencodecs::riapi_parse`, and `src/srcset.rs`
-(`expand_srcset`). Do not add a fifth; parity workstream W2 deletes or wires
-the dead ones. The doc comments in `src/imageflow_compat/riapi.rs:9,112`
-claiming `zenlayout::riapi` is used are wrong.
+`imageflow_riapi` engine (`imageflow-compat` feature, which also wires
+`src/srcset.rs` via `src/imageflow_compat/riapi.rs`). The previously dead
+`zenlayout::riapi` and `zencodecs::riapi_parse` modules have been deleted. Do
+not add another RIAPI parser.
 
 **Decoder pin:** this repo decodes AVIF through `zenavif → rav1d-safe`, and the
 rev that decides *which decoder* is the **zenavif** one — rav1d-safe hangs off
@@ -36,6 +35,20 @@ git dep to another rev of the *same* repo at all — cargo rejects it outright:
 sources`.
 
 ## Known Bugs
+
+- Fixed feature-subset lint admission: use pixel/registration types at their guarded call sites, gate the encoder trait import by its callers, and preserve the same ICC refusal and builtin decoder predicate without redundant returns. Five strict library feature sets and 149 bitmap-subset unit tests pass; broader codec and benchmark gates remain separate.
+
+- The 0.6 candidate CI could not start because its external reusable workflow was unavailable to the public PR. Repository-owned Rust gates now retain the five-platform test/Clippy matrix, formatting, MSRV and every additional command; setup uses the committed graph without sibling overrides. This fixes workflow admission, not the unresolved adapter compilation failures.
+
+- Fixed the root GIF/resize pixel-type split with reviewed remote adapters (`96085120`), then migrated existing fixture APIs while preserving assertions (`8a4f7bf0`, `46cbbb9a`, `5f136e4b`). The dispatch/filter benchmark now uses the current pixel and encode APIs, with codec dev-dependencies for all eleven cases. The Rust CI test steps run those workloads with Zenbench's unrestricted placement policy on hosted runners. Benchmark confirmation still requires verified placement.
+
+- The filter member shares the pipeline's 0.6 pixel/converter types. Updating the WebP pin to `11e963ad` resolves the filter runtime compiler failure. The existing 545 filter tests pass, as do strict `srgb-filters,serde,zennode` library Clippy and the three `std,zennode` bridge tests.
+
+- Fixed the optional JXL integration with published zenjxl `d5c61172` and encoder 0.5.0 `6618b8e3`. The adapter uses the shared fidelity methods for calibrated quality and explicit lossless encoding. The operation catalog and byte-drain tests use the 0.6 pixel accessors and claims. Byte-drain qualification enables QOI/bitmaps to exercise incremental output alongside finish-bound encoders. The existing exact samples, output budgets and row protocol assertions are unchanged.
+
+- Fixed zennode and JSON Schema compilation without the crate's `std` feature. Schema and C# code generation import their string types explicitly. The bridge and orchestration tests supply tracing arguments and fields only when `std` exposes them. The std-only trace and tile fixtures use the current raster accessors and reuse the same tile data across the unwind and retry assertions.
+
+- Fixed in the 0.6 integration: invariant pixel views require explicit reborrows across temporary conversion buffers, JPEG header fields use accessors, and pending dynamic encode jobs must accept non-static object lifetimes for async Send. The checked-transcode and output-contract assertions are unchanged (`3b4ed7de`, `714f1a09`).
 
 - Fixed 2026-11-08: ImageJob and DecodeRequest header probes ignored explicit
   resource limits. A caller allowing200MP still hit JPEG's default120MP cap
@@ -169,10 +182,8 @@ threading, hdr directives, compat security. Verified remaining:
   (progressive, subsampling, quant tables, sharp_yuv, …) need per-codec
   `CodecConfig` boxes wired from encode nodes (zencodecs `config.rs` has
   jpeg/webp/gif/png/avif boxes; JXL/TIFF boxes don't exist yet).
-- **`AllocationTracker` is API-only by decision**: superseded by the
-  orchestrate estimate gate + codec-level `ResourceLimits`; scheduled for
-  removal in the pre-0.1 public-API sweep rather than wiring a duplicate
-  accounting path.
+- **`AllocationTracker` removed**: superseded by the orchestrate estimate gate
+  + codec-level `ResourceLimits` and deleted from the public API.
 - **compat `ExecutionSecurity` partial**: `max_threads` (zencodec
   `ThreadingPolicy` can only express sequential-vs-parallel),
   `max_json_bytes` (compat takes pre-parsed types — enforce where JSON
@@ -192,6 +203,10 @@ threading, hdr directives, compat security. Verified remaining:
 
 ## Known Bugs: animated routes and qualification gaps (2026-10-28)
 
+- Fixed (2026-12-06): the erased animation route copied the full input before
+  observing the byte cap or a stopped pulse. It now admits the complete input
+  before a fallible copy, then polls the same pulse during large copies. The
+  Level 10 control retains exact RGB16 pixels, timing and native header limits.
 - Fixed (`3c688575`): an animated transcode whose decoder renders frames in a
   layout other than the encoder's (zenwebp renders an opaque lossy animation as
   RGB8) panicked in `FrameSink`. Each frame now converts to the encoder's

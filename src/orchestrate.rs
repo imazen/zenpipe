@@ -18,21 +18,18 @@
 //! use zenpipe::orchestrate::{ProcessConfig, SourceImageInfo, process};
 //! use zenpipe::format::RGBA8_SRGB;
 //!
-//! let config = ProcessConfig {
-//!     nodes: &nodes,
-//!     converters: &[],
-//!     source_info: &SourceImageInfo {
-//!         width: 4000,
-//!         height: 3000,
-//!         format: RGBA8_SRGB,
-//!         has_alpha: false,
-//!         has_animation: false,
-//!         has_gain_map: false,
-//!         is_hdr: false,
-//!         exif_orientation: 1,
-//!         metadata: None,
-//!     },
+//! let source_info = SourceImageInfo {
+//!     width: 4000,
+//!     height: 3000,
+//!     format: RGBA8_SRGB,
+//!     has_alpha: false,
+//!     has_animation: false,
+//!     has_gain_map: false,
+//!     is_hdr: false,
+//!     exif_orientation: 1,
+//!     metadata: None,
 //! };
+//! let config = ProcessConfig::new(&nodes, &source_info);
 //!
 //! let result = process(decoded_source, &config)?;
 //! // result.primary is a MaterializedSource ready for the encoder
@@ -40,6 +37,7 @@
 //! ```
 
 use alloc::boxed::Box;
+#[cfg(feature = "std")]
 use std::sync::PoisonError;
 
 use crate::Source;
@@ -61,6 +59,7 @@ use zenresize::Filter;
 ///
 /// Groups the zenode node list, extension converters, and source metadata
 /// needed to compile and execute a pixel pipeline.
+#[non_exhaustive]
 pub struct ProcessConfig<'a> {
     /// Zenode node instances defining the processing pipeline.
     ///
@@ -83,12 +82,57 @@ pub struct ProcessConfig<'a> {
 
     /// Optional tracing configuration. When `Some`, the pipeline records
     /// decisions at each layer and returns a trace alongside the output.
+    #[cfg(feature = "std")]
     pub trace_config: Option<&'a crate::trace::TraceConfig>,
 
     /// Resource limits. When `Some`, the compiled graph's resource estimate
     /// is checked (peak memory, output dimensions) BEFORE execution starts,
     /// so over-budget pipelines are rejected without doing pixel work.
     pub limits: Option<&'a crate::Limits>,
+}
+
+impl<'a> ProcessConfig<'a> {
+    /// Create a processing configuration with default converters (`&[]`),
+    /// `hdr_mode = "sdr_only"`, no trace config, and no resource limits.
+    pub fn new(
+        nodes: &'a [Box<dyn zennode::NodeInstance>],
+        source_info: &'a SourceImageInfo,
+    ) -> Self {
+        Self {
+            nodes,
+            converters: &[],
+            hdr_mode: "sdr_only",
+            source_info,
+            #[cfg(feature = "std")]
+            trace_config: None,
+            limits: None,
+        }
+    }
+
+    /// Set extension node converters (e.g. zenfilters).
+    pub fn with_converters(mut self, converters: &'a [&'a dyn NodeConverter]) -> Self {
+        self.converters = converters;
+        self
+    }
+
+    /// Set HDR gain map handling mode (`"sdr_only"`, `"hdr_reconstruct"`, or `"preserve"`).
+    pub fn with_hdr_mode(mut self, hdr_mode: &'a str) -> Self {
+        self.hdr_mode = hdr_mode;
+        self
+    }
+
+    /// Enable pipeline execution tracing.
+    #[cfg(feature = "std")]
+    pub fn with_trace_config(mut self, trace_config: &'a crate::trace::TraceConfig) -> Self {
+        self.trace_config = Some(trace_config);
+        self
+    }
+
+    /// Set resource limits checked against the compiled graph estimate before execution.
+    pub fn with_limits(mut self, limits: &'a crate::Limits) -> Self {
+        self.limits = Some(limits);
+        self
+    }
 }
 
 /// Probed source image information.
@@ -161,6 +205,7 @@ pub struct ProcessedImage {
     pub metadata: Option<zencodec::Metadata>,
 
     /// Pipeline trace (populated when `ProcessConfig.trace_config` is `Some`).
+    #[cfg(feature = "std")]
     pub trace: Option<crate::trace::FullPipelineTrace>,
 }
 
@@ -203,6 +248,7 @@ pub struct StreamingOutput {
     pub metadata: Option<zencodec::Metadata>,
 
     /// Pipeline trace (populated when `ProcessConfig.trace_config` is `Some`).
+    #[cfg(feature = "std")]
     pub trace: Option<crate::trace::FullPipelineTrace>,
 }
 
@@ -233,6 +279,7 @@ pub fn stream(
     let CompileResult {
         graph,
         encode_config,
+        #[cfg(feature = "std")]
         bridge_trace,
         ..
     } = bridge::compile_nodes(
@@ -240,6 +287,7 @@ pub fn stream(
         config.converters,
         config.source_info.width,
         config.source_info.height,
+        #[cfg(feature = "std")]
         config.trace_config,
     )?;
 
@@ -252,7 +300,7 @@ pub fn stream(
             crate::graph::SourceInfo {
                 width: config.source_info.width,
                 height: config.source_info.height,
-                format: config.source_info.format,
+                format: config.source_info.format.clone(),
             },
         );
         let estimate = graph.estimate(&est_sources)?;
@@ -263,6 +311,9 @@ pub fn stream(
     sources.insert(0, source);
 
     // Compile with or without tracing.
+    #[cfg(not(feature = "std"))]
+    let pipeline = graph.compile(sources)?;
+    #[cfg(feature = "std")]
     let (pipeline, trace) = if let Some(tc) = config.trace_config {
         let (pipeline, graph_trace) = graph.compile_traced(sources, tc)?;
         let full_trace = crate::trace::FullPipelineTrace {
@@ -302,6 +353,7 @@ pub fn stream(
         sidecar: processed_sidecar,
         encode_config,
         metadata: config.source_info.metadata.clone(),
+        #[cfg(feature = "std")]
         trace,
     })
 }
@@ -370,6 +422,7 @@ pub fn process_with_sidecar(
         graph,
         decode_config,
         encode_config,
+        #[cfg(feature = "std")]
         bridge_trace,
         ..
     } = bridge::compile_nodes(
@@ -377,6 +430,7 @@ pub fn process_with_sidecar(
         config.converters,
         config.source_info.width,
         config.source_info.height,
+        #[cfg(feature = "std")]
         config.trace_config,
     )?;
 
@@ -385,6 +439,9 @@ pub fn process_with_sidecar(
     sources.insert(0, source);
 
     // 3. Compile with or without tracing.
+    #[cfg(not(feature = "std"))]
+    let pipeline = graph.compile(sources)?;
+    #[cfg(feature = "std")]
     let (pipeline, trace) = if let Some(tc) = config.trace_config {
         let (pipeline, graph_trace) = graph.compile_traced(sources, tc)?;
         let full_trace = crate::trace::FullPipelineTrace {
@@ -426,6 +483,7 @@ pub fn process_with_sidecar(
         decode_config,
         encode_config,
         metadata: config.source_info.metadata.clone(),
+        #[cfg(feature = "std")]
         trace,
     })
 }
@@ -530,12 +588,13 @@ mod tests {
                 return Ok(None);
             }
             let rows = 16.min(self.h - self.y);
-            let stride = RGBA8_SRGB.aligned_stride(self.w);
+            let stride = crate::format::aligned_stride(&RGBA8_SRGB, self.w);
             let data = alloc::vec![128u8; stride * rows as usize];
             self.y += rows;
             let leaked: &'static [u8] = alloc::vec::Vec::leak(data);
+            static FMT: PixelFormat = RGBA8_SRGB;
             Ok(Some(
-                crate::strip::Strip::new(leaked, self.w, rows, stride, RGBA8_SRGB).pipe_err()?,
+                crate::strip::Strip::new(leaked, self.w, rows, stride, &FMT).pipe_err()?,
             ))
         }
         fn width(&self) -> u32 {
@@ -572,6 +631,7 @@ mod tests {
             converters: &[],
             source_info: &info,
             hdr_mode: "sdr_only",
+            #[cfg(feature = "std")]
             trace_config: None,
             limits: None,
         };
@@ -590,6 +650,7 @@ mod tests {
             converters: &[],
             source_info: &info,
             hdr_mode: "sdr_only",
+            #[cfg(feature = "std")]
             trace_config: None,
             limits: None,
         };
@@ -606,6 +667,7 @@ mod tests {
             converters: &[],
             source_info: &info,
             hdr_mode: "sdr_only",
+            #[cfg(feature = "std")]
             trace_config: None,
             limits: None,
         };
@@ -627,6 +689,7 @@ mod tests {
             converters: &[],
             source_info: &info,
             hdr_mode: "sdr_only",
+            #[cfg(feature = "std")]
             trace_config: None,
             limits: None,
         };
@@ -643,6 +706,7 @@ mod tests {
             converters: &[],
             source_info: &info,
             hdr_mode: "sdr_only",
+            #[cfg(feature = "std")]
             trace_config: None,
             limits: None,
         };
@@ -662,6 +726,7 @@ mod tests {
             converters: &[],
             source_info: &info,
             hdr_mode: "sdr_only",
+            #[cfg(feature = "std")]
             trace_config: None,
             limits: None,
         };
@@ -670,7 +735,7 @@ mod tests {
             width: 100,
             height: 75,
             kind: SidecarKind::GainMap {
-                params: zencodec::GainMapParams::default(),
+                params: zencodec::gainmap::GainMapMetadata::sdr_to_hdr_stops(2.0).unwrap(),
             },
         };
         let result = process_with_sidecar(source, &config, Some(sidecar)).unwrap();
@@ -689,6 +754,7 @@ mod tests {
             converters: &[],
             source_info: &info,
             hdr_mode: "preserve",
+            #[cfg(feature = "std")]
             trace_config: None,
             limits: None,
         };
@@ -697,7 +763,7 @@ mod tests {
             width: 100,
             height: 75,
             kind: SidecarKind::GainMap {
-                params: zencodec::GainMapParams::default(),
+                params: zencodec::gainmap::GainMapMetadata::sdr_to_hdr_stops(2.0).unwrap(),
             },
         };
         let result = process_with_sidecar(source, &config, Some(sidecar)).unwrap();
@@ -716,6 +782,7 @@ mod tests {
             converters: &[],
             source_info: &info,
             hdr_mode: "preserve",
+            #[cfg(feature = "std")]
             trace_config: None,
             limits: None,
         };
@@ -732,6 +799,7 @@ mod tests {
             converters: &[],
             source_info: &info,
             hdr_mode: "sdr_only",
+            #[cfg(feature = "std")]
             trace_config: None,
             limits: None,
         };
@@ -752,6 +820,7 @@ mod tests {
             converters: &[],
             source_info: &info,
             hdr_mode: "sdr_only",
+            #[cfg(feature = "std")]
             trace_config: None,
             limits: None,
         };
@@ -760,7 +829,7 @@ mod tests {
         let mut src = output.source;
         let mut total_rows = 0u32;
         while let Some(strip) = src.next().unwrap() {
-            total_rows += strip.rows();
+            total_rows += strip.height();
             assert_eq!(strip.width(), 200);
         }
         assert_eq!(total_rows, 150);
@@ -780,6 +849,7 @@ mod tests {
             converters: &[],
             source_info: &info,
             hdr_mode: "preserve",
+            #[cfg(feature = "std")]
             trace_config: None,
             limits: None,
         };
@@ -788,7 +858,7 @@ mod tests {
             width: 100,
             height: 75,
             kind: SidecarKind::GainMap {
-                params: zencodec::GainMapParams::default(),
+                params: zencodec::gainmap::GainMapMetadata::sdr_to_hdr_stops(2.0).unwrap(),
             },
         };
         let output = stream(source, &config, Some(sidecar)).unwrap();
@@ -811,6 +881,7 @@ mod tests {
             converters: &[],
             source_info: &info,
             hdr_mode: "sdr_only",
+            #[cfg(feature = "std")]
             trace_config: None,
             limits: None,
         };

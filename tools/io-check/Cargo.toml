@@ -17,7 +17,7 @@ zencodec.workspace = true
 zencodec-io = { version = "0.1.0", features = ["std", "tokio"] }
 zenpixels.workspace = true
 zenresize = { version = "0.3.1", default-features = false }
-# The whole-raster orientation reference (`zenpipe::execute_layout::orient_image`) takes its enum.
+# Orientation reference tests use zenlayout's Orientation enum.
 zenlayout.workspace = true
 zenjpeg = { version = "0.9.0", features = ["zencodec", "controlled-decode"] }
 zenpng = { version = "0.2.0", default-features = false, features = ["controlled-decode"] }
@@ -46,3 +46,4 @@ png = "0.18"
 jpeg-decoder = "0.3.2"
 # Bundled profiles for color-carriage tests.
 zenpixels-convert = { workspace = true, features = ["icc-db"] }
+zenmeta = { version = "0.1.0", default-features = false }
