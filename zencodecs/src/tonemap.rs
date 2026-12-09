@@ -103,13 +103,13 @@ const fn streaming_input(index: usize) -> PixelFormat {
     };
     PixelFormat::new_const(
         layout,
-        ColorSpace::Rgb {
-            primaries: primaries[index % primaries.len()],
-            transfer: transfers[(index / primaries.len()) % transfers.len()],
-            range: SignalRange::Full,
+        ColorSpace::rgb(
+            primaries[index % primaries.len()],
+            transfers[(index / primaries.len()) % transfers.len()],
+            SignalRange::Full,
             alpha,
-            diffuse_white: None,
-        },
+            None,
+        ),
     )
 }
 

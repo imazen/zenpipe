@@ -31,7 +31,6 @@ fn turn(o: Orientation, x: u32, y: u32, w: u32, h: u32) -> (u32, u32) {
         Orientation::Rotate90 => (h - 1 - y, x),
         Orientation::Transverse => (h - 1 - y, w - 1 - x),
         Orientation::Rotate270 => (y, w - 1 - x),
-        _ => unreachable!("eight EXIF orientations"),
     }
 }
 

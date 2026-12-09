@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: imazen/zenavif
-          ref: 717289b697b68e8cc99b368ad8ce77b50b51a410
+          ref: b19c38b9ff3c41c291cdee8fd4ed11a38c0917fc
           path: _ci/zenavif
           persist-credentials: false
       - run: mv _ci/zenavif ../zenavif

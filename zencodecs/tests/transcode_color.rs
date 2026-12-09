@@ -44,12 +44,12 @@ fn explicit_srgb_transcode_converts_adobe_rgb_before_png_and_gif() {
     let all = AllowedFormats::all();
     let src_fmt = PixelFormat::new(
         SampleLayout::RGBA8,
-        ColorSpace::Icc {
-            profile: Arc::from(ADOBE_RGB),
-            color_channels: 3,
-            alpha: AlphaMode::Straight,
-            intent: RenderingIntent::Perceptual,
-        },
+        ColorSpace::icc(
+            Arc::from(ADOBE_RGB),
+            3,
+            AlphaMode::Straight,
+            RenderingIntent::Perceptual,
+        ),
     )
     .unwrap();
     let transform = MoxCms

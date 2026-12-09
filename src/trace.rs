@@ -878,7 +878,7 @@ impl Tracer {
         if let Some(trace_arc) = &self.inner {
             let mut trace = trace_arc.lock().unwrap_or_else(PoisonError::into_inner);
             let trace_order = trace.len();
-            let (effort, loss) = cost.map_or((0, 0), |c| (c.effort, c.loss_rank));
+            let (effort, loss) = cost.map_or((0, 0), |c| (c.effort(), c.loss_rank()));
             trace.push(TraceEntry {
                 index: usize::MAX,
                 trace_order,
@@ -1109,7 +1109,8 @@ impl PipelineTrace {
             if let Some(ref cost) = e.conversion_cost {
                 out.push_str(&format!(
                     "        cost: effort={} loss={}\n",
-                    cost.effort, cost.loss_rank
+                    cost.effort(),
+                    cost.loss_rank()
                 ));
             }
             // Show runtime notes indented below the entry.

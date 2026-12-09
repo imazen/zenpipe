@@ -29,7 +29,6 @@ fn orient_from(o: Orientation) -> zenresize::OrientOutput {
         Orientation::Rotate90 => OrientOutput::Rotate90,
         Orientation::Transverse => OrientOutput::Transverse,
         Orientation::Rotate270 => OrientOutput::Rotate270,
-        _ => OrientOutput::Identity, // non_exhaustive fallback
     }
 }
 
@@ -792,7 +791,6 @@ fn forward_map(o: Orientation, x: u32, y: u32, w: u32, h: u32) -> (u32, u32) {
         Orientation::FlipV => (x, h - 1 - y),
         Orientation::Rotate270 => (y, w - 1 - x),
         Orientation::Transverse => (h - 1 - y, w - 1 - x),
-        _ => (x, y), // non_exhaustive fallback
     }
 }
 

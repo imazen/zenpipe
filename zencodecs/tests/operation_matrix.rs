@@ -328,36 +328,33 @@ fn normalize_unknown_color<'a>(view: PixelView<'a>) -> PixelView<'a> {
             range,
             alpha,
             diffuse_white,
+            ..
         } if *primaries == zenpixels::Primaries::Unknown
             || *transfer == zenpixels::Transfer::Unknown =>
         {
-            zenpixels::ColorSpace::Rgb {
-                primaries: if *primaries == zenpixels::Primaries::Unknown {
+            zenpixels::ColorSpace::rgb(
+                if *primaries == zenpixels::Primaries::Unknown {
                     zenpixels::Primaries::Bt709
                 } else {
                     *primaries
                 },
-                transfer: if *transfer == zenpixels::Transfer::Unknown {
+                if *transfer == zenpixels::Transfer::Unknown {
                     default_tf
                 } else {
                     *transfer
                 },
-                range: *range,
-                alpha: *alpha,
-                diffuse_white: *diffuse_white,
-            }
+                *range,
+                *alpha,
+                *diffuse_white,
+            )
         }
         zenpixels::ColorSpace::Gray {
             transfer: zenpixels::Transfer::Unknown,
             range,
             alpha,
             diffuse_white,
-        } => zenpixels::ColorSpace::Gray {
-            transfer: default_tf,
-            range: *range,
-            alpha: *alpha,
-            diffuse_white: *diffuse_white,
-        },
+            ..
+        } => zenpixels::ColorSpace::gray(default_tf, *range, *alpha, *diffuse_white),
         _ => return view,
     };
     let norm = PixelFormat::new(fmt.layout(), color).expect("normalized view format");

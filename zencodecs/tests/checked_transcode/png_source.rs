@@ -29,12 +29,12 @@ fn png_fixture_sized(format: &PixelFormat, profile: bool, w: u32, h: u32) -> (Ve
             Metadata::none().with_icc(icc),
             PixelFormat::new(
                 format.layout(),
-                ColorSpace::Icc {
-                    profile: Arc::from(icc),
-                    color_channels: 3,
-                    alpha: format.color().alpha(),
-                    intent: RenderingIntent::RelativeColorimetric,
-                },
+                ColorSpace::icc(
+                    Arc::from(icc),
+                    3,
+                    format.color().alpha(),
+                    RenderingIntent::RelativeColorimetric,
+                ),
             )
             .unwrap(),
         )
@@ -153,12 +153,12 @@ fn png_profile_conversion_matches_separate_cms_and_drops_reported_descriptions()
         .unwrap();
     let src_fmt = PixelFormat::new(
         SampleLayout::RGB8,
-        ColorSpace::Icc {
-            profile: Arc::from(zenpixels_convert::icc_profiles::DISPLAY_P3_V4),
-            color_channels: 3,
-            alpha: AlphaMode::None,
-            intent: RenderingIntent::RelativeColorimetric,
-        },
+        ColorSpace::icc(
+            Arc::from(zenpixels_convert::icc_profiles::DISPLAY_P3_V4),
+            3,
+            AlphaMode::None,
+            RenderingIntent::RelativeColorimetric,
+        ),
     )
     .unwrap();
     let cms = MoxCms

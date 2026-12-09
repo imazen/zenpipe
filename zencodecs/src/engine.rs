@@ -5085,6 +5085,7 @@ fn validate_sdr_verify_interpretation(fmt: &PixelFormat, role: &str) -> EngineRe
             range,
             alpha,
             diffuse_white: white,
+            ..
         } => {
             if *transfer == Transfer::Unknown {
                 return Err(at!(EngineError::simple(

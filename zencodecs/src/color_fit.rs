@@ -235,12 +235,7 @@ fn source_format(
             if fmt.layout().order().is_gray_family() {
                 PixelFormat::new(
                     fmt.layout(),
-                    ColorSpace::Gray {
-                        transfer,
-                        range,
-                        alpha,
-                        diffuse_white: fmt.color().diffuse_white(),
-                    },
+                    ColorSpace::gray(transfer, range, alpha, fmt.color().diffuse_white()),
                 )
             } else {
                 let primaries = Primaries::from_cicp(c.color_primaries).unwrap_or_else(|| {
@@ -248,13 +243,13 @@ fn source_format(
                 });
                 PixelFormat::new(
                     fmt.layout(),
-                    ColorSpace::Rgb {
+                    ColorSpace::rgb(
                         primaries,
                         transfer,
                         range,
                         alpha,
-                        diffuse_white: fmt.color().diffuse_white(),
-                    },
+                        fmt.color().diffuse_white(),
+                    ),
                 )
             }
         }
@@ -264,11 +259,7 @@ fn source_format(
                 let inverted = matches!(fmt.color(), ColorSpace::Cmyk { inverted: true, .. });
                 PixelFormat::new(
                     fmt.layout(),
-                    ColorSpace::Cmyk {
-                        inverted,
-                        alpha,
-                        icc: Some(icc.clone()),
-                    },
+                    ColorSpace::cmyk(inverted, alpha, Some(icc.clone())),
                 )
             } else {
                 PixelFormat::new(
@@ -298,24 +289,13 @@ fn target_format_for_cicp(
     if base.layout().order().is_gray_family() {
         PixelFormat::new(
             base.layout(),
-            ColorSpace::Gray {
-                transfer,
-                range,
-                alpha,
-                diffuse_white: None,
-            },
+            ColorSpace::gray(transfer, range, alpha, None),
         )
     } else {
         let primaries = Primaries::from_cicp(to.color_primaries).unwrap_or(Primaries::Bt709);
         PixelFormat::new(
             base.layout(),
-            ColorSpace::Rgb {
-                primaries,
-                transfer,
-                range,
-                alpha,
-                diffuse_white: None,
-            },
+            ColorSpace::rgb(primaries, transfer, range, alpha, None),
         )
     }
 }

@@ -20,13 +20,13 @@ pub const RGBA8_SRGB: PixelFormat = PixelFormat::RGBA8_SRGB;
 /// Working format for resize and compositing.
 pub const RGBAF32_LINEAR_PREMUL: PixelFormat = PixelFormat::new_const(
     SampleLayout::RGBAF32,
-    ColorSpace::Rgb {
-        primaries: Primaries::Bt709,
-        transfer: Transfer::Linear,
-        range: SignalRange::Full,
-        diffuse_white: None,
-        alpha: AlphaMode::Premultiplied,
-    },
+    ColorSpace::rgb(
+        Primaries::Bt709,
+        Transfer::Linear,
+        SignalRange::Full,
+        AlphaMode::Premultiplied,
+        None,
+    ),
 );
 
 /// 16 bytes/pixel (4×f32), linear light, straight alpha.
@@ -41,26 +41,26 @@ pub const RGB8_SRGB: PixelFormat = PixelFormat::RGB8_SRGB;
 /// zenresize maps the Linear transfer to raw u8↔f32 (no gamma round-trip).
 pub const RGBA8_LINEAR: PixelFormat = PixelFormat::new_const(
     SampleLayout::RGBA8,
-    ColorSpace::Rgb {
-        primaries: Primaries::Bt709,
-        transfer: Transfer::Linear,
-        range: SignalRange::Full,
-        diffuse_white: None,
-        alpha: AlphaMode::Straight,
-    },
+    ColorSpace::rgb(
+        Primaries::Bt709,
+        Transfer::Linear,
+        SignalRange::Full,
+        AlphaMode::Straight,
+        None,
+    ),
 );
 
 /// 16 bytes/pixel (4×f32), sRGB transfer, straight alpha.
 /// Identity mode — no gamma conversion, just normalized to 0..1.
 pub const RGBAF32_SRGB: PixelFormat = PixelFormat::new_const(
     SampleLayout::RGBAF32,
-    ColorSpace::Rgb {
-        primaries: Primaries::Bt709,
-        transfer: Transfer::Srgb,
-        range: SignalRange::Full,
-        diffuse_white: None,
-        alpha: AlphaMode::Straight,
-    },
+    ColorSpace::rgb(
+        Primaries::Bt709,
+        Transfer::Srgb,
+        SignalRange::Full,
+        AlphaMode::Straight,
+        None,
+    ),
 );
 
 /// Tight byte stride for `width` pixels of `format`, saturating on overflow.

@@ -3323,17 +3323,17 @@ fn exec_filter<'io>(
             };
             let linear_fmt = PixelFormat::new(
                 linear_layout,
-                ColorSpace::Rgb {
+                ColorSpace::rgb(
                     primaries,
-                    transfer: Transfer::Linear,
-                    range: SignalRange::Full,
-                    diffuse_white: Some(white),
-                    alpha: if has_alpha {
+                    Transfer::Linear,
+                    SignalRange::Full,
+                    if has_alpha {
                         AlphaMode::Straight
                     } else {
                         AlphaMode::None
                     },
-                },
+                    Some(white),
+                ),
             )
             .map_err(|error| at!(PipeError::Op(error.to_string())))?;
             let lin_buf = convert_pixel_buf(buf, &linear_fmt, cs, false, limits, mem, run.pulse())?;

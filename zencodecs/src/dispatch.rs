@@ -169,24 +169,25 @@ pub(crate) fn normalize_unknown_format(fmt: &PixelFormat) -> Option<PixelFormat>
             range,
             alpha,
             diffuse_white,
+            ..
         } if *primaries == zenpixels::Primaries::Unknown
             || *transfer == zenpixels::Transfer::Unknown =>
         {
-            zenpixels::ColorSpace::Rgb {
-                primaries: if *primaries == zenpixels::Primaries::Unknown {
+            zenpixels::ColorSpace::rgb(
+                if *primaries == zenpixels::Primaries::Unknown {
                     zenpixels::Primaries::Bt709
                 } else {
                     *primaries
                 },
-                transfer: if *transfer == zenpixels::Transfer::Unknown {
+                if *transfer == zenpixels::Transfer::Unknown {
                     default_tf
                 } else {
                     *transfer
                 },
-                range: *range,
-                alpha: *alpha,
-                diffuse_white: *diffuse_white,
-            }
+                *range,
+                *alpha,
+                *diffuse_white,
+            )
         }
         zenpixels::ColorSpace::RgbCustom {
             transfer: zenpixels::Transfer::Unknown,
@@ -197,12 +198,8 @@ pub(crate) fn normalize_unknown_format(fmt: &PixelFormat) -> Option<PixelFormat>
             range,
             alpha,
             diffuse_white,
-        } => zenpixels::ColorSpace::Gray {
-            transfer: default_tf,
-            range: *range,
-            alpha: *alpha,
-            diffuse_white: *diffuse_white,
-        },
+            ..
+        } => zenpixels::ColorSpace::gray(default_tf, *range, *alpha, *diffuse_white),
         _ => return None,
     };
     PixelFormat::new(fmt.layout(), color).ok()
@@ -257,10 +254,7 @@ fn untag_format_for_png_metadata(fmt: &PixelFormat) -> Option<PixelFormat> {
             ..
         } => PixelFormat::new(
             fmt.layout(),
-            zenpixels::ColorSpace::Untagged {
-                total_channels: fmt.layout().channels() as u8,
-                alpha,
-            },
+            zenpixels::ColorSpace::untagged(fmt.layout().channels() as u8, alpha),
         )
         .ok(),
         _ => None,

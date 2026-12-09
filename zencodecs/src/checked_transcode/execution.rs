@@ -206,7 +206,7 @@ impl<'request, J: PreparedJob> Execution<'request, J> {
                                 .unwrap_or(OutputSignaling::PreserveOrigin),
                         )
                     };
-                if policy.cms.is_none()
+                if policy.cms().is_none()
                     && let Some(cms) = &self.request.cms
                 {
                     policy = policy.with_cms(cms.clone());

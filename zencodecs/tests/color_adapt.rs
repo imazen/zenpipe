@@ -89,16 +89,16 @@ fn declared_and_labelled(d: zencodecs::DecodeOutput) -> (PixelBuf, ColorOrigin) 
             Some(OriginKind::Cicp)
         )
     {
-        let icc_cs = ColorSpace::Icc {
-            profile: icc.clone(),
-            color_channels: (fmt.layout().order().channels()
+        let icc_cs = ColorSpace::icc(
+            icc.clone(),
+            (fmt.layout().order().channels()
                 - usize::from(
                     fmt.layout().order().has_alpha_slot()
                         || fmt.layout().order().has_padding_slot(),
                 )) as u8,
             alpha,
-            intent: RenderingIntent::Perceptual,
-        };
+            RenderingIntent::Perceptual,
+        );
         let relabelled = buf.relabel_color(icc_cs).unwrap();
         return (relabelled, ColorOrigin::from_icc(icc.clone()));
     }

@@ -110,12 +110,12 @@ fn native_jpeg_to_png_matches_separate_cms_and_png_oracles() {
             .unwrap();
         let src_fmt = PixelFormat::new(
             SampleLayout::RGB8,
-            ColorSpace::Icc {
-                profile: Arc::from(ADOBE_RGB),
-                color_channels: 3,
-                alpha: AlphaMode::None,
-                intent: RenderingIntent::RelativeColorimetric,
-            },
+            ColorSpace::icc(
+                Arc::from(ADOBE_RGB),
+                3,
+                AlphaMode::None,
+                RenderingIntent::RelativeColorimetric,
+            ),
         )
         .unwrap();
         let cms = MoxCms

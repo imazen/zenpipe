@@ -105,13 +105,7 @@ fn linear_f32_format(
     };
     PixelFormat::new_const(
         SampleLayout::new(SampleType::F32, order),
-        ColorSpace::Rgb {
-            primaries,
-            transfer: Transfer::Linear,
-            alpha,
-            range: SignalRange::Full,
-            diffuse_white: white,
-        },
+        ColorSpace::rgb(primaries, Transfer::Linear, SignalRange::Full, alpha, white),
     )
 }
 
@@ -768,13 +762,13 @@ mod tests {
         }
         let desc = PixelFormat::new(
             SampleLayout::new(SampleType::F32, ChannelOrder::Rgb),
-            ColorSpace::Rgb {
-                primaries: Primaries::Bt2020,
-                transfer: Transfer::Pq,
-                alpha: AlphaMode::None,
-                range: SignalRange::Full,
-                diffuse_white: None,
-            },
+            ColorSpace::rgb(
+                Primaries::Bt2020,
+                Transfer::Pq,
+                SignalRange::Full,
+                AlphaMode::None,
+                None,
+            ),
         )
         .unwrap();
         let input = PixelBuf::from_bytes(data, 16, 16, desc.clone()).unwrap();

@@ -1824,20 +1824,20 @@ impl<'a> ImageJob<'a> {
                 zenpixels::PixelFormat::new(
                     src_format.layout(),
                     if src_format.layout().order().is_gray_family() {
-                        zenpixels::ColorSpace::Gray {
+                        zenpixels::ColorSpace::gray(
                             transfer,
-                            range: zenpixels::SignalRange::Full,
-                            alpha: *alpha,
-                            diffuse_white: None,
-                        }
+                            zenpixels::SignalRange::Full,
+                            *alpha,
+                            None,
+                        )
                     } else {
-                        zenpixels::ColorSpace::Rgb {
-                            primaries: zenpixels::Primaries::Bt709,
+                        zenpixels::ColorSpace::rgb(
+                            zenpixels::Primaries::Bt709,
                             transfer,
-                            range: zenpixels::SignalRange::Full,
-                            alpha: *alpha,
-                            diffuse_white: None,
-                        }
+                            zenpixels::SignalRange::Full,
+                            *alpha,
+                            None,
+                        )
                     },
                 )
                 .map_err(|error| at!(PipeError::Op(error.to_string())))?
@@ -1952,13 +1952,13 @@ fn ensure_rgba(source: Box<dyn Source>) -> crate::PipeResult<Box<dyn Source>> {
             range,
             diffuse_white: white,
             ..
-        } => zenpixels::ColorSpace::Rgb {
-            primaries: zenpixels::Primaries::Bt709,
-            transfer: *transfer,
-            alpha: target_alpha,
-            range: *range,
-            diffuse_white: *white,
-        },
+        } => zenpixels::ColorSpace::rgb(
+            zenpixels::Primaries::Bt709,
+            *transfer,
+            *range,
+            target_alpha,
+            *white,
+        ),
         other => other.clone().with_alpha(target_alpha),
     };
     let target = crate::format::PixelFormat::new(target_layout, target_color)

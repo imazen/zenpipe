@@ -76,7 +76,6 @@ impl OrientationExt for Orientation {
             Orientation::FlipV => Rect::new(rx, sub2(sh, ry, rh), rw, rh),
             Orientation::Rotate270 => Rect::new(sub2(sw, ry, rh), rx, rh, rw),
             Orientation::Transverse => Rect::new(sub2(sw, ry, rh), sub2(sh, rx, rw), rh, rw),
-            _ => Rect::new(rx, ry, rw, rh),
         }
     }
 
@@ -108,7 +107,6 @@ impl OrientationExt for Orientation {
             Orientation::Transverse => {
                 Rect::new(checked_sub2(sw, ry, rh)?, checked_sub2(sh, rx, rw)?, rh, rw)
             }
-            _ => return None,
         })
     }
 
