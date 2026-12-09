@@ -304,9 +304,9 @@ fn trace_records_conversion_cost() {
         .expect("ConvertFormat entry should have conversion_cost");
     // u8 sRGB → f32 linear premul has non-zero effort (transfer + depth change)
     assert!(
-        cost.effort > 0,
+        cost.effort() > 0,
         "conversion from u8 sRGB to f32 linear premul should have non-zero effort, got {}",
-        cost.effort
+        cost.effort()
     );
 }
 
