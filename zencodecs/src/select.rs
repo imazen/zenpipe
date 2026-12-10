@@ -175,8 +175,8 @@ pub trait FormatPicker {
 /// | Condition | Order |
 /// |-----------|-------|
 /// | Lossless | JXL → WebP → PNG → AVIF |
-/// | Animation (lossy) | AVIF → WebP → GIF |
-/// | Animation (lossless) | WebP → GIF |
+/// | Animation (lossy) | WebP → AVIF → GIF |
+/// | Animation (lossless) | WebP → PNG (APNG) → JXL → AVIF |
 /// | Alpha (lossy) | JXL → AVIF → WebP → PNG |
 /// | Lossy opaque (< 3MP) | JXL → AVIF → JPEG → WebP → PNG |
 /// | Lossy opaque (≥ 3MP) | JXL → JPEG → AVIF → WebP → PNG |
@@ -556,16 +556,24 @@ fn build_preference_order<'a>(
 ) -> alloc::vec::Vec<(ImageFormat, &'a str)> {
     let mut order = alloc::vec::Vec::with_capacity(6);
 
-    if intent.lossless {
+    if intent.lossless && facts.has_animation {
+        // Lossless animation: WebP plays everywhere; APNG keeps 16-bit sources;
+        // animated JXL and AVIF have thin browser support, so they come last.
+        order.push((ImageFormat::WebP, "lossless animation, broad support"));
+        order.push((ImageFormat::Png, "lossless animation (APNG)"));
+        order.push((ImageFormat::Jxl, "lossless animation"));
+        order.push((ImageFormat::Avif, "lossless animation available"));
+    } else if intent.lossless {
         // Lossless path
         order.push((ImageFormat::Jxl, "best lossless compression"));
         order.push((ImageFormat::WebP, "good lossless compression"));
         order.push((ImageFormat::Png, "universal lossless"));
         order.push((ImageFormat::Avif, "lossless available"));
     } else if facts.has_animation {
-        // Animation path
-        order.push((ImageFormat::Avif, "best animated compression"));
-        order.push((ImageFormat::WebP, "animated, good compression"));
+        // Animation path. WebP leads: animated AVIF compresses better but
+        // encodes far slower, so it is chosen only when WebP is not allowed.
+        order.push((ImageFormat::WebP, "animated, good compression, fast"));
+        order.push((ImageFormat::Avif, "best animated compression, slow encode"));
         order.push((ImageFormat::Gif, "animated, universal fallback"));
     } else if facts.has_alpha {
         // Lossy with alpha
@@ -921,9 +929,8 @@ mod tests {
             ..Default::default()
         };
         let intent = QualityIntent::from_quality(73.0);
-        // AVIF ranks first for animation but has no animation encoder here, so
-        // it must be skipped even when `avif-encode` is compiled in: choosing
-        // it would encode only the first frame.
+        // WebP is the default for animation; AVIF is used only when WebP is
+        // not allowed (`animation_falls_back_to_avif_without_webp`).
         let result =
             select_format(&facts, &intent, &AllowedFormats::all(), &CodecPolicy::new()).unwrap();
         assert_eq!(result.format, ImageFormat::WebP);
@@ -942,7 +949,29 @@ mod tests {
         };
         let intent = QualityIntent::from_quality(100.0).with_lossless(true);
         let format = select(&facts, &intent);
-        assert_eq!(format, ImageFormat::WebP, "JXL has no animation encoder");
+        assert_eq!(format, ImageFormat::WebP, "WebP leads lossless animation");
+    }
+
+    #[cfg(feature = "avif-encode")]
+    #[test]
+    fn animation_falls_back_to_avif_without_webp() {
+        let facts = ImageFacts {
+            has_animation: true,
+            pixel_count: 500_000,
+            ..Default::default()
+        };
+        let intent = QualityIntent::from_quality(73.0);
+        let policy = CodecPolicy::new().with_allowed_formats(
+            FormatSet::EMPTY
+                .with(ImageFormat::Avif)
+                .with(ImageFormat::Gif)
+                .with(ImageFormat::Jpeg),
+        );
+        let result = select_format(&facts, &intent, &AllowedFormats::all(), &policy).unwrap();
+        assert_eq!(result.format, ImageFormat::Avif);
+        assert!(crate::dyn_dispatch::animation_encode_compiled(
+            ImageFormat::Avif
+        ));
     }
 
     #[test]

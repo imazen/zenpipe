@@ -16,9 +16,13 @@ All notable changes to `zencodecs` are documented here. Format follows
 
 - Format auto-selection no longer sends an animated source to a format
   without an animation encoder. AVIF ranked first for animation and JPEG XL
-  first for lossless, but neither has one, so the job fell back to the still
-  path and kept only the first frame. Animated sources now choose WebP, GIF
-  or APNG; a frame-selection request still selects as a still.
+  first for lossless, but the animation dispatcher had no arm for either, so
+  the job fell back to the still path and kept only the first frame. The
+  dispatcher now builds animated AVIF and JPEG XL encoders (with
+  `avif-encode` / `jxl-encode`). Lossy animation prefers WebP, then AVIF
+  (smaller but much slower to encode), then GIF; lossless animation prefers
+  WebP, then APNG, JPEG XL and AVIF. A frame-selection request still selects
+  as a still.
 - Lossless auto-selection keeps sources deeper than 8 bits in JPEG XL, PNG,
   TIFF or PNM, skipping WebP lossless and GIF (8-bit) and AVIF (12-bit).
   `ImageFacts` gains `high_bit_depth`, filled from `SourceColor::bit_depth`.

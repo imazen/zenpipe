@@ -700,6 +700,10 @@ pub(crate) const fn animation_encode_compiled(format: ImageFormat) -> bool {
         ImageFormat::WebP => true,
         #[cfg(feature = "png")]
         ImageFormat::Png => true,
+        #[cfg(feature = "avif-encode")]
+        ImageFormat::Avif => true,
+        #[cfg(feature = "jxl-encode")]
+        ImageFormat::Jxl => true,
         _ => false,
     }
 }
@@ -777,6 +781,26 @@ pub(crate) fn dyn_animation_frame_encoder(
                 _params.lossless,
                 _params.codec_config,
                 None, // explicit cICP not threaded through the animation path yet
+            ))
+        }
+
+        #[cfg(feature = "avif-encode")]
+        ImageFormat::Avif => {
+            build_ffe!(crate::codecs::avif_enc::build_encoding(
+                _params.quality,
+                _params.effort,
+                _params.lossless,
+                _params.codec_config,
+            ))
+        }
+
+        #[cfg(feature = "jxl-encode")]
+        ImageFormat::Jxl => {
+            build_ffe!(crate::codecs::jxl_enc::build_encoding(
+                _params.quality,
+                _params.effort,
+                _params.lossless,
+                _params.codec_config,
             ))
         }
 
