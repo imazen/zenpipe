@@ -30,7 +30,13 @@ fn wrap_boxed(format: ImageFormat, e: zencodec::decode::BoxedError) -> whereat::
     at!(CodecError::from_codec_boxed(format, e))
 }
 
-#[cfg(any(feature = "gif", feature = "webp", feature = "png"))]
+#[cfg(any(
+    feature = "gif",
+    feature = "webp",
+    feature = "png",
+    feature = "avif-encode",
+    feature = "jxl-encode"
+))]
 fn wrap_enc_boxed(format: ImageFormat, e: zencodec::encode::BoxedError) -> whereat::At<CodecError> {
     at!(CodecError::from_codec_boxed(format, e))
 }
