@@ -1055,7 +1055,10 @@ where
     }
     let encoder: Box<dyn DynStreamingEncoder + Send> = Box::new(JobStreamingEncoder::new(
         job.into_dyn_job(),
-        params.limits.copied().unwrap_or_default(),
+        params
+            .limits
+            .copied()
+            .unwrap_or_else(crate::limits::server_limits),
     ));
     let encoder: Box<dyn DynStreamingEncoder + Send> =
         if format == ImageFormat::Png && has_color_meta {
@@ -1077,15 +1080,24 @@ where
     let encoder: Box<dyn DynStreamingEncoder + Send> =
         if orientation != zencodec::Orientation::Identity {
             Box::new(
-                BufferedRowEncoder::new(encoder, params.limits.copied().unwrap_or_default())
-                    .with_orientation(orientation),
+                BufferedRowEncoder::new(
+                    encoder,
+                    params
+                        .limits
+                        .copied()
+                        .unwrap_or_else(crate::limits::server_limits),
+                )
+                .with_orientation(orientation),
             )
         } else if <C as zencodec::encode::EncoderConfig>::capabilities().push_rows() {
             encoder
         } else {
             Box::new(BufferedRowEncoder::new(
                 encoder,
-                params.limits.copied().unwrap_or_default(),
+                params
+                    .limits
+                    .copied()
+                    .unwrap_or_else(crate::limits::server_limits),
             ))
         };
     #[cfg(feature = "tonemap")]
@@ -1108,7 +1120,10 @@ where
     let encoder = Box::new(crate::row_contract::RowEncoder::new(
         encoder,
         format,
-        params.limits.copied().unwrap_or_else(Limits::none),
+        params
+            .limits
+            .copied()
+            .unwrap_or_else(crate::limits::server_limits),
         orientation,
     ));
     Ok(StreamingEncoder {

@@ -40,6 +40,10 @@ pub struct ImageFacts {
     pub pixel_count: u64,
     /// Image uses HDR transfer functions (PQ, HLG, linear >1.0).
     pub is_hdr: bool,
+    /// Samples carry more than 8 bits per channel (16-bit PNG, 10/12-bit
+    /// AVIF, float sources). Lossless selection keeps such sources in
+    /// formats that can store every bit.
+    pub high_bit_depth: bool,
     /// Source format, if known. Used for `FormatChoice::Keep`.
     pub source_format: Option<ImageFormat>,
 }
@@ -80,6 +84,12 @@ impl ImageFacts {
         self
     }
 
+    /// Set whether samples carry more than 8 bits per channel.
+    pub fn with_high_bit_depth(mut self, high_bit_depth: bool) -> Self {
+        self.high_bit_depth = high_bit_depth;
+        self
+    }
+
     /// Set the known source format (used by [`FormatChoice::Keep`]).
     pub fn with_source_format(mut self, source_format: ImageFormat) -> Self {
         self.source_format = Some(source_format);
@@ -100,12 +110,9 @@ impl ImageFacts {
                     | ImageFormat::Farbfeld
             ),
             pixel_count: info.width as u64 * info.height as u64,
-            is_hdr: info.source_color.cicp.as_ref().is_some_and(|c| {
-                matches!(
-                    zenpixels::Transfer::from_cicp(c.transfer_characteristics),
-                    Some(zenpixels::Transfer::Pq | zenpixels::Transfer::Hlg(_))
-                )
-            }),
+            // CICP, or an ICC profile that names a PQ/HLG CICP.
+            is_hdr: info.source_color.any_tag_has_hdr_transfer(),
+            high_bit_depth: info.source_color.bit_depth.is_some_and(|d| d > 8),
             source_format: Some(info.format),
         }
     }
@@ -168,8 +175,8 @@ pub trait FormatPicker {
 /// | Condition | Order |
 /// |-----------|-------|
 /// | Lossless | JXL → WebP → PNG → AVIF |
-/// | Animation (lossy) | AVIF → WebP → GIF |
-/// | Animation (lossless) | WebP → GIF |
+/// | Animation (lossy) | WebP → AVIF → GIF |
+/// | Animation (lossless) | WebP → PNG (APNG) → JXL → AVIF |
 /// | Alpha (lossy) | JXL → AVIF → WebP → PNG |
 /// | Lossy opaque (< 3MP) | JXL → AVIF → JPEG → WebP → PNG |
 /// | Lossy opaque (≥ 3MP) | JXL → JPEG → AVIF → WebP → PNG |
@@ -254,6 +261,24 @@ fn select_format_inner(
             trace.push(SelectionStep::FormatSkipped {
                 format,
                 reason: "no lossless support",
+            });
+            return false;
+        }
+        // Lossless must keep every bit: 8-bit-only lossless coders (WebP
+        // VP8L, GIF) and AVIF (at most 12 bits) would truncate a deeper source.
+        if intent.lossless && facts.high_bit_depth && !lossless_keeps_high_bit_depth(format) {
+            trace.push(SelectionStep::FormatSkipped {
+                format,
+                reason: "lossless coder cannot hold more than 8 bits per channel",
+            });
+            return false;
+        }
+        // An animated source needs an animation encoder; a still encoder
+        // would silently keep only the first frame.
+        if facts.has_animation && !crate::dyn_dispatch::animation_encode_compiled(format) {
+            trace.push(SelectionStep::FormatSkipped {
+                format,
+                reason: "no animation encoder",
             });
             return false;
         }
@@ -512,6 +537,15 @@ pub fn available_encode_formats(registry: &AllowedFormats, policy: &CodecPolicy)
     set
 }
 
+/// Whether `format`'s lossless mode stores more than 8 bits per channel
+/// (JXL, PNG, TIFF, PNM). WebP lossless and GIF are 8-bit; AVIF tops out at 12.
+fn lossless_keeps_high_bit_depth(format: ImageFormat) -> bool {
+    matches!(
+        format,
+        ImageFormat::Jxl | ImageFormat::Png | ImageFormat::Tiff | ImageFormat::Pnm
+    )
+}
+
 /// Build the preference order for format selection.
 ///
 /// Returns a list of (format, reason) pairs in preference order.
@@ -522,16 +556,24 @@ fn build_preference_order<'a>(
 ) -> alloc::vec::Vec<(ImageFormat, &'a str)> {
     let mut order = alloc::vec::Vec::with_capacity(6);
 
-    if intent.lossless {
+    if intent.lossless && facts.has_animation {
+        // Lossless animation: WebP plays everywhere; APNG keeps 16-bit sources;
+        // animated JXL and AVIF have thin browser support, so they come last.
+        order.push((ImageFormat::WebP, "lossless animation, broad support"));
+        order.push((ImageFormat::Png, "lossless animation (APNG)"));
+        order.push((ImageFormat::Jxl, "lossless animation"));
+        order.push((ImageFormat::Avif, "lossless animation available"));
+    } else if intent.lossless {
         // Lossless path
         order.push((ImageFormat::Jxl, "best lossless compression"));
         order.push((ImageFormat::WebP, "good lossless compression"));
         order.push((ImageFormat::Png, "universal lossless"));
         order.push((ImageFormat::Avif, "lossless available"));
     } else if facts.has_animation {
-        // Animation path
-        order.push((ImageFormat::Avif, "best animated compression"));
-        order.push((ImageFormat::WebP, "animated, good compression"));
+        // Animation path. WebP leads: animated AVIF compresses better but
+        // encodes far slower, so it is chosen only when WebP is not allowed.
+        order.push((ImageFormat::WebP, "animated, good compression, fast"));
+        order.push((ImageFormat::Avif, "best animated compression, slow encode"));
         order.push((ImageFormat::Gif, "animated, universal fallback"));
     } else if facts.has_alpha {
         // Lossy with alpha
@@ -539,6 +581,14 @@ fn build_preference_order<'a>(
         order.push((ImageFormat::Avif, "excellent lossy alpha"));
         order.push((ImageFormat::WebP, "good lossy alpha"));
         order.push((ImageFormat::Png, "alpha fallback (lossless)"));
+    } else if facts.is_hdr {
+        // Lossy opaque HDR: keep the HDR signal where the target can carry it
+        // (JXL, AVIF). JPEG and WebP receive a tone-mapped SDR rendition.
+        order.push((ImageFormat::Jxl, "best compression, carries HDR"));
+        order.push((ImageFormat::Avif, "carries HDR"));
+        order.push((ImageFormat::Jpeg, "universal lossy (tone-mapped SDR)"));
+        order.push((ImageFormat::WebP, "lossy fallback (tone-mapped SDR)"));
+        order.push((ImageFormat::Png, "last resort"));
     } else if facts.pixel_count < 3_000_000 {
         // Lossy opaque, small images
         order.push((ImageFormat::Jxl, "best compression"));
@@ -872,27 +922,120 @@ mod tests {
     }
 
     #[test]
-    fn animation_prefers_avif_or_webp() {
+    fn animation_prefers_an_animation_encoder() {
         let facts = ImageFacts {
             has_animation: true,
             pixel_count: 500_000,
             ..Default::default()
         };
         let intent = QualityIntent::from_quality(73.0);
+        // WebP is the default for animation; AVIF is used only when WebP is
+        // not allowed (`animation_falls_back_to_avif_without_webp`).
+        let result =
+            select_format(&facts, &intent, &AllowedFormats::all(), &CodecPolicy::new()).unwrap();
+        assert_eq!(result.format, ImageFormat::WebP);
+        assert!(
+            crate::dyn_dispatch::animation_encode_compiled(result.format),
+            "auto-selection must pick a format with an animation encoder"
+        );
+    }
+
+    #[test]
+    fn lossless_animation_never_routes_to_a_still_only_encoder() {
+        let facts = ImageFacts {
+            has_animation: true,
+            pixel_count: 500_000,
+            ..Default::default()
+        };
+        let intent = QualityIntent::from_quality(100.0).with_lossless(true);
         let format = select(&facts, &intent);
-        // Preference order for animation: AVIF → WebP → GIF
-        #[cfg(feature = "avif-encode")]
-        assert_eq!(
-            format,
-            ImageFormat::Avif,
-            "AVIF should win animated when compiled in"
+        assert_eq!(format, ImageFormat::WebP, "WebP leads lossless animation");
+    }
+
+    #[cfg(feature = "avif-encode")]
+    #[test]
+    fn animation_falls_back_to_avif_without_webp() {
+        let facts = ImageFacts {
+            has_animation: true,
+            pixel_count: 500_000,
+            ..Default::default()
+        };
+        let intent = QualityIntent::from_quality(73.0);
+        let policy = CodecPolicy::new().with_allowed_formats(
+            FormatSet::EMPTY
+                .with(ImageFormat::Avif)
+                .with(ImageFormat::Gif)
+                .with(ImageFormat::Jpeg),
         );
-        #[cfg(not(feature = "avif-encode"))]
-        assert_eq!(
-            format,
-            ImageFormat::WebP,
-            "WebP should win animated when AVIF absent"
+        let result = select_format(&facts, &intent, &AllowedFormats::all(), &policy).unwrap();
+        assert_eq!(result.format, ImageFormat::Avif);
+        assert!(crate::dyn_dispatch::animation_encode_compiled(
+            ImageFormat::Avif
+        ));
+    }
+
+    #[test]
+    fn lossless_high_bit_depth_skips_8_bit_coders() {
+        let facts = ImageFacts {
+            pixel_count: 500_000,
+            high_bit_depth: true,
+            ..Default::default()
+        };
+        let intent = QualityIntent::from_quality(100.0).with_lossless(true);
+        // Browsers without JXL: WebP lossless would truncate 16 bits to 8.
+        let registry = AllowedFormats::all();
+        let policy = CodecPolicy::new().with_allowed_formats(
+            FormatSet::EMPTY
+                .with(ImageFormat::WebP)
+                .with(ImageFormat::Png)
+                .with(ImageFormat::Avif),
         );
+        let format = select_format(&facts, &intent, &registry, &policy)
+            .unwrap()
+            .format;
+        assert_eq!(format, ImageFormat::Png);
+
+        // An 8-bit source keeps WebP lossless ahead of PNG.
+        let facts8 = ImageFacts {
+            high_bit_depth: false,
+            ..facts
+        };
+        let format = select_format(&facts8, &intent, &registry, &policy)
+            .unwrap()
+            .format;
+        assert_eq!(format, ImageFormat::WebP);
+    }
+
+    #[test]
+    #[cfg(feature = "avif-encode")]
+    fn lossy_hdr_prefers_formats_that_carry_hdr() {
+        let facts = ImageFacts {
+            pixel_count: 12_000_000,
+            is_hdr: true,
+            ..Default::default()
+        };
+        let intent = QualityIntent::from_quality(73.0);
+        // Without JXL, a large SDR image takes JPEG, but HDR keeps AVIF ahead
+        // of a tone-mapped JPEG.
+        let policy = CodecPolicy::new().with_allowed_formats(
+            FormatSet::EMPTY
+                .with(ImageFormat::Avif)
+                .with(ImageFormat::Jpeg)
+                .with(ImageFormat::WebP),
+        );
+        let format = select_format(&facts, &intent, &AllowedFormats::all(), &policy)
+            .unwrap()
+            .format;
+        assert_eq!(format, ImageFormat::Avif);
+
+        let sdr = ImageFacts {
+            is_hdr: false,
+            ..facts
+        };
+        let format = select_format(&sdr, &intent, &AllowedFormats::all(), &policy)
+            .unwrap()
+            .format;
+        assert_eq!(format, ImageFormat::Jpeg);
     }
 
     #[test]
@@ -1213,24 +1356,6 @@ mod tests {
         let policy = CodecPolicy::new();
         let decision = select_format_from_intent(&intent, &facts, &registry, &policy).unwrap();
         assert_eq!(decision.format, ImageFormat::Avif);
-    }
-
-    #[test]
-    #[cfg(feature = "avif-encode")]
-    fn avif_auto_selected_for_animated() {
-        // Animated images should prefer AVIF (if avif-encode is available).
-        let facts = ImageFacts {
-            has_animation: true,
-            pixel_count: 500_000,
-            ..Default::default()
-        };
-        let intent = QualityIntent::from_quality(73.0);
-        let format = select(&facts, &intent);
-        assert_eq!(
-            format,
-            ImageFormat::Avif,
-            "AVIF should be preferred for animated lossy images when available"
-        );
     }
 
     // ═══════════════════════════════════════════════════════════════════

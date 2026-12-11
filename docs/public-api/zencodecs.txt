@@ -6,16 +6,16 @@
 # impls omitted; re-export duplicates annotated `[also: path]`.
 # DO NOT EDIT BY HAND — commit regenerated changes with the code.
 #
-# files: zencodecs.txt 1743 lines (supported surface) | zencodecs.features.txt 276 added (features: all,jp2-decode,metadata,tonemap,checked-transcode-async) | zencodecs.internal.txt 71 lines (71 hidden + 0 excluded-feature)
+# files: zencodecs.txt 1750 lines (supported surface) | zencodecs.features.txt 276 added (features: all,jp2-decode,metadata,tonemap,checked-transcode-async) | zencodecs.internal.txt 71 lines (71 hidden + 0 excluded-feature)
 
 ## summary
 #
 #   pub modules                                20
 #   pub types (struct/enum/trait/alias)       201
 #   pub consts/statics                        110
-#   free functions                             47
-#   inherent methods                          539
-#   struct fields                             364
+#   free functions                             48
+#   inherent methods                          543
+#   struct fields                             366
 #   enum variants                             423
 #   re-exports                                 60
 #   trait roster entries (type × trait)       414
@@ -24,13 +24,13 @@
 #   auto-trait exceptions                      20
 #
 # per-module pub lines:
-#   (root)                          756
+#   (root)                          757
 #   bundles                          19
 #   codec_id                         34
 #   color                             3
 #   config                            1
 #   decision                         41
-#   engine                          484
+#   engine                          487
 #   estimate                         16
 #   gainmap                           4
 #   intent                           54
@@ -39,12 +39,12 @@
 #   policy                           33
 #   quality                          50
 #   routing                          71
-#   select                           35
+#   select                           38
 #   speed                            17
 #   trace                            48
 #   transcode                        80
 
-## items (1628 lines)
+## items (1635 lines)
 
 pub mod zencodecs
 pub use AnimationFrame
@@ -421,6 +421,7 @@ pub fn engine::EngineError::with_committed_bytes(self, u64) -> Self
 pub fn engine::EngineError::with_diagnostics(self, engine::RouteReport, core::option::Option<engine::SelectionTrace>) -> Self
 pub fn engine::FormatPreferences::formats(&self) -> &[zencodec::format::ImageFormat]
 pub fn engine::FormatPreferences::ordered(impl core::iter::traits::collect::IntoIterator<Item = zencodec::format::ImageFormat>) -> engine::EngineResult<Self>
+pub fn engine::FormatPreferences::resolve_for(&self, &engine::OutputIntent, &engine::MediaEnvelope) -> alloc::vec::Vec<zencodec::format::ImageFormat>
 pub engine::Inspect::depth: engine::ProbeDepth
 pub engine::Inspect::expected_format: core::option::Option<zencodec::format::ImageFormat>
 pub const fn engine::Inspect::new(engine::ProbeDepth) -> Self [also: (root)]
@@ -563,6 +564,7 @@ pub fn engine::MetricScorer::score(&self, zenpixels::pixel::view::PixelView<'_>,
 pub fn engine::MetricScorer::score_f64(&self, zenpixels::pixel::view::PixelView<'_>, zenpixels::pixel::view::PixelView<'_>, &engine::JobResources) -> engine::EngineResult<f64>
 pub fn engine::PreparedMetricScorer::score_candidate_f64(&mut self, zenpixels::pixel::view::PixelView<'_>, &engine::JobResources) -> engine::EngineResult<f64>
 pub fn engine::default_engine_limits() -> zencodec::limits::ResourceLimits
+pub fn engine::is_slow_still_encoder(zencodec::format::ImageFormat) -> bool
 pub mod estimate
 pub use estimate::ComputeEnvironment
 pub use estimate::ImageCharacteristics
@@ -729,6 +731,7 @@ pub select::FormatSelection::format: zencodec::format::ImageFormat
 pub select::FormatSelection::trace: trace::SelectionTrace
 pub select::ImageFacts::has_alpha: bool
 pub select::ImageFacts::has_animation: bool
+pub select::ImageFacts::high_bit_depth: bool
 pub select::ImageFacts::is_hdr: bool
 pub select::ImageFacts::is_lossless_source: bool
 pub select::ImageFacts::pixel_count: u64
@@ -738,6 +741,7 @@ pub fn select::ImageFacts::new() -> Self
 pub fn select::ImageFacts::with_alpha(self, bool) -> Self
 pub fn select::ImageFacts::with_animation(self, bool) -> Self
 pub fn select::ImageFacts::with_hdr(self, bool) -> Self
+pub fn select::ImageFacts::with_high_bit_depth(self, bool) -> Self
 pub fn select::ImageFacts::with_lossless_source(self, bool) -> Self
 pub fn select::ImageFacts::with_pixel_count(self, u64) -> Self
 pub fn select::ImageFacts::with_source_format(self, zencodec::format::ImageFormat) -> Self
@@ -1357,6 +1361,7 @@ pub fn decision::FormatDecision::with_trace(self, alloc::vec::Vec<trace::Selecti
 pub struct FormatPreferences [also: engine]
 pub fn engine::FormatPreferences::formats(&self) -> &[zencodec::format::ImageFormat]
 pub fn engine::FormatPreferences::ordered(impl core::iter::traits::collect::IntoIterator<Item = zencodec::format::ImageFormat>) -> engine::EngineResult<Self>
+pub fn engine::FormatPreferences::resolve_for(&self, &engine::OutputIntent, &engine::MediaEnvelope) -> alloc::vec::Vec<zencodec::format::ImageFormat>
 pub struct FormatSet(_)
 pub const FormatSet::EMPTY: Self
 pub fn FormatSet::all() -> Self
@@ -1376,6 +1381,7 @@ pub fn FormatSet::without(self, zencodec::format::ImageFormat) -> Self
 #[non_exhaustive] pub struct ImageFacts [also: select]
 pub ImageFacts::has_alpha: bool
 pub ImageFacts::has_animation: bool
+pub ImageFacts::high_bit_depth: bool
 pub ImageFacts::is_hdr: bool
 pub ImageFacts::is_lossless_source: bool
 pub ImageFacts::pixel_count: u64
@@ -1385,6 +1391,7 @@ pub fn select::ImageFacts::new() -> Self
 pub fn select::ImageFacts::with_alpha(self, bool) -> Self
 pub fn select::ImageFacts::with_animation(self, bool) -> Self
 pub fn select::ImageFacts::with_hdr(self, bool) -> Self
+pub fn select::ImageFacts::with_high_bit_depth(self, bool) -> Self
 pub fn select::ImageFacts::with_lossless_source(self, bool) -> Self
 pub fn select::ImageFacts::with_pixel_count(self, u64) -> Self
 pub fn select::ImageFacts::with_source_format(self, zencodec::format::ImageFormat) -> Self
