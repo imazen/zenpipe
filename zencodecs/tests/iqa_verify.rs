@@ -17,16 +17,17 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use enough::{Stop, StopReason};
-use zencodec::{CodecSet, ImageFormat, JobResources, Metadata, Orientation, SharedPulse};
+use zencodec::{CodecSet, ImageFormat, Metadata, SharedPulse};
 use zencodecs::bundles;
 use zencodecs::engine::{
-    AIM_SEED_REVISION, AlphaPolicy, Coding, Engine, EngineResult, Failure, Metric, MetricScorer,
-    MetricTarget, OrientationMode, OutputIntent, PreparedMetricScorer, Run, WorkspacePolicy,
+    AIM_SEED_REVISION, AlphaPolicy, Coding, Engine, EngineResult, Failure, JobResources, Metric,
+    MetricScorer, MetricTarget, OrientationMode, OutputIntent, PreparedMetricScorer, Run,
+    WorkspacePolicy,
 };
 use zencodecs::iqa::{
     ButteraugliMaxScorer, Ssimulacra2Scorer, ZensimAScorer, register_enabled_scorers,
 };
-use zenpixels::{PixelBuf, PixelFormat, PixelView};
+use zenpixels::{Orientation, PixelBuf, PixelFormat, PixelView};
 
 fn make_textured_rgb8(w: u32, h: u32) -> PixelBuf {
     let mut data = Vec::with_capacity((w * h * 3) as usize);
@@ -72,6 +73,36 @@ fn make_translucent_rgba8(w: u32, h: u32) -> PixelBuf {
         }
     }
     PixelBuf::from_bytes(data, w, h, PixelFormat::RGBA8_SRGB).unwrap()
+}
+
+/// Independent (lcms) ICC -> sRGB float transform of one encoded RGB triple in 0..=1.
+fn lcms_icc_to_srgb(meta: &Metadata, rgb: [f64; 3]) -> [f64; 3] {
+    use lcms::api::{Format, Plan, Profile};
+    let src = Profile::open(meta.icc_profile.as_deref().unwrap()).unwrap();
+    let plan = Plan::new(&src, &Profile::srgb(), Format::RGB_DBL, Format::RGB_DBL).unwrap();
+    let mut out = [[0.0_f64; 3]];
+    plan.transform_pixels(&[rgb], &mut out);
+    out[0]
+}
+
+/// Composite an encoded sRGB triple with straight `alpha` over black in linear light and
+/// encode to sRGB8 (round half up).
+fn srgb_over_black_to_u8(srgb: [f64; 3], alpha: f64) -> [u8; 3] {
+    srgb.map(|v| {
+        let v = v.clamp(0.0, 1.0);
+        let linear = if v <= 0.04045 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        };
+        let over_black = linear * alpha;
+        let encoded = if over_black <= 0.0031308 {
+            over_black * 12.92
+        } else {
+            1.055 * over_black.powf(1.0 / 2.4) - 0.055
+        };
+        (encoded * 255.0 + 0.5).floor() as u8
+    })
 }
 
 fn build_strict_iqa_engine(max_attempts: u32) -> Engine {
@@ -464,7 +495,8 @@ fn alpha_flatten_orientation_aimfor_revision_and_cancellation() {
     let pq_fmt = PixelFormat::new(
         zenpixels::SampleLayout::RGBAF32,
         zenpixels::ColorSpace::BT2100_PQ.with_alpha(zenpixels::AlphaMode::Straight),
-    );
+    )
+    .unwrap();
     let pq_buf = PixelBuf::from_bytes(pq_data, 16, 16, pq_fmt).unwrap();
     let pq_err = engine
         .encode_pixels(
@@ -505,7 +537,8 @@ fn alpha_flatten_orientation_aimfor_revision_and_cancellation() {
     let over_alpha_fmt = PixelFormat::new(
         zenpixels::SampleLayout::RGBAF32,
         zenpixels::ColorSpace::SRGB.with_alpha(zenpixels::AlphaMode::Straight),
-    );
+    )
+    .unwrap();
     let over_alpha_buf = PixelBuf::from_bytes(over_alpha_bytes, 16, 16, over_alpha_fmt).unwrap();
     let over_alpha_err = engine
         .encode_pixels(
@@ -644,7 +677,7 @@ fn alpha_flatten_orientation_aimfor_revision_and_cancellation() {
         inner_cfg = inner_cfg.add_segment(0xFE, Vec::new());
     }
     *com_jpeg_cfg.inner_mut() = inner_cfg;
-    let com_enc_id = zencodec::RegistrationId::new("org.test.jpeg.com_burst").unwrap();
+    let com_enc_id = zencodec::advanced::RegistrationId::new("org.test.jpeg.com_burst").unwrap();
     let com_codecs = zencodecs::bundles::register_all_enabled(zencodec::CodecSet::new())
         .unwrap()
         .with_named_send_encoder(com_enc_id.clone(), "test-1", com_jpeg_cfg)
@@ -696,34 +729,76 @@ fn alpha_flatten_orientation_aimfor_revision_and_cancellation() {
         com_ok.output.as_bytes().len()
     );
 
-    // Premultiplied RGBA8 + Display-P3 ICC + AlphaPolicy::FlattenSrgb([0,0,0]) must preserve
-    // AlphaMode::Premultiplied when rebinding ICC (so zenpixels-convert honestly refuses the
-    // unsupported premultiplied-ICC CMS route with UnsupportedEffect rather than silently
-    // misinterpreting it as straight alpha and corrupting pixels!).
     let premul_fmt = PixelFormat::new(
         zenpixels::SampleLayout::RGBA8,
         zenpixels::ColorSpace::SRGB.with_alpha(zenpixels::AlphaMode::Premultiplied),
-    );
+    )
+    .unwrap();
     let mut premul_data = Vec::with_capacity(8 * 8 * 4);
     for _ in 0..(8 * 8) {
         premul_data.extend_from_slice(&[128u8, 0, 0, 128]);
     }
-    let premul_buf = PixelBuf::from_bytes(premul_data, 8, 8, premul_fmt).unwrap();
-    let flat_premul_icc_err = engine
+    let premul_buf = PixelBuf::from_bytes(premul_data, 8, 8, premul_fmt.clone()).unwrap();
+    // Premultiplied RGBA8 + Display-P3 ICC + AlphaPolicy::FlattenSrgb([0,0,0]) must keep
+    // AlphaMode::Premultiplied through the ICC rebind and convert honestly. The expected
+    // pixel is computed independently below (lcms, not moxcms/zenpixels-convert) and must
+    // match exactly. The pixel is in gamut for sRGB so no clipping order is involved.
+    let premul_p3_px = [64u8, 32, 16, 128];
+    let mut premul_p3_data = Vec::with_capacity(8 * 8 * 4);
+    for _ in 0..(8 * 8) {
+        premul_p3_data.extend_from_slice(&premul_p3_px);
+    }
+    let premul_p3_buf = PixelBuf::from_bytes(premul_p3_data, 8, 8, premul_fmt).unwrap();
+    // Honest route: unpremultiply in f64, ICC -> sRGB, composite over black in linear light.
+    let alpha = f64::from(premul_p3_px[3]) / 255.0;
+    let as_unit = [0, 1, 2].map(|c| f64::from(premul_p3_px[c]) / 255.0);
+    let expected_p3_flat = srgb_over_black_to_u8(
+        lcms_icc_to_srgb(&p3_meta, as_unit.map(|v| (v / alpha).min(1.0))),
+        alpha,
+    );
+    // Misreads the exact match must exclude: premultiplied values fed to the CMS as straight
+    // color with alpha then dropped (R ~= 70), and premultiplied read as straight then
+    // composited again (alpha applied twice, R ~= 48).
+    let misread_straight = srgb_over_black_to_u8(lcms_icc_to_srgb(&p3_meta, as_unit), 1.0);
+    let misread_double = srgb_over_black_to_u8(lcms_icc_to_srgb(&p3_meta, as_unit), alpha);
+    assert!(
+        (60..=80).contains(&misread_straight[0])
+            && misread_straight != expected_p3_flat
+            && misread_double != expected_p3_flat,
+        "reference {expected_p3_flat:?} must be distinguishable from premul-as-straight {misread_straight:?} and double-alpha {misread_double:?}"
+    );
+    let flat_premul_icc = engine
         .encode_pixels(
             &OutputIntent::format(ImageFormat::Png).with_alpha(AlphaPolicy::FlattenSrgb([0, 0, 0])),
-            premul_buf.as_view(),
+            premul_p3_buf.as_view(),
             &p3_meta,
             None,
             &Run::new(),
         )
-        .unwrap_err();
-    assert_eq!(
-        flat_premul_icc_err.error().failure(),
-        &Failure::UnsupportedEffect,
-        "premultiplied RGBA8 + P3 ICC must preserve Premultiplied mode and refuse unsupported premul-ICC CMS route, got: {:?}",
-        flat_premul_icc_err.error()
-    );
+        .unwrap();
+    let dec_premul_icc = engine
+        .decode(
+            &zencodecs::engine::DecodeNeeds::still(),
+            flat_premul_icc.output.as_bytes(),
+            &Run::new(),
+        )
+        .unwrap();
+    let icc_px = dec_premul_icc.output.pixels();
+    for y in 0..8 {
+        let row = icc_px.row(y);
+        let bpp = row.len() / 8;
+        assert!(
+            bpp >= 3,
+            "flattened PNG must decode to >= 3 channels, got {bpp} bytes/pixel"
+        );
+        for px in row.chunks_exact(bpp) {
+            assert_eq!(
+                &px[..3],
+                &expected_p3_flat[..],
+                "premultiplied RGBA8 + P3 ICC flattened onto black must equal the lcms reference (row {y}); premul-as-straight would give {misread_straight:?}, double alpha {misread_double:?}"
+            );
+        }
+    }
 
     // Parametric premultiplied RGBA8 (no ICC) + AlphaPolicy::FlattenSrgb([0,0,0]) unpremultiplies
     // cleanly via zenpixels-convert without double-multiplying alpha (~188 vs ~93 straight).
