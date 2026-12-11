@@ -17,16 +17,17 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use enough::{Stop, StopReason};
-use zencodec::{CodecSet, ImageFormat, JobResources, Metadata, Orientation, SharedPulse};
+use zencodec::{CodecSet, ImageFormat, Metadata, SharedPulse};
 use zencodecs::bundles;
 use zencodecs::engine::{
-    AIM_SEED_REVISION, AlphaPolicy, Coding, Engine, EngineResult, Failure, Metric, MetricScorer,
-    MetricTarget, OrientationMode, OutputIntent, PreparedMetricScorer, Run, WorkspacePolicy,
+    AIM_SEED_REVISION, AlphaPolicy, Coding, Engine, EngineResult, Failure, JobResources, Metric,
+    MetricScorer, MetricTarget, OrientationMode, OutputIntent, PreparedMetricScorer, Run,
+    WorkspacePolicy,
 };
 use zencodecs::iqa::{
     ButteraugliMaxScorer, Ssimulacra2Scorer, ZensimAScorer, register_enabled_scorers,
 };
-use zenpixels::{PixelBuf, PixelFormat, PixelView};
+use zenpixels::{Orientation, PixelBuf, PixelFormat, PixelView};
 
 fn make_textured_rgb8(w: u32, h: u32) -> PixelBuf {
     let mut data = Vec::with_capacity((w * h * 3) as usize);
@@ -464,7 +465,8 @@ fn alpha_flatten_orientation_aimfor_revision_and_cancellation() {
     let pq_fmt = PixelFormat::new(
         zenpixels::SampleLayout::RGBAF32,
         zenpixels::ColorSpace::BT2100_PQ.with_alpha(zenpixels::AlphaMode::Straight),
-    );
+    )
+    .unwrap();
     let pq_buf = PixelBuf::from_bytes(pq_data, 16, 16, pq_fmt).unwrap();
     let pq_err = engine
         .encode_pixels(
@@ -505,7 +507,8 @@ fn alpha_flatten_orientation_aimfor_revision_and_cancellation() {
     let over_alpha_fmt = PixelFormat::new(
         zenpixels::SampleLayout::RGBAF32,
         zenpixels::ColorSpace::SRGB.with_alpha(zenpixels::AlphaMode::Straight),
-    );
+    )
+    .unwrap();
     let over_alpha_buf = PixelBuf::from_bytes(over_alpha_bytes, 16, 16, over_alpha_fmt).unwrap();
     let over_alpha_err = engine
         .encode_pixels(
@@ -644,7 +647,7 @@ fn alpha_flatten_orientation_aimfor_revision_and_cancellation() {
         inner_cfg = inner_cfg.add_segment(0xFE, Vec::new());
     }
     *com_jpeg_cfg.inner_mut() = inner_cfg;
-    let com_enc_id = zencodec::RegistrationId::new("org.test.jpeg.com_burst").unwrap();
+    let com_enc_id = zencodec::advanced::RegistrationId::new("org.test.jpeg.com_burst").unwrap();
     let com_codecs = zencodecs::bundles::register_all_enabled(zencodec::CodecSet::new())
         .unwrap()
         .with_named_send_encoder(com_enc_id.clone(), "test-1", com_jpeg_cfg)
@@ -703,7 +706,8 @@ fn alpha_flatten_orientation_aimfor_revision_and_cancellation() {
     let premul_fmt = PixelFormat::new(
         zenpixels::SampleLayout::RGBA8,
         zenpixels::ColorSpace::SRGB.with_alpha(zenpixels::AlphaMode::Premultiplied),
-    );
+    )
+    .unwrap();
     let mut premul_data = Vec::with_capacity(8 * 8 * 4);
     for _ in 0..(8 * 8) {
         premul_data.extend_from_slice(&[128u8, 0, 0, 128]);

@@ -15,15 +15,23 @@ use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::num::NonZeroU32;
 
+use crate::engine::JobResources;
 use whereat::at;
-use zencodec::JobResources;
 use zenpixels::{PixelFormat, PixelView};
-use zenpsy_api::{Backend, ErrorKind, EvalOpts, MetricError, MetricId, PreparedReference};
+use zenpsy_api::{
+    Backend, ErrorKind, EvalOpts, Evaluation, FrameView, MetricError, MetricId, PreparedReference,
+};
 
 use crate::engine::{
     Engine, EngineError, EngineResult, Failure, Metric, MetricScorer, MetricScorerMetadata,
     PreparedMetricScorer, Stage,
 };
+
+/// Shared comparison raster for every scorer here. The zenpsy-api 0.1 adapters of zensim,
+/// fast-ssim2 and butteraugli take RGB8 sRGB (not RGBA8). Verify converts with
+/// `AlphaPolicy::DiscardIfOpaque`, so opaque RGBA (a == 255) drops alpha losslessly and
+/// genuinely translucent inputs are refused rather than silently stripped.
+const COMPARISON_FORMAT: PixelFormat = PixelFormat::RGB8_SRGB;
 
 /// Compute one 16-sample-aligned `f32` plane's byte size (`stride_samples * height * 4`).
 fn aligned_plane_bytes_f32(width: u32, height: u32, align_samples: u64) -> u64 {
@@ -41,6 +49,14 @@ fn score_only_eval_opts(resources: &JobResources) -> EvalOpts<'_> {
         opts = opts.with_max_pixels(max_pixels);
     }
     opts
+}
+
+/// The metric's headline score. Every adapter declares one; a missing score is a
+/// backend contract failure rather than a refusal of the input.
+fn primary_score(eval: &impl Evaluation) -> EngineResult<f64> {
+    eval.primary_score()
+        .map(|s| s.value)
+        .ok_or_else(|| map_metric_error(Stage::Verify, at!(MetricError::new(ErrorKind::Internal))))
 }
 
 /// Convert a [`zenpsy_api::MetricId`] into engine-portable [`MetricScorerMetadata`].
@@ -98,7 +114,7 @@ pub struct ZensimAScorer;
 
 #[cfg(feature = "iqa-zensim")]
 impl ZensimAScorer {
-    /// Canonical revision token matching `zensim::ZensimMetric::new().id().score_revision()`.
+    /// Canonical revision token matching `zensim::Zensim::new(ZensimProfile::A).id().score_revision()`.
     pub const REVISION: &'static str = "zensim-a.r7";
 
     /// Construct a new slim `zensim-a` scorer.
@@ -110,7 +126,7 @@ impl ZensimAScorer {
 
 #[cfg(feature = "iqa-zensim")]
 struct PreparedZensimAScorer {
-    prepared: PreparedReference<zensim::PreparedZensim>,
+    prepared: PreparedReference<zensim::zenpsy::ZenpsyReference>,
 }
 
 #[cfg(feature = "iqa-zensim")]
@@ -123,9 +139,9 @@ impl PreparedMetricScorer for PreparedZensimAScorer {
         let opts = score_only_eval_opts(resources);
         let eval = self
             .prepared
-            .score(&candidate, opts)
+            .score(&FrameView::Packed(candidate), opts)
             .map_err(|e| map_metric_error(Stage::Verify, e))?;
-        Ok(eval.score())
+        primary_score(&eval)
     }
 }
 
@@ -140,7 +156,7 @@ impl MetricScorer for ZensimAScorer {
     }
 
     fn comparison_format(&self) -> PixelFormat {
-        PixelFormat::RGBA8_SRGB
+        COMPARISON_FORMAT
     }
 
     fn score(
@@ -161,9 +177,14 @@ impl MetricScorer for ZensimAScorer {
     ) -> EngineResult<f64> {
         let mut metric = zensim::Zensim::new(zensim::ZensimProfile::A);
         let opts = score_only_eval_opts(resources);
-        let eval = zenpsy_api::score(&mut metric, &reference, &candidate, opts)
-            .map_err(|e| map_metric_error(Stage::Verify, e))?;
-        Ok(eval.score())
+        let eval = zenpsy_api::score(
+            &mut metric,
+            &FrameView::Packed(reference),
+            &FrameView::Packed(candidate),
+            opts,
+        )
+        .map_err(|e| map_metric_error(Stage::Verify, e))?;
+        primary_score(&eval)
     }
 
     fn prepare_reference(
@@ -171,9 +192,9 @@ impl MetricScorer for ZensimAScorer {
         reference: PixelView<'_>,
         resources: &JobResources,
     ) -> EngineResult<Option<Box<dyn PreparedMetricScorer>>> {
-        let mut metric = zensim::Zensim::new(zensim::ZensimProfile::A);
+        let metric = zensim::Zensim::new(zensim::ZensimProfile::A);
         let opts = score_only_eval_opts(resources);
-        let prepared = zenpsy_api::prepare_reference(&mut metric, &reference, opts)
+        let prepared = zenpsy_api::prepare_reference(&metric, &FrameView::Packed(reference), opts)
             .map_err(|e| map_metric_error(Stage::Prepare, e))?;
         Ok(Some(Box::new(PreparedZensimAScorer { prepared })))
     }
@@ -203,7 +224,7 @@ pub struct Ssimulacra2Scorer;
 
 #[cfg(feature = "iqa-ssimulacra2")]
 impl Ssimulacra2Scorer {
-    /// Canonical revision token matching `fast_ssim2::Ssimulacra2Metric::new().id().score_revision()`.
+    /// Canonical revision token matching `fast_ssim2::zenpsy::Ssimulacra2.id().score_revision()`.
     pub const REVISION: &'static str = "ssimulacra2.r1";
 
     /// Construct a new SSIMULACRA2 scorer.
@@ -215,7 +236,7 @@ impl Ssimulacra2Scorer {
 
 #[cfg(feature = "iqa-ssimulacra2")]
 struct PreparedSsimulacra2Scorer {
-    prepared: PreparedReference<fast_ssim2::PreparedSsimulacra2>,
+    prepared: PreparedReference<fast_ssim2::zenpsy::PreparedSsimulacra2>,
 }
 
 #[cfg(feature = "iqa-ssimulacra2")]
@@ -228,9 +249,9 @@ impl PreparedMetricScorer for PreparedSsimulacra2Scorer {
         let opts = score_only_eval_opts(resources);
         let eval = self
             .prepared
-            .score(&candidate, opts)
+            .score(&FrameView::Packed(candidate), opts)
             .map_err(|e| map_metric_error(Stage::Verify, e))?;
-        Ok(eval.score())
+        primary_score(&eval)
     }
 }
 
@@ -245,7 +266,7 @@ impl MetricScorer for Ssimulacra2Scorer {
     }
 
     fn comparison_format(&self) -> PixelFormat {
-        PixelFormat::RGBA8_SRGB
+        COMPARISON_FORMAT
     }
 
     fn score(
@@ -264,11 +285,16 @@ impl MetricScorer for Ssimulacra2Scorer {
         candidate: PixelView<'_>,
         resources: &JobResources,
     ) -> EngineResult<f64> {
-        let mut metric = fast_ssim2::Ssimulacra2Metric::new();
+        let mut metric = fast_ssim2::zenpsy::Ssimulacra2;
         let opts = score_only_eval_opts(resources);
-        let eval = zenpsy_api::score(&mut metric, &reference, &candidate, opts)
-            .map_err(|e| map_metric_error(Stage::Verify, e))?;
-        Ok(eval.score())
+        let eval = zenpsy_api::score(
+            &mut metric,
+            &FrameView::Packed(reference),
+            &FrameView::Packed(candidate),
+            opts,
+        )
+        .map_err(|e| map_metric_error(Stage::Verify, e))?;
+        primary_score(&eval)
     }
 
     fn prepare_reference(
@@ -276,9 +302,9 @@ impl MetricScorer for Ssimulacra2Scorer {
         reference: PixelView<'_>,
         resources: &JobResources,
     ) -> EngineResult<Option<Box<dyn PreparedMetricScorer>>> {
-        let mut metric = fast_ssim2::Ssimulacra2Metric::new();
+        let metric = fast_ssim2::zenpsy::Ssimulacra2;
         let opts = score_only_eval_opts(resources);
-        let prepared = zenpsy_api::prepare_reference(&mut metric, &reference, opts)
+        let prepared = zenpsy_api::prepare_reference(&metric, &FrameView::Packed(reference), opts)
             .map_err(|e| map_metric_error(Stage::Prepare, e))?;
         Ok(Some(Box::new(PreparedSsimulacra2Scorer { prepared })))
     }
@@ -292,7 +318,7 @@ impl MetricScorer for Ssimulacra2Scorer {
     }
 
     fn metadata(&self) -> Option<MetricScorerMetadata> {
-        let id = zenpsy_api::Metric::id(&fast_ssim2::Ssimulacra2Metric::new());
+        let id = zenpsy_api::Metric::id(&fast_ssim2::zenpsy::Ssimulacra2);
         Some(metadata_from_metric_id(&id))
     }
 }
@@ -336,9 +362,9 @@ impl PreparedMetricScorer for PreparedButteraugliMaxScorer {
         let opts = score_only_eval_opts(resources);
         let eval = self
             .prepared
-            .score(&candidate, opts)
+            .score(&FrameView::Packed(candidate), opts)
             .map_err(|e| map_metric_error(Stage::Verify, e))?;
-        Ok(eval.score())
+        primary_score(&eval)
     }
 }
 
@@ -353,10 +379,7 @@ impl MetricScorer for ButteraugliMaxScorer {
     }
 
     fn comparison_format(&self) -> PixelFormat {
-        // Straight RGBA8_SRGB preserves alpha evidence: opaque images (a == 255) score directly
-        // while genuinely translucent inputs are explicitly refused by Butteraugli rather than
-        // silently stripped.
-        PixelFormat::RGBA8_SRGB
+        COMPARISON_FORMAT
     }
 
     fn score(
@@ -377,9 +400,14 @@ impl MetricScorer for ButteraugliMaxScorer {
     ) -> EngineResult<f64> {
         let mut metric = butteraugli::ButteraugliMetric::new();
         let opts = score_only_eval_opts(resources);
-        let eval = zenpsy_api::score(&mut metric, &reference, &candidate, opts)
-            .map_err(|e| map_metric_error(Stage::Verify, e))?;
-        Ok(eval.score())
+        let eval = zenpsy_api::score(
+            &mut metric,
+            &FrameView::Packed(reference),
+            &FrameView::Packed(candidate),
+            opts,
+        )
+        .map_err(|e| map_metric_error(Stage::Verify, e))?;
+        primary_score(&eval)
     }
 
     fn prepare_reference(
@@ -387,9 +415,9 @@ impl MetricScorer for ButteraugliMaxScorer {
         reference: PixelView<'_>,
         resources: &JobResources,
     ) -> EngineResult<Option<Box<dyn PreparedMetricScorer>>> {
-        let mut metric = butteraugli::ButteraugliMetric::new();
+        let metric = butteraugli::ButteraugliMetric::new();
         let opts = score_only_eval_opts(resources);
-        let prepared = zenpsy_api::prepare_reference(&mut metric, &reference, opts)
+        let prepared = zenpsy_api::prepare_reference(&metric, &FrameView::Packed(reference), opts)
             .map_err(|e| map_metric_error(Stage::Prepare, e))?;
         Ok(Some(Box::new(PreparedButteraugliMaxScorer { prepared })))
     }
@@ -436,4 +464,98 @@ pub fn register_enabled_scorers(
         engine = engine.with_metric_scorer(Arc::new(ButteraugliMaxScorer::new()), max_attempts)?;
     }
     Ok(engine)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn resources() -> JobResources {
+        JobResources::new(
+            zencodec::ResourceLimits::default(),
+            zencodec::storage::StorageBudget::new(256 * 1024 * 1024, 1024),
+            zencodec::SharedPulse::default(),
+        )
+    }
+
+    fn pair(w: usize, h: usize) -> (Vec<u8>, Vec<u8>) {
+        let a: Vec<u8> = (0..w * h * 3)
+            .map(|i| ((i * 13 + 31) % 233) as u8)
+            .collect();
+        let b = a.iter().map(|v| v.saturating_add(3)).collect();
+        (a, b)
+    }
+
+    /// Cold and prepared scoring must agree to the bit, and repeated prepared trials
+    /// must not drift.
+    fn cold_equals_warm(scorer: &dyn MetricScorer, a: &[u8], b: &[u8], w: u32, h: u32) -> f64 {
+        let fmt = scorer.comparison_format();
+        let stride = w as usize * 3;
+        let ra = PixelView::new(a, w, h, stride, &fmt).unwrap();
+        let rb = PixelView::new(b, w, h, stride, &fmt).unwrap();
+        let res = resources();
+        let cold = scorer.score_f64(ra.clone(), rb.clone(), &res).unwrap();
+        let mut warm = scorer.prepare_reference(ra, &res).unwrap().unwrap();
+        for _ in 0..2 {
+            let s = warm.score_candidate_f64(rb.clone(), &res).unwrap();
+            assert_eq!(s.to_bits(), cold.to_bits(), "{:?}", scorer.metric());
+        }
+        assert!(scorer.metadata().is_some());
+        cold
+    }
+
+    #[cfg(feature = "iqa-butteraugli")]
+    #[test]
+    fn butteraugli_scorer_matches_native_bit_exactly() {
+        let (w, h) = (67usize, 45usize);
+        let (a, b) = pair(w, h);
+        let native = butteraugli::ButteraugliReference::new(
+            &a,
+            w,
+            h,
+            butteraugli::ButteraugliParams::default(),
+        )
+        .unwrap()
+        .compare(&b)
+        .unwrap()
+        .score;
+        let s = cold_equals_warm(&ButteraugliMaxScorer::new(), &a, &b, w as u32, h as u32);
+        assert_eq!(s.to_bits(), native.to_bits());
+    }
+
+    #[cfg(feature = "iqa-zensim")]
+    #[test]
+    fn zensim_scorer_matches_native_bit_exactly() {
+        let (w, h) = (67usize, 45usize);
+        let (a, b) = pair(w, h);
+        let native = zensim::Zensim::new(zensim::ZensimProfile::A)
+            .compute(
+                &zensim::RgbSlice::new(bytemuck::cast_slice(&a), w, h),
+                &zensim::RgbSlice::new(bytemuck::cast_slice(&b), w, h),
+            )
+            .unwrap()
+            .score();
+        let s = cold_equals_warm(&ZensimAScorer::new(), &a, &b, w as u32, h as u32);
+        assert_eq!(s.to_bits(), native.to_bits());
+    }
+
+    #[cfg(feature = "iqa-ssimulacra2")]
+    #[test]
+    fn ssimulacra2_scorer_cold_equals_prepared() {
+        let (a, b) = pair(67, 45);
+        let s = cold_equals_warm(&Ssimulacra2Scorer::new(), &a, &b, 67, 45);
+        assert!(s.is_finite() && s < 100.0);
+    }
+
+    #[cfg(feature = "iqa-butteraugli")]
+    #[test]
+    fn scorers_refuse_rgba8_rather_than_dropping_alpha() {
+        let rgba = [10u8, 20, 30, 128].repeat(16 * 16);
+        let fmt = PixelFormat::RGBA8_SRGB;
+        let v = PixelView::new(&rgba, 16, 16, 64, &fmt).unwrap();
+        let err = ButteraugliMaxScorer::new()
+            .score_f64(v.clone(), v, &resources())
+            .unwrap_err();
+        assert_eq!(err.error().failure(), &Failure::UnsupportedEffect);
+    }
 }

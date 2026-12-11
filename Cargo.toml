@@ -222,7 +222,7 @@ zencodecs = { workspace = true, features = ["std", "jpeg", "png", "webp", "bitma
 zenfilters.workspace = true
 # Perceptual metric for the pristine_kernel_ab example only — dev-only, so it
 # never enters the published dependency graph.
-fast-ssim2 = { version = "0.9.1", features = ["imgref"] }
+fast-ssim2 = { version = "0.10.0", features = ["imgref"] }
 # Dev-deps enable extra features on the optional codec crates above.
 # zenjpeg and zengif are used in integration tests (streaming_codec, bridge_codec).
 zenjpeg = { version = "0.9.0", features = ["zencodec"] }
@@ -338,8 +338,7 @@ heic = { git = "https://github.com/imazen/heic", rev = "2eb6d863280db1b0f5ce5d62
 zentiff = { git = "https://github.com/imazen/zenextras", rev = "f4764dfe7ef1502c70ef74b6d89e320e33e06d26" }
 zenpdf = { git = "https://github.com/imazen/zenextras", rev = "f4764dfe7ef1502c70ef74b6d89e320e33e06d26" }
 ultrahdr-core = { git = "https://github.com/imazen/ultrahdr", rev = "e2d892a099a0ba43c9274924ddf403e335d62a18" }
-fast-ssim2 = { git = "https://github.com/imazen/fast-ssim2", rev = "838f9b51ca28a7c1877ae887f04b783e300b0e38" }
-butteraugli = { git = "https://github.com/imazen/butteraugli", rev = "cd9f0c2fcf03c0e85e4ef77ab29072488b4e62b5" }
+butteraugli = { git = "https://github.com/imazen/butteraugli", rev = "70256017d43cc8129d8a4ceace87fc5a61f0a925" }
 zenjxl = { git = "https://github.com/imazen/zenjxl", rev = "1e9618ec87ac134edea2c8eea681e8dcc968300d" }
 jxl-encoder = { git = "https://github.com/imazen/jxl-encoder", rev = "21b586c18b8d1a63ef7e3d72a222c533862ba7a6" }
 zenjxl-decoder = { git = "https://github.com/imazen/zenjxl-decoder", rev = "e2700cdecf47cf1b98259f99c7303ca429dc8d59" }
@@ -350,8 +349,8 @@ zengif = { git = "https://github.com/imazen/zengif", rev = "669a0bfd8052e2cba99f
 zenavif = { git = "https://github.com/imazen/zenavif", rev = "b19c38b9ff3c41c291cdee8fd4ed11a38c0917fc" }
 zenavif-serialize = { git = "https://github.com/imazen/zenavif", rev = "b19c38b9ff3c41c291cdee8fd4ed11a38c0917fc" }
 zenraw = { git = "https://github.com/imazen/zenraw", rev = "5a56c9483e0435216aed241b2e84d29be5227d4c" }
-zensim = { git = "https://github.com/imazen/zensim", rev = "f6ce89fd6d2675fc124eea7a124417235701c58e" }
-zensim-regress = { git = "https://github.com/imazen/zensim", rev = "f6ce89fd6d2675fc124eea7a124417235701c58e" }
+zensim = { git = "https://github.com/imazen/zensim", rev = "b092b6484355bd93bcec90c7da2985a1afbced2c" }
+zensim-regress = { git = "https://github.com/imazen/zensim", rev = "b092b6484355bd93bcec90c7da2985a1afbced2c" }
 zennode = { git = "https://github.com/imazen/zennode" }
 zennode-derive = { git = "https://github.com/imazen/zennode" }
 zenpredict = { git = "https://github.com/imazen/zenanalyze", rev = "6bbcacb11313923ded6e5eeebb725878c5736453" }
