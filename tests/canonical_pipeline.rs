@@ -85,7 +85,7 @@ fn build_runtime() -> PipelineRuntime {
     let set = bundles::register_all_enabled(CodecSet::new()).unwrap();
     let engine = Engine::new(set)
         .unwrap()
-        .with_color_services(bundles::moxcms_color_services());
+        .with_color_services(bundles::lcms_color_services());
     let services = HostServices::new()
         .with_workspace_policy(WorkspacePolicy::BestEffort)
         .with_trace(NonZeroU32::new(64).unwrap());
@@ -587,7 +587,7 @@ fn canonical_pr5_regressions_strict_json_limits_fit_pad_multiply_and_selection()
     let set_mem = bundles::register_all_enabled(CodecSet::new()).unwrap();
     let eng_mem = Engine::new(set_mem)
         .unwrap()
-        .with_color_services(bundles::moxcms_color_services());
+        .with_color_services(bundles::lcms_color_services());
     let rt_mem = PipelineRuntime::new(
         Arc::new(eng_mem),
         HostServices::new()
@@ -616,7 +616,7 @@ fn canonical_pr5_regressions_strict_json_limits_fit_pad_multiply_and_selection()
     let set_blur = bundles::register_all_enabled(CodecSet::new()).unwrap();
     let eng_blur = Engine::new(set_blur)
         .unwrap()
-        .with_color_services(bundles::moxcms_color_services());
+        .with_color_services(bundles::lcms_color_services());
     let rt_blur = PipelineRuntime::new(
         Arc::new(eng_blur),
         HostServices::new()
@@ -644,7 +644,7 @@ fn canonical_pr5_regressions_strict_json_limits_fit_pad_multiply_and_selection()
     let set_sb = bundles::register_all_enabled(CodecSet::new()).unwrap();
     let eng_sb = Engine::new(set_sb)
         .unwrap()
-        .with_color_services(bundles::moxcms_color_services());
+        .with_color_services(bundles::lcms_color_services());
     let rt_sb = PipelineRuntime::new(
         Arc::new(eng_sb),
         HostServices::new()
@@ -673,7 +673,7 @@ fn canonical_pr5_regressions_strict_json_limits_fit_pad_multiply_and_selection()
     let set_tb = bundles::register_all_enabled(CodecSet::new()).unwrap();
     let eng_tb = Engine::new(set_tb)
         .unwrap()
-        .with_color_services(bundles::moxcms_color_services());
+        .with_color_services(bundles::lcms_color_services());
     let rt_tb = PipelineRuntime::new(
         Arc::new(eng_tb),
         HostServices::new()
@@ -947,7 +947,7 @@ fn canonical_pr5_regressions_strict_json_limits_fit_pad_multiply_and_selection()
     let gif_engine = Arc::new(
         Engine::new(gif_set)
             .unwrap()
-            .with_color_services(bundles::moxcms_color_services()),
+            .with_color_services(bundles::lcms_color_services()),
     );
     let rt_exact = PipelineRuntime::new(
         gif_engine.clone(),
@@ -1094,7 +1094,7 @@ fn prepared_job_run_with_pulse_cancels_and_preserves_typed_target_unmet() {
     let engine = Arc::new(
         Engine::new(set)
             .unwrap()
-            .with_color_services(bundles::moxcms_color_services())
+            .with_color_services(bundles::lcms_color_services())
             .with_metric_scorer(Arc::new(ConstantLowScorer), NonZeroU32::new(4).unwrap())
             .unwrap(),
     );
@@ -1222,7 +1222,7 @@ fn prepared_job_run_with_pulse_cancels_and_preserves_typed_target_unmet() {
     let trip_engine = Arc::new(
         Engine::new(bundles::register_all_enabled(CodecSet::new()).unwrap())
             .unwrap()
-            .with_color_services(bundles::moxcms_color_services())
+            .with_color_services(bundles::lcms_color_services())
             .with_metric_scorer(
                 Arc::new(TripAfterFirstScore {
                     calls: Arc::clone(&trip_calls),
@@ -1488,7 +1488,7 @@ fn prepared_job_run_with_pulse_cancels_and_preserves_typed_target_unmet() {
     let dec_engine = Arc::new(
         Engine::new(dec_set)
             .unwrap()
-            .with_color_services(bundles::moxcms_color_services())
+            .with_color_services(bundles::lcms_color_services())
             .with_routing(
                 zencodecs::routing::Routing::unrestricted()
                     .requiring(

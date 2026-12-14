@@ -16,7 +16,7 @@ nextest:
 # Tests reading dev-workstation-only fixtures (sibling jpegli-cpp ICC
 # profiles, /mnt/v corpora) — gated behind zencodecs `local-fixtures`.
 test-local-fixtures:
-    cargo test -p zencodecs --features local-fixtures --test icc_srgb
+    cargo test -p zencodecs --test icc_srgb
 
 # zenfilters quality validation against libvips / darktable references on the
 # CID22 corpus (zenpipe#44). Needs the corpus (`ZENFILTERS_CORPUS_DIR` or
@@ -35,11 +35,24 @@ test-zenfilters-quality-vips:
 test-gainmap-surface:
     cargo test -p zencodecs --no-default-features --features "std,cms,jpeg,jpeg-ultrahdr,webp,gif,gif-zenquant,png,png-zenquant,jxl-decode,bitmaps-bmp,raw-decode,raw-decode-exif,raw-decode-xmp,raw-decode-gainmap" --all-targets
 
-# Two pinned, checksum-verified libavif fixtures; override the cache directory
-# with ZENPIPE_GAINMAP_FIXTURES. Missing fixtures fail instead of skipping tests.
+# Three pinned, checksum-verified libavif fixtures (SDR JPEG/AVIF + HDR AVIF);
+# override the cache directory with ZENPIPE_GAINMAP_FIXTURES. Missing fixtures
+# fail loudly instead of skipping tests.
 test-gainmap-integration:
     bash scripts/setup-gainmap-fixtures.sh
     cargo test --locked -p zencodecs --features std,cms,jpeg-ultrahdr,avif-decode --test gainmap_integration
+
+# Full AVIF decode CI gate: pinned HDR/gainmap fixtures, capability & CICP
+# conformance (#103), gain-map integration, and codec-corpus AVIF decode vectors.
+# Honors ZENPIPE_GAINMAP_FIXTURES and CODEC_CORPUS_CACHE; missing fixtures fail
+# loudly (no graceful skips).
+test-avif-decode:
+    bash scripts/setup-gainmap-fixtures.sh
+    cargo clippy --locked -p zencodecs --no-default-features --features std,cms,jpeg,png,webp,gif,jpeg-ultrahdr,avif-decode,avif-encode --lib --test avif_capability --test gainmap_integration --test metadata_conformance --test corpus -- -D warnings
+    cargo test --locked -p zencodecs --no-default-features --features std,cms,jpeg,png,webp,gif,jpeg-ultrahdr,avif-decode,avif-encode --test avif_capability -- --test-threads=1
+    cargo test --locked -p zencodecs --no-default-features --features std,cms,jpeg,png,webp,gif,jpeg-ultrahdr,avif-decode,avif-encode --test gainmap_integration
+    cargo test --locked -p zencodecs --no-default-features --features std,cms,jpeg,png,webp,gif,jpeg-ultrahdr,avif-decode,avif-encode --test metadata_conformance
+    cargo test --locked -p zencodecs --no-default-features --features std,cms,jpeg,png,webp,gif,jpeg-ultrahdr,avif-decode,avif-encode --test corpus -- corpus_avif_decode_valid corpus_avif_invalid_no_panic
 
 # Tile-pyramid memory/time grid (zenpipe#24). Writes a TSV of peak live heap,
 # allocation churn and wall per (size x tile x layout x store x threads x
@@ -177,9 +190,9 @@ site-serve:
 arm-codec-integration-audit:
     CARGO_BUILD_JOBS=4 RAYON_NUM_THREADS=4 OMP_NUM_THREADS=4 RUST_TEST_THREADS=4 TMPDIR="$HOME/tmp" nice -n19 cargo test -p zencodecs --no-fail-fast --features std,cms,tiff,svg,pdf-decode,heic-decode,raw-decode,bitmaps-hdr,bitmaps-qoi,bitmaps-tga
 
-# Explicitly opt into real AVIF corpus tests; retain per-test output.
+# Run real AVIF conformance corpus decode tests; retain per-test output.
 arm-avif-corpus-audit:
-    CARGO_BUILD_JOBS=4 RAYON_NUM_THREADS=4 OMP_NUM_THREADS=4 RUST_TEST_THREADS=4 TMPDIR="$HOME/tmp" nice -n19 cargo test -p zencodecs --features std,cms,tiff,svg,pdf-decode,heic-decode,raw-decode,bitmaps-hdr,bitmaps-qoi,bitmaps-tga --test corpus -- --ignored avif --show-output
+    CARGO_BUILD_JOBS=4 RAYON_NUM_THREADS=4 OMP_NUM_THREADS=4 RUST_TEST_THREADS=4 TMPDIR="$HOME/tmp" nice -n19 cargo test -p zencodecs --features std,cms,jpeg,webp,png,gif,avif-decode,tiff,svg,pdf-decode,heic-decode,raw-decode,bitmaps-hdr,bitmaps-qoi,bitmaps-tga --test corpus -- corpus_avif_decode_valid corpus_avif_invalid_no_panic --show-output
 
 # Minimal checked-transcode feature combination must remain warning-free.
 checked-transcode-baseline:
@@ -349,6 +362,7 @@ processing-pulse-check:
 
 # Native consumer gate after portable AVIF source alignment.
 avif-consumer-contract-check:
+    bash scripts/setup-gainmap-fixtures.sh
     cargo test --locked -p zencodecs --no-default-features --features avif-decode,avif-encode --test avif_capability -- --test-threads=1
     cargo clippy --locked -p zencodecs --no-default-features --features avif-decode,avif-encode --lib --test avif_capability -- -D warnings
 

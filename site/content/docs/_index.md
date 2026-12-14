@@ -31,5 +31,5 @@ Zenpipe composes these crates into a unified pipeline:
 - **zenblend** — Porter-Duff + artistic blend modes on premultiplied linear f32 RGBA
 - **zenfilters** — 43 photo filters on planar Oklab f32 with SIMD
 - **zenpixels** / **zenpixels-convert** — pixel buffers, color context, row format conversion
-- **moxcms** — ICC color management
+- **lcms** — ICC color management (pure-Rust Little CMS 2.20)
 - **zennode** — declarative self-documenting node definitions

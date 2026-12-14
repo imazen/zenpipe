@@ -2,13 +2,14 @@
 #![forbid(unsafe_code)]
 
 #[path = "../src/guide.rs"]
+#[allow(dead_code, unused_imports)]
 mod guide;
 
 use core::future::Future;
 use core::task::{Context, Poll, Waker};
 use zencodec::ImageFormat;
 use zencodec_io::tokio_io::AsyncSource;
-use zenpixels::{PixelDescriptor, PixelSlice};
+use zenpixels::{PixelFormat, PixelView};
 
 const WIDTH: u32 = 64;
 const HEIGHT: u32 = 48;
@@ -21,16 +22,16 @@ fn jpeg() -> Vec<u8> {
             [(x * 4) as u8, (y * 5) as u8, ((x + y) * 2) as u8]
         })
         .collect();
-    let pixels = PixelSlice::new(
+    let pixels = PixelView::new(
         &rgb,
         WIDTH,
         HEIGHT,
         WIDTH as usize * 3,
-        PixelDescriptor::RGB8_SRGB,
+        PixelFormat::RGB8_SRGB,
     )
     .unwrap();
     zencodecs::EncodeRequest::new(ImageFormat::Jpeg)
-        .encode(pixels, false)
+        .encode(pixels)
         .unwrap()
         .into_vec()
 }
@@ -76,17 +77,25 @@ fn guide_recipes_run_on_the_frozen_graph() {
     for input in [source.as_slice(), png.data()] {
         let preview = guide::preview(&codecs, input).unwrap();
         assert_eq!((preview.width(), preview.height()), (WIDTH, HEIGHT));
-        let request = guide::web_request();
-        let expected = request.transcode(&codecs, input).unwrap();
-        let conditional = guide::for_tenant(&request, &codecs, input, false).unwrap();
+        let (request, policy) = guide::web_request();
+        let expected = request
+            .transcode_with(&codecs, input, &mut policy.clone())
+            .unwrap();
+        let conditional = guide::for_tenant(&request, &codecs, input, policy, false).unwrap();
         assert_eq!(conditional.data(), expected.data());
-        let refusal = guide::for_tenant(&request, &codecs, input, true).unwrap_err();
+        let refusal = guide::for_tenant(&request, &codecs, input, policy, true).unwrap_err();
         assert!(zencodec::find_cause::<guide::WorkspaceEvidenceRequired>(&refusal).is_some());
         let path = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("guide-input");
         std::fs::write(&path, input).unwrap();
-        let file = guide::from_file(&request, &codecs, &path).unwrap();
+        let file = guide::from_file(&request, &codecs, &path, &mut policy.clone()).unwrap();
         assert_eq!(file.data(), expected.data());
-        let network = complete(guide::from_network(&request, &codecs, &mut Bytes(input))).unwrap();
+        let network = complete(guide::from_network(
+            &request,
+            &codecs,
+            &mut Bytes(input),
+            &mut policy.clone(),
+        ))
+        .unwrap();
         assert_eq!(network.data(), expected.data());
     }
 }

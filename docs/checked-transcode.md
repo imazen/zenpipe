@@ -12,7 +12,7 @@ finished file. The ordinary call selects its prepared route automatically:
 
 ```rust
 let output = TranscodeRequest::new(ImageFormat::Png)
-    .with_cms(&MoxCms)
+    .with_cms(Arc::new(Lcms))
     .transcode(&codecs, input)?;
 ```
 
@@ -33,19 +33,24 @@ vendor fields. Dropping it without converting samples can change the displayed
 colors. Request the conversion and descriptive-metadata treatment together:
 
 ```rust
+use std::sync::Arc;
 use zencodec::{CodecSet, ImageFormat, operation::{MetadataTransfer, PolicySet}};
 use zencodecs::checked_transcode::TranscodeRequest;
-use zenpixels::{Cicp, ConvertOptions, PixelFormat};
-use zenpixels_convert::{OutputProfile, cms_moxcms::MoxCms};
+use zenpixels::PixelFormat;
+use zenpixels_convert::{ConvertPolicy, DepthPolicy, GamutPolicy, Lcms};
 
 let codecs = CodecSet::new()
     .with_decoder(zenjpeg::JpegDecoderConfig::new())
     .with_decoder(zenpng::PngDecoderConfig::new())
     .with_send_encoder(zenpng::PngEncoderConfig::new());
 let request = TranscodeRequest::new(ImageFormat::Png)
-    .with_cms(&MoxCms)
-    .with_output(OutputProfile::Named(Cicp::SRGB), PixelFormat::Rgb8,
-                 ConvertOptions::retain_channels())
+    .with_cms(Arc::new(Lcms))
+    .with_output(
+        PixelFormat::RGB8_SRGB,
+        ConvertPolicy::lossless()
+            .with_depth(DepthPolicy::Round)
+            .with_gamut(GamutPolicy::Clip),
+    )
     .with_metadata(MetadataTransfer::DiscardDescriptive);
 let mut policy = PolicySet::new()
     .require_metadata(MetadataTransfer::DiscardDescriptive)

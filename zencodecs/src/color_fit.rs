@@ -342,7 +342,7 @@ fn convert_to(
     let mut policy = zenpixels_convert::ConvertPolicy::permissive();
     #[cfg(feature = "cms")]
     {
-        policy = policy.with_cms(Arc::new(zenpixels_convert::cms::MoxCms));
+        policy = policy.with_cms(crate::cms::default_backend());
     }
     let plan = zenpixels_convert::OutputPlan::build(
         &src_fmt,
@@ -390,7 +390,7 @@ pub(crate) fn fit_to_supported(
     let mut policy = zenpixels_convert::ConvertPolicy::permissive();
     #[cfg(feature = "cms")]
     {
-        policy = policy.with_cms(Arc::new(zenpixels_convert::cms::MoxCms));
+        policy = policy.with_cms(crate::cms::default_backend());
     }
     let Some(negotiated) = zenpixels_convert::Negotiate::select(desc, supported, &policy) else {
         return Ok(None);

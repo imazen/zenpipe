@@ -28,7 +28,7 @@ fn encode_via_zencodec(name: &str, cfg: &dyn DynEncoderConfig, pixels: &[u8], w:
     let t = Instant::now();
     let job = cfg.dyn_job();
     match job.into_encoder() {
-        Ok(mut enc) => {
+        Ok(enc) => {
             if let Ok(slice) = zenpixels::PixelView::new(
                 pixels,
                 w,
@@ -36,13 +36,12 @@ fn encode_via_zencodec(name: &str, cfg: &dyn DynEncoderConfig, pixels: &[u8], w:
                 w as usize * 4,
                 &zenpixels::formats::RGBA8_SRGB,
             ) {
-                let _ = enc.push_rows(slice);
-                match enc.finish() {
+                match enc.encode(slice) {
                     Ok(out) => {
                         let ms = t.elapsed().as_secs_f64() * 1000.0;
                         println!("{name} encode: {} bytes, {ms:.2}ms", out.data().len());
                     }
-                    Err(e) => println!("{name} finish failed: {e}"),
+                    Err(e) => println!("{name} encode failed: {e}"),
                 }
             }
         }

@@ -5031,15 +5031,15 @@ fn validate_sdr_icc_bytes(icc: &[u8], role: &str) -> EngineResult<()> {
     }
     #[cfg(feature = "cms")]
     {
-        let profile = moxcms::ColorProfile::new_from_slice(icc).map_err(|e| {
+        let profile = lcms::api::Profile::open(icc).map_err(|e| {
             at!(EngineError::simple(
                 Stage::Admit,
                 Failure::InvalidData,
                 alloc::format!("Coding::Verify refuses malformed ICC profile on {role}: {e:?}"),
             ))
         })?;
-        match profile.color_space {
-            moxcms::DataColorSpace::Rgb | moxcms::DataColorSpace::Gray => {}
+        match profile.color_space() {
+            lcms::api::ColorSpace::Rgb | lcms::api::ColorSpace::Gray => {}
             other => {
                 return Err(at!(EngineError::simple(
                     Stage::Admit,
@@ -5050,8 +5050,8 @@ fn validate_sdr_icc_bytes(icc: &[u8], role: &str) -> EngineResult<()> {
                 )));
             }
         }
-        if let Some(cicp) = &profile.cicp {
-            let tf = cicp.transfer_characteristics as u8;
+        if let Some(cicp) = zenpixels::Cicp::from_icc(icc) {
+            let tf = cicp.transfer_characteristics;
             if tf == 16 || tf == 18 {
                 return Err(at!(EngineError::simple(
                     Stage::Admit,
@@ -5308,6 +5308,14 @@ fn flatten_alpha_onto_srgb_matte(
     eff: &mut EffectiveRun,
     report: &mut RouteReport,
 ) -> EngineResult<PixelBuf> {
+    // Premultiplied + arbitrary ICC: CMS backends require straight alpha, so unpremultiply
+    // into F32 within the source ICC space before converting row-by-row to linear sRGB.
+    if src_fmt.color().alpha() == AlphaMode::Premultiplied
+        && matches!(src_fmt.color(), ColorSpace::Icc { .. })
+    {
+        return flatten_premultiplied_icc_onto_srgb_matte(src, src_fmt, matte, eff, report);
+    }
+
     let rgba_buf: Option<PixelBuf>;
     let rgba_view = if *src_fmt == PixelFormat::RGBA8_SRGB {
         src.reborrow()
@@ -5368,7 +5376,219 @@ fn flatten_alpha_onto_srgb_matte(
                 for c in 0..3 {
                     let fg = linear_srgb::default::srgb_u8_to_linear(sp[c]);
                     let lin = fg * af + bg_lin[c] * inv_a;
-                    dp[c] = linear_srgb::default::linear_to_srgb_u8(lin);
+                    let enc = linear_srgb::default::linear_to_srgb(lin).clamp(0.0, 1.0);
+                    dp[c] = (enc * 255.0 + 0.5) as u8;
+                }
+            }
+        }
+    }
+
+    PixelBuf::from_bytes(out, w, h, PixelFormat::RGB8_SRGB).map_err(|e| {
+        at!(EngineError::simple(
+            Stage::Execute,
+            Failure::BackendFailure,
+            "flattened PixelBuf validation failed",
+        )
+        .with_cause(e))
+    })
+}
+
+/// Row-streaming linear-light matte flatten for premultiplied ICC inputs.
+///
+/// Unpremultiplies each row to `RGBAF32` straight within the source ICC space (no CMS),
+/// converts `RGBAF32` straight ICC -> `RGBAF32_LINEAR` sRGB via the active CMS, and
+/// composites onto `matte` in linear light before encoding `RGB8_SRGB`.
+fn flatten_premultiplied_icc_onto_srgb_matte(
+    src: PixelView<'_>,
+    src_fmt: &PixelFormat,
+    matte: [u8; 3],
+    eff: &mut EffectiveRun,
+    report: &mut RouteReport,
+) -> EngineResult<PixelBuf> {
+    let policy = ConvertPolicy::codec_fit()
+        .with_source_claims(src.attached_claims())
+        .with_color_services(&eff.color_services);
+    if let CmsChoice::Use(binding) = eff.color_services.cms_choice() {
+        report.cms_id = Some(binding.id().to_string());
+        eff.trace_event(SelectionEvent::CmsUsed {
+            id: binding.id().to_string(),
+            revision: binding.revision().to_string(),
+        });
+    }
+
+    let straight_icc = PixelFormat::new(
+        zenpixels::SampleLayout::RGBAF32,
+        src_fmt.color().clone().with_alpha(AlphaMode::Straight),
+    )
+    .map_err(|e| {
+        at!(EngineError::simple(
+            Stage::Prepare,
+            Failure::UnsupportedEffect,
+            "cannot construct straight F32 ICC format for premultiplied matte flatten",
+        )
+        .with_cause(e))
+    })?;
+
+    // Unpremultiply in encoded-sample units (`rgb / alpha`) without applying any transfer
+    // curve by viewing the raw samples under a linear tag for the unpremultiply step alone.
+    let raw_premul = PixelFormat::new(
+        src_fmt.layout(),
+        ColorSpace::rgb(
+            zenpixels::Primaries::Bt709,
+            zenpixels::Transfer::Linear,
+            zenpixels::SignalRange::Full,
+            AlphaMode::Premultiplied,
+            None,
+        ),
+    )
+    .map_err(|e| {
+        at!(EngineError::simple(
+            Stage::Prepare,
+            Failure::UnsupportedEffect,
+            "cannot construct linear premultiplied layout for matte flatten",
+        )
+        .with_cause(e))
+    })?;
+    let unpremul_plan = RowPlan::build(&raw_premul, &PixelFormat::RGBAF32_LINEAR, &policy, None)
+        .map_err(|e| {
+            at!(EngineError::simple(
+                Stage::Prepare,
+                Failure::UnsupportedEffect,
+                "unpremultiply row conversion plan could not be built",
+            )
+            .with_cause(e))
+        })?;
+
+    let _output_plan = OutputPlan::build(
+        &straight_icc,
+        &PixelFormat::RGBAF32_LINEAR,
+        &policy,
+        PeakSource::Declared,
+        OutputSignaling::Strip,
+    )
+    .map_err(|e| {
+        let failure = if matches!(eff.color_services.cms_choice(), CmsChoice::StrictNoIcc) {
+            Failure::MissingCms
+        } else {
+            Failure::UnsupportedEffect
+        };
+        at!(EngineError::simple(
+            Stage::Prepare,
+            failure,
+            "color conversion plan could not be built",
+        )
+        .with_cause(e))
+    })?;
+
+    let cms_plan = RowPlan::build(&straight_icc, &PixelFormat::RGBAF32_LINEAR, &policy, None)
+        .map_err(|e| {
+            at!(EngineError::simple(
+                Stage::Prepare,
+                Failure::UnsupportedEffect,
+                "row conversion plan could not be built",
+            )
+            .with_cause(e))
+        })?;
+
+    let (w, h) = (src.width(), src.height());
+    let stride = (w as usize).checked_mul(3).ok_or_else(|| {
+        at!(EngineError::simple(
+            Stage::Execute,
+            Failure::ResourceLimit,
+            "matte flatten stride overflow",
+        ))
+    })?;
+    let total = stride.checked_mul(h as usize).ok_or_else(|| {
+        at!(EngineError::simple(
+            Stage::Execute,
+            Failure::ResourceLimit,
+            "matte flatten buffer overflow",
+        ))
+    })?;
+    let row_f32_bytes = (w as usize).checked_mul(16).ok_or_else(|| {
+        at!(EngineError::simple(
+            Stage::Execute,
+            Failure::ResourceLimit,
+            "matte flatten scratch row overflow",
+        ))
+    })?;
+
+    let mut out = Vec::new();
+    out.try_reserve_exact(total).map_err(|_| {
+        at!(EngineError::simple(
+            Stage::Execute,
+            Failure::ResourceLimit,
+            "matte flatten allocation failed",
+        ))
+    })?;
+    out.resize(total, 0u8);
+
+    let mut straight_row = Vec::new();
+    straight_row.try_reserve_exact(row_f32_bytes).map_err(|_| {
+        at!(EngineError::simple(
+            Stage::Execute,
+            Failure::ResourceLimit,
+            "matte flatten scratch allocation failed",
+        ))
+    })?;
+    straight_row.resize(row_f32_bytes, 0u8);
+
+    let mut linear_row = Vec::new();
+    linear_row.try_reserve_exact(row_f32_bytes).map_err(|_| {
+        at!(EngineError::simple(
+            Stage::Execute,
+            Failure::ResourceLimit,
+            "matte flatten scratch allocation failed",
+        ))
+    })?;
+    linear_row.resize(row_f32_bytes, 0u8);
+
+    let bg_lin = [
+        linear_srgb::default::srgb_u8_to_linear(matte[0]),
+        linear_srgb::default::srgb_u8_to_linear(matte[1]),
+        linear_srgb::default::srgb_u8_to_linear(matte[2]),
+    ];
+
+    for y in 0..h {
+        if y & 63 == 0 {
+            eff.check_stop(Stage::Execute)?;
+        }
+        unpremul_plan
+            .convert_row(src.row(y), &mut straight_row, w)
+            .map_err(|e| {
+                at!(EngineError::simple(
+                    Stage::Execute,
+                    Failure::BackendFailure,
+                    "unpremultiply row conversion failed",
+                )
+                .with_cause(e))
+            })?;
+        cms_plan
+            .convert_row(&straight_row, &mut linear_row, w)
+            .map_err(|e| {
+                at!(EngineError::simple(
+                    Stage::Execute,
+                    Failure::BackendFailure,
+                    "ICC row conversion failed",
+                )
+                .with_cause(e))
+            })?;
+        let drow = &mut out[(y as usize) * stride..(y as usize + 1) * stride];
+        let pixels = linear_row.as_chunks::<16>().0;
+        for (x, px) in pixels.iter().enumerate() {
+            let dp = &mut drow[x * 3..x * 3 + 3];
+            let af = f32::from_ne_bytes([px[12], px[13], px[14], px[15]]).clamp(0.0, 1.0);
+            if af <= 0.0 {
+                dp.copy_from_slice(&matte);
+            } else {
+                let inv_a = 1.0 - af;
+                for c in 0..3 {
+                    let off = c * 4;
+                    let fg = f32::from_ne_bytes([px[off], px[off + 1], px[off + 2], px[off + 3]])
+                        .clamp(0.0, 1.0);
+                    let lin = fg * af + bg_lin[c] * inv_a;
+                    let enc = linear_srgb::default::linear_to_srgb(lin).clamp(0.0, 1.0);
+                    dp[c] = (enc * 255.0 + 0.5) as u8;
                 }
             }
         }

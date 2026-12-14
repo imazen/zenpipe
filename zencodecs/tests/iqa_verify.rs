@@ -109,7 +109,7 @@ fn build_strict_iqa_engine(max_attempts: u32) -> Engine {
     let set = bundles::register_all_enabled(CodecSet::new()).unwrap();
     let engine = Engine::new(set)
         .unwrap()
-        .with_color_services(bundles::moxcms_color_services());
+        .with_color_services(bundles::lcms_color_services());
     register_enabled_scorers(engine, NonZeroU32::new(max_attempts).unwrap()).unwrap()
 }
 
@@ -343,7 +343,7 @@ fn verify_returns_typed_target_unmet_and_prepares_reference_once() {
     let set = bundles::register_all_enabled(CodecSet::new()).unwrap();
     let engine = Engine::new(set)
         .unwrap()
-        .with_color_services(bundles::moxcms_color_services())
+        .with_color_services(bundles::lcms_color_services())
         .with_metric_scorer(
             Arc::new(CountingWarmScorer {
                 prep_calls: Arc::clone(&prep_calls),
@@ -621,7 +621,10 @@ fn alpha_flatten_orientation_aimfor_revision_and_cancellation() {
 
     // PreserveBytes + ConvertTo on metadata-bearing image must refuse rather than silently drop ICC,
     // even when stored PixelFormat == target PixelFormat (authoritative ICC resolved BEFORE shortcut!).
-    let p3_icc: Arc<[u8]> = Arc::from(moxcms::ColorProfile::new_display_p3().encode().unwrap());
+    let p3_icc: Arc<[u8]> = Arc::from(
+        zencodecs::cms::synthesize_icc_from_cicp(zencodec::Cicp::DISPLAY_P3)
+            .expect("canonical Display P3 ICC profile"),
+    );
     let mut p3_meta = Metadata::none();
     p3_meta.icc_profile = Some(p3_icc);
     let preserve_same_stored_err = engine
@@ -684,7 +687,7 @@ fn alpha_flatten_orientation_aimfor_revision_and_cancellation() {
         .unwrap();
     let com_engine = Engine::new(com_codecs)
         .unwrap()
-        .with_color_services(zencodecs::bundles::moxcms_color_services())
+        .with_color_services(zencodecs::bundles::lcms_color_services())
         .with_routing(
             zencodecs::routing::Routing::unrestricted()
                 .requiring(

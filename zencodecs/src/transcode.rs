@@ -585,7 +585,7 @@ pub fn transcode(
                             .map_err(|e| at!(CodecError::ColorManagement(alloc::format!("{e}"))))?
                     };
                     let policy = zenpixels_convert::ConvertPolicy::permissive()
-                        .with_cms(alloc::sync::Arc::new(zenpixels_convert::cms::MoxCms));
+                        .with_cms(crate::cms::default_backend());
                     let plan = zenpixels_convert::OutputPlan::build(
                         &src_fmt,
                         &PixelFormat::RGBA8_SRGB,
