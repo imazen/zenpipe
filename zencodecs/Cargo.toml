@@ -358,6 +358,11 @@ required-features = ["std", "cms", "jpeg", "png", "checked-transcode"]
 [[example]]
 name = "checked_publication"
 required-features = ["std", "cms", "jpeg", "png", "checked-transcode"]
+
+[[example]]
+name = "jxl_level10"
+required-features = ["std", "jxl-decode"]
+
 [[test]]
 name = "operation_matrix"
 required-features = ["std", "cms", "jpeg", "png", "webp", "gif-zenquant"]

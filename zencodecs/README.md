@@ -149,21 +149,26 @@ let request = EncodeRequest::new(ImageFormat::Jpeg)
 ```rust
 use zencodecs::{DecodeRequest, Limits};
 
-let limits = Limits {
-    max_width: Some(4096),
-    max_height: Some(4096),
-    max_pixels: Some(16_000_000),
-    max_memory_bytes: Some(256_000_000),
-    ..Default::default()
-};
+let limits = Limits::none()
+    .with_max_width(4096)
+    .with_max_height(4096)
+    .with_max_pixels(16_000_000)
+    .with_max_memory(256_000_000);
 
 let decoded = DecodeRequest::new(data)
-    .with_limits(&limits)
+    .with_limits(limits)
     .decode_full_frame()?;
 # Ok::<(), whereat::At<zencodecs::CodecError>>(())
 ```
 
 Stop tokens (`enough::Stop`) are forwarded to codecs that support cooperative cancellation.
+
+JPEG XL still decoding defaults to Level 5. To read a Level 10 still,
+including a 32-bit float JXL file, use
+`JxlDecoderConfig::new().with_max_still_codestream_level(JxlCodestreamLevel::Level10)`
+with `CodecConfig::with_jxl_decoder` and `DecodeRequest::with_codec_config`.
+See the [JPEG XL decode limits](../README.md#jpeg-xl-decode-limits) and
+[buildable example](examples/jxl_level10.rs).
 
 ## What this crate does
 
