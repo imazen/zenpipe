@@ -23,8 +23,24 @@ const COMPACT: &str = "compact";
 fn fixtures_root() -> &'static std::path::Path {
     static ROOT: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
     ROOT.get_or_init(|| {
+        let fetch = |c: codec_corpus::Corpus| c.tar_url("zenpipe-icc-v1", FIXTURES_URL);
         codec_corpus::Corpus::new()
-            .and_then(|c| c.tar_url("zenpipe-icc-v1", FIXTURES_URL))
+            .and_then(fetch)
+            .or_else(|e| {
+                // Inside cross/Docker containers `$HOME/.cache` may be
+                // unwritable or absent; retry under the writable temp dir.
+                if matches!(e, codec_corpus::Error::NoCacheDir)
+                    || matches!(
+                        &e,
+                        codec_corpus::Error::Io(io)
+                            if io.kind() == std::io::ErrorKind::PermissionDenied
+                    )
+                {
+                    codec_corpus::Corpus::with_cache_root(std::env::temp_dir()).and_then(fetch)
+                } else {
+                    Err(e)
+                }
+            })
             .unwrap_or_else(|e| panic!("cannot fetch ICC fixtures from {FIXTURES_URL}: {e}"))
     })
 }
