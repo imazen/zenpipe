@@ -1229,7 +1229,7 @@ fn sample_png(data: &[u8], x: u32, y: u32) -> [u8; 4] {
     let px = decoded.pixels();
     let bytes = px.as_strided().unwrap().0;
     let desc = px.format();
-    let bpp = desc.layout.bytes_per_pixel();
+    let bpp = desc.layout().bytes_per_pixel();
     let stride = px.as_strided().unwrap().1;
     let off = y as usize * stride + x as usize * bpp;
     let mut out = [0u8, 0, 0, 255];

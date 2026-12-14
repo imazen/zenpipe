@@ -14,7 +14,6 @@ use crate::Source as _;
 use imageflow_types::{self as s, Framewise, Node};
 use whereat::at;
 use zencodecs::{AllowedFormats, CodecPolicy, ImageFacts, select_format_from_intent};
-use zennode::NodeDef as _;
 
 use super::cms::{apply_icc_transform, apply_png_gamma_transform, ensure_srgb_rgba8};
 use super::translate::{self, TranslateError, TranslatedPipeline};
@@ -416,13 +415,13 @@ fn execute_steps_with_overrides(
     // ExecutionSecurity::max_input_file_bytes — bound the codec input stream
     // before any parsing (imageflow_types docs: default 256 MB when the field
     // deserializes to its default; None disables).
-    if let Some(max_bytes) = security.max_input_file_bytes {
-        if input_data.len() > max_bytes {
-            return Err(ZenError::SizeLimit(format!(
-                "input is {} bytes; security.max_input_file_bytes is {max_bytes}",
-                input_data.len()
-            )));
-        }
+    if let Some(max_bytes) = security.max_input_file_bytes
+        && input_data.len() > max_bytes
+    {
+        return Err(ZenError::SizeLimit(format!(
+            "input is {} bytes; security.max_input_file_bytes is {max_bytes}",
+            input_data.len()
+        )));
     }
 
     // Animated inputs run per-frame pipelines (empty node lists degenerate to
@@ -510,11 +509,11 @@ fn execute_steps_with_overrides(
         .any(|n| n.schema().id == "zenlayout.orient");
     if exif_flag > 1 && !has_explicit_orient {
         let registry = super::translate::zen_registry();
-        if let Some(def) = registry.get("zenlayout.orient") {
-            if let Ok(mut node) = def.create_default() {
-                node.set_param("orientation", zennode::ParamValue::I32(exif_flag as i32));
-                pipeline.nodes.insert(0, node);
-            }
+        if let Some(def) = registry.get("zenlayout.orient")
+            && let Ok(mut node) = def.create_default()
+        {
+            node.set_param("orientation", zennode::ParamValue::I32(exif_flag as i32));
+            pipeline.nodes.insert(0, node);
         }
     }
 
@@ -883,11 +882,11 @@ fn execute_branch_to_rgba8(
         let has_explicit_orient = nodes.iter().any(|n| n.schema().id == "zenlayout.orient");
         if exif_flag > 1 && !has_explicit_orient {
             let registry = super::translate::zen_registry();
-            if let Some(def) = registry.get("zenlayout.orient") {
-                if let Ok(mut node) = def.create_default() {
-                    node.set_param("orientation", zennode::ParamValue::I32(exif_flag as i32));
-                    nodes.insert(0, node);
-                }
+            if let Some(def) = registry.get("zenlayout.orient")
+                && let Ok(mut node) = def.create_default()
+            {
+                node.set_param("orientation", zennode::ParamValue::I32(exif_flag as i32));
+                nodes.insert(0, node);
             }
         }
         source
@@ -1080,8 +1079,7 @@ fn jpeg_decode_codec_config() -> zencodecs::config::CodecConfig {
     #[cfg(feature = "nodes-jpeg")]
     {
         use zencodecs::config::jpeg::{ChromaUpsampling, DecodeConfig};
-        let mut cfg = DecodeConfig::default();
-        cfg.chroma_upsampling = ChromaUpsampling::Triangle;
+        let cfg = DecodeConfig::default().chroma_upsampling(ChromaUpsampling::Triangle);
         zencodecs::config::CodecConfig::default().with_jpeg_decoder(cfg)
     }
     #[cfg(not(feature = "nodes-jpeg"))]
@@ -1100,7 +1098,7 @@ fn decode_to_source(
     let codec_config = jpeg_decode_codec_config();
     match zencodecs::DecodeRequest::new(data)
         .with_registry(*registry)
-        .with_decode_policy(policy.clone())
+        .with_decode_policy(policy)
         .with_codec_config(&codec_config)
         .build_streaming_decoder()
     {
@@ -1343,12 +1341,11 @@ fn collect_decode_infos(
             } => Some(*io_id),
             _ => None,
         };
-        if let Some(io_id) = io_id {
-            if let Some(data) = io_buffers.get(&io_id) {
-                if let Ok(info) = zencodecs::from_bytes(data) {
-                    infos.push((io_id, info));
-                }
-            }
+        if let Some(io_id) = io_id
+            && let Some(data) = io_buffers.get(&io_id)
+            && let Ok(info) = zencodecs::from_bytes(data)
+        {
+            infos.push((io_id, info));
         }
     }
     infos
@@ -1365,13 +1362,13 @@ fn check_security_limit(
     label: &str,
 ) -> Result<(), ZenError> {
     if let Some(lim) = limit {
-        if w > lim.w as u32 {
+        if w > lim.w {
             return Err(ZenError::SizeLimit(format!(
                 "Frame width {w} exceeds {label}.w {}",
                 lim.w
             )));
         }
-        if h > lim.h as u32 {
+        if h > lim.h {
             return Err(ZenError::SizeLimit(format!(
                 "Frame height {h} exceeds {label}.h {}",
                 lim.h
@@ -1497,7 +1494,7 @@ fn pipeline_creates_alpha(steps: &[Node]) -> bool {
             ) && c
                 .canvas_color
                 .as_ref()
-                .map_or(true, |c| matches!(c, imageflow_types::Color::Transparent))
+                .is_none_or(|c| matches!(c, imageflow_types::Color::Transparent))
         }
         _ => false,
     })
@@ -1552,7 +1549,7 @@ fn expand_command_strings(
                 Some(info.format.mime_type().to_string()),
                 info.source_encoding
                     .as_ref()
-                    .map_or(false, |se| se.is_lossless()),
+                    .is_some_and(|se| se.is_lossless()),
             )
         } else {
             (0, 0, None, false)
@@ -1581,11 +1578,10 @@ fn expand_command_strings(
                 // Parse `frame=N` from querystring for frame selection.
                 if let Some(dec_id) = decode {
                     let mut commands: Option<Vec<imageflow_types::DecoderCommand>> = None;
-                    if let Ok(parsed) = Ir4Command::QueryString(value.clone()).parse() {
-                        if let Some(frame) = parsed.parsed.frame {
-                            commands =
-                                Some(vec![imageflow_types::DecoderCommand::SelectFrame(frame)]);
-                        }
+                    if let Ok(parsed) = Ir4Command::QueryString(value.clone()).parse()
+                        && let Some(frame) = parsed.parsed.frame
+                    {
+                        commands = Some(vec![imageflow_types::DecoderCommand::SelectFrame(frame)]);
                     }
                     result.push(Node::Decode {
                         io_id: *dec_id,
@@ -1618,52 +1614,49 @@ fn expand_command_strings(
                         // ContentDependent means trim_whitespace is in the querystring.
                         // Strip trim keys and retry, adding CropWhitespace node before layout.
                         let parsed = Ir4Command::QueryString(value.clone()).parse();
-                        if let Ok(ref ir4_result) = parsed {
-                            if ir4_result.parsed.trim_whitespace_threshold.is_some() {
-                                // Retry without trim by building a new querystring
-                                let qs_without_trim = strip_trim_from_qs(value);
-                                let expand2 = Ir4Expand {
-                                    i: Ir4Command::QueryString(qs_without_trim),
-                                    source: Ir4SourceFrameInfo {
-                                        w: source_w,
-                                        h: source_h,
-                                        fmt: imageflow_types::PixelFormat::Bgra32,
-                                        original_mime: source_mime.clone(),
-                                        lossless: source_lossless,
-                                    },
-                                    reference_width: source_w,
-                                    reference_height: source_h,
-                                    encode_id: *encode,
-                                    watermarks: watermarks.clone(),
-                                };
-                                // Add CropWhitespace before any resize.
-                                let threshold =
-                                    ir4_result.parsed.trim_whitespace_threshold.unwrap_or(80)
-                                        as u32;
-                                let padding = ir4_result
-                                    .parsed
-                                    .trim_whitespace_padding_percent
-                                    .unwrap_or(0.0);
-                                result.push(Node::CropWhitespace {
-                                    threshold,
-                                    percent_padding: padding,
-                                });
-                                match expand2.expand_steps() {
-                                    Ok(ir4_result) => {
-                                        if let Some(expanded_steps) = ir4_result.steps {
-                                            result.extend(expanded_steps);
-                                        }
-                                    }
-                                    Err(e2) => {
-                                        return Err(ZenError::Translate(
-                                            TranslateError::InvalidParam(format!(
-                                                "RIAPI expansion (post-trim strip): {e2:?}"
-                                            )),
-                                        ));
+                        if let Ok(ref ir4_result) = parsed
+                            && ir4_result.parsed.trim_whitespace_threshold.is_some()
+                        {
+                            // Retry without trim by building a new querystring
+                            let qs_without_trim = strip_trim_from_qs(value);
+                            let expand2 = Ir4Expand {
+                                i: Ir4Command::QueryString(qs_without_trim),
+                                source: Ir4SourceFrameInfo {
+                                    w: source_w,
+                                    h: source_h,
+                                    fmt: imageflow_types::PixelFormat::Bgra32,
+                                    original_mime: source_mime.clone(),
+                                    lossless: source_lossless,
+                                },
+                                reference_width: source_w,
+                                reference_height: source_h,
+                                encode_id: *encode,
+                                watermarks: watermarks.clone(),
+                            };
+                            // Add CropWhitespace before any resize.
+                            let threshold =
+                                ir4_result.parsed.trim_whitespace_threshold.unwrap_or(80) as u32;
+                            let padding = ir4_result
+                                .parsed
+                                .trim_whitespace_padding_percent
+                                .unwrap_or(0.0);
+                            result.push(Node::CropWhitespace {
+                                threshold,
+                                percent_padding: padding,
+                            });
+                            match expand2.expand_steps() {
+                                Ok(ir4_result) => {
+                                    if let Some(expanded_steps) = ir4_result.steps {
+                                        result.extend(expanded_steps);
                                     }
                                 }
-                                continue;
+                                Err(e2) => {
+                                    return Err(ZenError::Translate(TranslateError::InvalidParam(
+                                        format!("RIAPI expansion (post-trim strip): {e2:?}"),
+                                    )));
+                                }
                             }
+                            continue;
                         }
                         return Err(ZenError::Translate(TranslateError::InvalidParam(format!(
                             "RIAPI expansion: {e:?}"

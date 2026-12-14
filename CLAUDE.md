@@ -215,10 +215,9 @@ threading, hdr directives, compat security. Verified remaining:
   source sequence on `TranscodeOutput::source_sequence` under
   `AnimationPolicy::FirstFrame`. Full animated transcode awaits API review of
   `docs/animated-transcode-proposal.md`.
-- Open: `imageflow-compat` (`std,imageflow-compat,nodes-jpeg,nodes-png` lib)
-  fails strict Clippy with 65 pre-existing lints, all in
-  `src/imageflow_compat/*`
-  (`scripts/qualify/imageflow-compat-clippy-baseline-60127aaf.tsv`).
+- Fixed (2026-12-14): `imageflow-compat` (`std,imageflow-compat,nodes-jpeg,nodes-png`
+  lib + tests) updated to zenpixels 0.6 / zenjpeg accessors and cleared all 65
+  pre-existing strict-Clippy lints across `src/imageflow_compat/*`.
 - Fixed (2026-12-14): un-ignored the four PNG tests in
   `zencodecs/tests/stop_and_limits.rs` (`stop_decode_png`, `stop_encode_png`,
   `limits_decode_png_pixels`, `limits_encode_png_memory`) under

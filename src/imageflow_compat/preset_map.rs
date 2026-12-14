@@ -12,6 +12,7 @@ use zencodecs::{
     QualityProfile as ZenQualityProfile,
 };
 
+use super::color::color_to_rgb;
 use super::translate::TranslateError;
 
 /// Result of mapping an EncoderPreset.
@@ -32,9 +33,9 @@ pub fn map_preset(preset: &EncoderPreset) -> Result<PresetMapping, TranslateErro
             lossless,
             allow,
         } => {
-            let mut intent = CodecIntent::default();
-            intent.format = Some(FormatChoice::Auto);
-            intent.quality_profile = Some(map_quality_profile(quality_profile));
+            let mut intent = CodecIntent::new()
+                .with_format(FormatChoice::Auto)
+                .with_quality_profile(map_quality_profile(quality_profile));
             intent.quality_dpr = *quality_profile_dpr;
             intent.lossless = lossless.map(map_bool_keep);
 
@@ -111,35 +112,34 @@ pub fn map_preset(preset: &EncoderPreset) -> Result<PresetMapping, TranslateErro
             // Defaults: lossless for inherently-lossless formats,
             // and honor per-codec lossless hints. Only applies when the
             // format is explicitly specified (not Keep, which resolves later).
-            if intent.lossless.is_none() {
-                if let Some(zen_format) = explicit_format {
-                    match zen_format {
-                        zencodecs::ImageFormat::Png => {
-                            // If PNG quality hint is present, the user wants
-                            // quantized (lossy) PNG — don't default to lossless.
-                            // This mirrors v2 behavior where `png.quality=N`
-                            // triggers pngquant.
-                            let has_png_quality = intent.hints.png.contains_key("quality")
-                                || intent.hints.png.contains_key("min_quality");
-                            if !has_png_quality {
-                                intent.lossless = Some(zencodecs::BoolKeep::True);
-                            }
-                        }
-                        zencodecs::ImageFormat::Gif => {
+            if intent.lossless.is_none()
+                && let Some(zen_format) = explicit_format
+            {
+                match zen_format {
+                    zencodecs::ImageFormat::Png => {
+                        // If PNG quality hint is present, the user wants
+                        // quantized (lossy) PNG — don't default to lossless.
+                        // This mirrors v2 behavior where `png.quality=N`
+                        // triggers pngquant.
+                        let has_png_quality = intent.hints.png.contains_key("quality")
+                            || intent.hints.png.contains_key("min_quality");
+                        if !has_png_quality {
                             intent.lossless = Some(zencodecs::BoolKeep::True);
                         }
-                        zencodecs::ImageFormat::WebP => {
-                            if intent
-                                .hints
-                                .webp
-                                .get("lossless")
-                                .is_some_and(|v| v == "true")
-                            {
-                                intent.lossless = Some(zencodecs::BoolKeep::True);
-                            }
-                        }
-                        _ => {}
                     }
+                    zencodecs::ImageFormat::Gif => {
+                        intent.lossless = Some(zencodecs::BoolKeep::True);
+                    }
+                    zencodecs::ImageFormat::WebP
+                        if intent
+                            .hints
+                            .webp
+                            .get("lossless")
+                            .is_some_and(|v| v == "true") =>
+                    {
+                        intent.lossless = Some(zencodecs::BoolKeep::True);
+                    }
+                    _ => {}
                 }
             }
 
@@ -155,8 +155,8 @@ pub fn map_preset(preset: &EncoderPreset) -> Result<PresetMapping, TranslateErro
             progressive,
             matte,
         } => {
-            let mut intent = CodecIntent::default();
-            intent.format = Some(FormatChoice::Specific(zencodecs::ImageFormat::Jpeg));
+            let mut intent = CodecIntent::new()
+                .with_format(FormatChoice::Specific(zencodecs::ImageFormat::Jpeg));
             if let Some(q) = quality {
                 intent.quality_fallback = Some(*q as f32);
             }
@@ -181,11 +181,11 @@ pub fn map_preset(preset: &EncoderPreset) -> Result<PresetMapping, TranslateErro
         EncoderPreset::LibjpegTurbo {
             quality,
             progressive,
-            optimize_huffman_coding,
+            optimize_huffman_coding: _,
             matte,
         } => {
-            let mut intent = CodecIntent::default();
-            intent.format = Some(FormatChoice::Specific(zencodecs::ImageFormat::Jpeg));
+            let mut intent = CodecIntent::new()
+                .with_format(FormatChoice::Specific(zencodecs::ImageFormat::Jpeg));
             if let Some(q) = quality {
                 intent.quality_fallback = Some(*q as f32);
             }
@@ -206,13 +206,13 @@ pub fn map_preset(preset: &EncoderPreset) -> Result<PresetMapping, TranslateErro
         }
 
         EncoderPreset::Libpng {
-            depth,
+            depth: _,
             matte,
-            zlib_compression,
+            zlib_compression: _,
         } => {
-            let mut intent = CodecIntent::default();
-            intent.format = Some(FormatChoice::Specific(zencodecs::ImageFormat::Png));
-            intent.lossless = Some(ZenBoolKeep::True);
+            let mut intent = CodecIntent::new()
+                .with_format(FormatChoice::Specific(zencodecs::ImageFormat::Png))
+                .with_lossless(ZenBoolKeep::True);
             if let Some(matte) = matte {
                 intent.matte = color_to_rgb(matte);
             }
@@ -226,10 +226,10 @@ pub fn map_preset(preset: &EncoderPreset) -> Result<PresetMapping, TranslateErro
             quality,
             minimum_quality,
             speed,
-            maximum_deflate,
+            maximum_deflate: _,
         } => {
-            let mut intent = CodecIntent::default();
-            intent.format = Some(FormatChoice::Specific(zencodecs::ImageFormat::Png));
+            let mut intent =
+                CodecIntent::new().with_format(FormatChoice::Specific(zencodecs::ImageFormat::Png));
             if let Some(q) = quality {
                 intent.quality_fallback = Some(*q as f32);
             }
@@ -249,10 +249,10 @@ pub fn map_preset(preset: &EncoderPreset) -> Result<PresetMapping, TranslateErro
             })
         }
 
-        EncoderPreset::Lodepng { maximum_deflate } => {
-            let mut intent = CodecIntent::default();
-            intent.format = Some(FormatChoice::Specific(zencodecs::ImageFormat::Png));
-            intent.lossless = Some(ZenBoolKeep::True);
+        EncoderPreset::Lodepng { maximum_deflate: _ } => {
+            let intent = CodecIntent::new()
+                .with_format(FormatChoice::Specific(zencodecs::ImageFormat::Png))
+                .with_lossless(ZenBoolKeep::True);
             Ok(PresetMapping {
                 intent,
                 explicit_format: Some(zencodecs::ImageFormat::Png),
@@ -260,10 +260,10 @@ pub fn map_preset(preset: &EncoderPreset) -> Result<PresetMapping, TranslateErro
         }
 
         EncoderPreset::WebPLossy { quality } => {
-            let mut intent = CodecIntent::default();
-            intent.format = Some(FormatChoice::Specific(zencodecs::ImageFormat::WebP));
-            intent.quality_fallback = Some(*quality);
-            intent.lossless = Some(ZenBoolKeep::False);
+            let intent = CodecIntent::new()
+                .with_format(FormatChoice::Specific(zencodecs::ImageFormat::WebP))
+                .with_quality_fallback(*quality)
+                .with_lossless(ZenBoolKeep::False);
             Ok(PresetMapping {
                 intent,
                 explicit_format: Some(zencodecs::ImageFormat::WebP),
@@ -271,9 +271,9 @@ pub fn map_preset(preset: &EncoderPreset) -> Result<PresetMapping, TranslateErro
         }
 
         EncoderPreset::WebPLossless => {
-            let mut intent = CodecIntent::default();
-            intent.format = Some(FormatChoice::Specific(zencodecs::ImageFormat::WebP));
-            intent.lossless = Some(ZenBoolKeep::True);
+            let intent = CodecIntent::new()
+                .with_format(FormatChoice::Specific(zencodecs::ImageFormat::WebP))
+                .with_lossless(ZenBoolKeep::True);
             Ok(PresetMapping {
                 intent,
                 explicit_format: Some(zencodecs::ImageFormat::WebP),
@@ -281,8 +281,8 @@ pub fn map_preset(preset: &EncoderPreset) -> Result<PresetMapping, TranslateErro
         }
 
         EncoderPreset::Gif => {
-            let mut intent = CodecIntent::default();
-            intent.format = Some(FormatChoice::Specific(zencodecs::ImageFormat::Gif));
+            let intent =
+                CodecIntent::new().with_format(FormatChoice::Specific(zencodecs::ImageFormat::Gif));
             Ok(PresetMapping {
                 intent,
                 explicit_format: Some(zencodecs::ImageFormat::Gif),
@@ -330,7 +330,7 @@ fn map_output_format(format: &OutputImageFormat) -> zencodecs::ImageFormat {
 }
 
 fn map_allowed_formats(allow: &AllowedFormats) -> FormatSet {
-    let allow = allow.clone().expand_sets();
+    let allow = allow.expand_sets();
     let mut set = FormatSet::EMPTY;
     if allow.jpeg == Some(true) {
         set = set.with(zencodecs::ImageFormat::Jpeg);
@@ -390,24 +390,4 @@ fn map_encoder_hints(hints: &imageflow_types::EncoderHints) -> PerCodecHints {
     }
 
     result
-}
-
-fn color_to_rgb(color: &imageflow_types::Color) -> Option<[u8; 3]> {
-    match color {
-        imageflow_types::Color::Transparent => None,
-        imageflow_types::Color::Black => Some([0, 0, 0]),
-        imageflow_types::Color::Srgb(imageflow_types::ColorSrgb::Hex(hex)) => parse_hex_rgb(hex),
-    }
-}
-
-fn parse_hex_rgb(hex: &str) -> Option<[u8; 3]> {
-    let hex = hex.trim_start_matches('#');
-    if hex.len() >= 6 {
-        let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
-        let g = u8::from_str_radix(&hex[2..4], 16).ok()?;
-        let b = u8::from_str_radix(&hex[4..6], 16).ok()?;
-        Some([r, g, b])
-    } else {
-        None
-    }
 }
