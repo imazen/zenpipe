@@ -56,14 +56,17 @@ pub(crate) fn build_encoding(
     if cicp.is_some() {
         enc = enc.with_cicp(cicp);
     }
+    let mut has_compression_override = false;
     if let Some(cfg) = codec_config {
         if let Some(compression) = cfg.png_compression {
             enc = enc.with_compression(compression);
+            has_compression_override = true;
         }
         if let Some(filter) = cfg.png_filter {
             enc = enc.with_filter(filter);
         }
-    } else if let Some(effort) = effort {
+    }
+    if !has_compression_override && let Some(effort) = effort {
         enc = enc.with_generic_effort(effort as i32);
     }
     if let Some(q) = quality {

@@ -82,7 +82,7 @@ heic = { version = "0.2.1", optional = true, default-features = false, features 
 # `whereat::At<Error>` stops unifying across the zenavif / zenavif-parse
 # boundary. See the root manifest's zenavif entry for why that rev is the one
 # that decides which rav1d-safe decoder this repo uses.
-zenavif-parse = { version = "0.7.0", git = "https://github.com/imazen/zenavif", rev = "50effa4625a152e54be626497ec336b47fabeaf6", optional = true, features = ["eager"] }
+zenavif-parse = { version = "0.7.0", git = "https://github.com/imazen/zenavif", rev = "5cdfd4416b1f3d839f940d5eb93cae22c5f6282c", optional = true, features = ["eager"] }
 zenpng = { version = "0.2.0", optional = true, features = ["zencodec"] }
 # TIFF decode/encode through the optional-control extras source and its
 # matching image-tiff fork, selected by each consumer's root patch table.
@@ -95,7 +95,7 @@ zensvg = { git = "https://github.com/imazen/zenextras", rev = "97c76231b6e5f0427
 # Media containers & video codecs (all opt-in; zencodec-media/render patched at workspace root).
 zencodec-media = { version = "0.1.0", optional = true, default-features = false }
 zencodec-render = { version = "0.1.0", optional = true, default-features = false }
-zenmp4 = { version = "0.1.0", git = "https://github.com/imazen/zenavif", rev = "50effa4625a152e54be626497ec336b47fabeaf6", optional = true, default-features = false }
+zenmp4 = { version = "0.1.0", git = "https://github.com/imazen/zenavif", rev = "5cdfd4416b1f3d839f940d5eb93cae22c5f6282c", optional = true, default-features = false }
 zenwebm = { version = "0.1.0", git = "https://github.com/imazen/zenextras", rev = "97c76231b6e5f0427e428ff611e749b98ab291a7", optional = true, default-features = false }
 zenivf = { version = "0.1.0", git = "https://github.com/imazen/zenextras", rev = "97c76231b6e5f0427e428ff611e749b98ab291a7", optional = true, default-features = false }
 once_cell = { version = "1.21.4", optional = true, default-features = false, features = ["alloc", "race"] }
@@ -105,9 +105,9 @@ zenjxl = { version = "0.3.0", optional = true, default-features = false, feature
 # Lossless JXL→JPEG reconstruction (reconstruct_jpeg, JBRD / brunsli-parity). Its
 # `jpeg` feature pulls brotli for the JBRD box; needs neither zenjpeg nor the JXL
 # encoder, so the reconstruct direction builds independently. The workspace-root
-# git patch tracks zenjxl-decoder main (0.4.0 — the breaking API batch zenjxl
-# 0.3.0 requires; crates.io tops out at 0.3.10).
-zenjxl-decoder = { version = "0.4.0", optional = true, features = ["jpeg"] }
+# git patch tracks zenjxl-decoder 0.5.0 (`f5dcf69d` — the debloat API batch zenjxl
+# 0.3.0 requires; crates.io tops out at 0.4.0).
+zenjxl-decoder = { version = "0.5.0", optional = true, features = ["jpeg"] }
 # heic-decoder = { path = "../../heic-decoder-rs", optional = true, default-features = false, features = ["zencodec"] }  # not cloned locally
 zenbitmaps = { version = "0.2.0", optional = true, features = ["zencodec"] }
 # RAW remains a separate owned-Pulse source prerequisite. PDF uses the
@@ -230,7 +230,7 @@ avif-decode = ["dep:zenavif"]
 avif-svt = ["avif-encode", "zenavif/zenav1-svt"]
 avif-aom = ["avif-encode", "zenavif/zenav1-aom-encode"]
 avif-encode = ["dep:zenavif", "zenavif/encode", "dep:zenavif-parse", "dep:almost-enough", "avif-svt"]
-jxl-decode = ["dep:zenjxl", "zenjxl/decode"]
+jxl-decode = ["dep:zenjxl", "zenjxl/decode", "zenjxl/reconstruct-hdr"]
 jxl-encode = ["dep:zenjxl", "zenjxl/encode"]
 
 # Lossless JXL→JPEG reconstruction (reconstruct_jpeg_from_jxl; JBRD / brunsli-parity).

@@ -34,19 +34,29 @@ pub(crate) fn build_encoding(
     codec_config: Option<&CodecConfig>,
 ) -> zenavif::AvifEncoderConfig {
     let mut enc = zenavif::AvifEncoderConfig::new();
+    let has_native_encoder = codec_config
+        .and_then(|cfg| cfg.avif_encoder.as_ref())
+        .is_some();
 
     // Format-specific overrides from codec_config take priority
     if let Some(cfg) = codec_config {
+        if let Some(native) = cfg.avif_encoder.as_ref() {
+            *enc.inner_mut() = native.as_ref().clone();
+        }
+        if let Some(backend) = cfg.avif_backend {
+            let updated = enc.inner().clone().backend(backend);
+            *enc.inner_mut() = updated;
+        }
         if let Some(q) = cfg.avif_quality {
             enc = enc.with_quality(q);
-        } else if let Some(q) = quality {
+        } else if !has_native_encoder && let Some(q) = quality {
             enc = enc.with_generic_quality(q);
         }
         // avif_speed is a direct speed value (higher = faster),
         // distinct from generic effort (higher = more work)
         if let Some(speed) = cfg.avif_speed {
             enc = enc.with_effort_u32(speed as u32);
-        } else if let Some(e) = effort {
+        } else if !has_native_encoder && let Some(e) = effort {
             enc = enc.with_generic_effort(e as i32);
         }
         if let Some(alpha_q) = cfg.avif_alpha_quality {
