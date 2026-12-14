@@ -102,14 +102,16 @@ sources`.
   decoded channel precision. The native regression compares expanded pixels
   against an independent PNG reader; `just checked-transcode-async-check`.
 
-### Windows session-cache benchmark stack overflow (2026-10-19)
+### Windows session-cache benchmark stack overflow (#104, fixed)
 
-Both Windows x64 and ARM64 full test jobs abort in the debug all-target
-`session_cache` benchmark after JPEG generation and zenbench calibration,
-with `STATUS_STACK_OVERFLOW`. This occurs at both 47695c06 and 5adaa204;
-the overflowing stack frame has not been identified. Track the finding in
-[issue 104](https://github.com/imazen/zenpipe/issues/104). No test, workload,
-stack-size setting or expectation was changed to bypass it.
+Root cause: `PipelineGraph::compile_node_inner` (147 KiB/frame in debug builds)
+and `PipelineGraph::estimate_node` (17 KiB/frame) were recursive giant `match`
+functions over all 22 `NodeOp` variants, so even a 5-node pipeline consumed
+>720 KiB on Linux and overflowed Windows' 1 MiB main-thread stack in debug
+`session_cache` runs. `PipelineGraph` now compiles and estimates iteratively
+with an explicit heap work stack, boxed `GraphNode` ops, and `#[inline(never)]`
+per-op leaf helpers, removing the 8 MiB worker-thread workaround from
+`benches/session_cache.rs`. Regression coverage lives in `tests/session_stack.rs`.
 
 
 - Fixed (#103): AVIF Display-P3 CICP primaries in `metadata_conformance::cicp_color_signaling_without_matrix` pass at pinned `zenavif` `b19c38b9` (12/13/6/full) and are gated in CI by the `avif-decode` job (`just test-avif-decode`).
