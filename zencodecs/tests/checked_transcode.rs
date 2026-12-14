@@ -19,7 +19,7 @@ use zenjpeg::{JpegDecoderConfig, JpegEncoderConfig};
 use zenpixels::{AlphaMode, ColorSpace, PixelFormat, PixelView, RenderingIntent, SampleLayout};
 use zenpixels_convert::{
     ConvertPolicy,
-    cms::{CmsBackend, MoxCms},
+    cms::{CmsBackend, Lcms},
     icc_profiles::ADOBE_RGB,
 };
 
@@ -81,7 +81,7 @@ fn codecs() -> CodecSet {
 fn request(budget: StorageBudget) -> TranscodeRequest {
     TranscodeRequest::new(ImageFormat::Png)
         .with_storage(budget)
-        .with_cms(Arc::new(MoxCms))
+        .with_cms(Arc::new(Lcms))
         .with_output(
             PixelFormat::RGB8_SRGB,
             ConvertPolicy::lossless()
@@ -118,7 +118,7 @@ fn native_jpeg_to_png_matches_separate_cms_and_png_oracles() {
             ),
         )
         .unwrap();
-        let cms = MoxCms
+        let cms = Lcms
             .build_transform(&src_fmt, &zenpixels::formats::RGB8_SRGB, None)
             .unwrap();
         let mut expected = vec![0; WIDTH as usize * HEIGHT as usize * 3];
@@ -186,7 +186,7 @@ fn opaque_profile_policy_is_explicit_and_refusal_releases_all_managed_owners() {
     let budget = StorageBudget::new(512 * 1024, 16);
     let request = TranscodeRequest::new(ImageFormat::Jpeg)
         .with_storage(budget.clone())
-        .with_cms(Arc::new(MoxCms));
+        .with_cms(Arc::new(Lcms));
     let error = request
         .transcode_with(&codecs, &input, &mut |question: Question<'_>| -> Result<
             Decision,
@@ -405,7 +405,7 @@ fn an_encoder_that_cannot_plan_rows_is_excluded_before_the_joint_question() {
         .with_encoder(CannotPlan(jpeg_config(false)));
     let budget = StorageBudget::new(512 * 1024, 16);
     let error = TranscodeRequest::new(ImageFormat::Jpeg)
-        .with_cms(Arc::new(MoxCms))
+        .with_cms(Arc::new(Lcms))
         .with_storage(budget.clone())
         .transcode(&codecs, &input)
         .unwrap_err();
@@ -427,7 +427,7 @@ fn a_real_encoder_that_ignores_metadata_cannot_publish_success() {
         .with_encoder(IgnoresMetadata(jpeg_config(false)));
     let budget = StorageBudget::new(512 * 1024, 16);
     let error = TranscodeRequest::new(ImageFormat::Jpeg)
-        .with_cms(Arc::new(MoxCms))
+        .with_cms(Arc::new(Lcms))
         .with_storage(budget.clone())
         .transcode(&codecs, &input)
         .unwrap_err();
@@ -474,7 +474,7 @@ fn discarded_descriptions_keep_rendering_orientation_and_builtin_policy_is_enfor
         reason = "compatibility placement: a preset PolicySet still enforces its requirements"
     )]
     let error = TranscodeRequest::new(ImageFormat::Jpeg)
-        .with_cms(Arc::new(MoxCms))
+        .with_cms(Arc::new(Lcms))
         .with_storage(budget.clone())
         .with_policy_set(privacy)
         .transcode(&codecs, &input)
@@ -633,7 +633,7 @@ fn reported_physical_resolution_cannot_silently_disappear() {
         .unwrap();
     assert_eq!(source.resolution.unwrap().dpi(), (300.0, 150.0));
     let error = TranscodeRequest::new(ImageFormat::Png)
-        .with_cms(Arc::new(MoxCms))
+        .with_cms(Arc::new(Lcms))
         .transcode(&codecs, &input)
         .unwrap_err();
     // Refuse during preparation, before an

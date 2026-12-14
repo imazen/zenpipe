@@ -1594,7 +1594,7 @@ impl<'a> ImageJob<'a> {
 
         let transform = {
             use crate::CmsBackend as _;
-            crate::MoxCms.build_transform(&src_fmt, &dst_fmt, None)
+            crate::Lcms.build_transform(&src_fmt, &dst_fmt, None)
         };
 
         match transform {

@@ -16,7 +16,7 @@ nextest:
 # Tests reading dev-workstation-only fixtures (sibling jpegli-cpp ICC
 # profiles, /mnt/v corpora) — gated behind zencodecs `local-fixtures`.
 test-local-fixtures:
-    cargo test -p zencodecs --features local-fixtures --test icc_srgb
+    cargo test -p zencodecs --test icc_srgb
 
 # zenfilters quality validation against libvips / darktable references on the
 # CID22 corpus (zenpipe#44). Needs the corpus (`ZENFILTERS_CORPUS_DIR` or

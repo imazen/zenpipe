@@ -412,6 +412,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
+name = "lcms"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c2252c0bcb7c3cee058bc64a6f795920a5fa922acbb69d15edb309eabe45622d"
+dependencies = [
+ "archmage",
+ "bytemuck",
+ "how-far",
+ "libm",
+ "magetypes",
+ "whereat",
+]
+
+[[package]]
 name = "leb128"
 version = "0.2.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1328,8 +1342,8 @@ dependencies = [
  "bytemuck",
  "enough",
  "imgref",
+ "lcms",
  "linear-srgb",
- "moxcms",
  "rgb",
  "thiserror",
  "ultrahdr-core",
@@ -1510,6 +1524,7 @@ dependencies = [
  "enough",
  "garb",
  "how-far",
+ "lcms",
  "libm",
  "linear-srgb",
  "lz4_flex",
