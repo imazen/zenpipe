@@ -6,29 +6,26 @@ rust-version = "1.93"
 publish = false
 description = "Frozen consumer graph for zencodec's checked JPEG/PNG guide"
 
-# A consumer outside this repository: its own workspace, git revisions only.
-# [patch] applies only from the top-level workspace, so a git consumer of
-# zencodecs repeats the pins below; nothing points at a sibling checkout.
+# Standalone consumer workspace for zencodec's checked JPEG/PNG guide.
+# [patch] applies only from the top-level workspace, so consumers outside
+# this repository repeat the external pins below and replace the local
+# `zencodecs` path with a pinned git revision of `imazen/zenpipe`.
 [workspace]
 
 [dependencies]
-zencodec = { version = "0.2.0", features = ["std"] }
-zencodec-io = { git = "https://github.com/imazen/zencodec", rev = "352d9186d2f2ae17729d4273a6cbc55eff00e7a1", features = ["std", "tokio"] }
-zencodecs = { git = "https://github.com/imazen/zenpipe", rev = "874a3856841bfcf5f8e223ec62d75a159fa42895", default-features = false, features = ["std", "cms", "jpeg", "png", "checked-transcode-async"] }
-zenpixels = ">=0.2.16, <0.4.0"
-zenpixels-convert = { version = ">=0.2.16, <0.4.0", features = ["cms-moxcms"] }
+zencodec = { version = ">=0.2.0, <0.4.0", features = ["std"] }
+zencodec-io = { version = "0.1.0", features = ["std", "tokio"] }
+zencodecs = { path = "../../zencodecs", default-features = false, features = ["std", "cms", "jpeg", "png", "checked-transcode-async"] }
+zenpixels = ">=0.6.0, <0.7.0"
+zenpixels-convert = { version = ">=0.6.0, <0.7.0", features = ["cms-lcms"] }
 
 [patch.crates-io]
-# zencodec 0.2 (the Pulse contract and shared encode-planning hooks) is unpublished.
-zencodec = { git = "https://github.com/imazen/zencodec", rev = "352d9186d2f2ae17729d4273a6cbc55eff00e7a1" }
-# The native JPEG/PNG review branches that implement it.
-zenjpeg = { git = "https://github.com/imazen/zenjpeg", rev = "cd32d5947cd0110c539198946448bd2bce0bf3f5" }
-zenpng = { git = "https://github.com/imazen/zenpng", rev = "f4503a696431177fd38c9300b37b538dc2a0f029" }
-# zenjpeg's gain-map support; the published 0.6.0 still links zencodec 0.1.
-ultrahdr-core = { git = "https://github.com/imazen/ultrahdr", rev = "8170c9ece3da60e16eff97752c485b905b53259b" }
-# Prepared row conversion with current color context. The guide (zencodec
-# 79676215) calls ConvertOptions::retain_channels, which the codecs' pin
-# (f8596aae) lacks; zenpixels output-plan 86d0e2d3 (PR 92, 15 commits on top of
-# f8596aae) has it.
-zenpixels = { git = "https://github.com/imazen/zenpixels", rev = "d60e1abe71d6dbdab84b7872efc3214544797220" }
-zenpixels-convert = { git = "https://github.com/imazen/zenpixels", rev = "d60e1abe71d6dbdab84b7872efc3214544797220" }
+zenpixels = { git = "https://github.com/imazen/zenpixels", rev = "e7de5fd72f3e7c71799a92b413422f8f6e5eeb76" }
+zenpixels-convert = { git = "https://github.com/imazen/zenpixels", rev = "e7de5fd72f3e7c71799a92b413422f8f6e5eeb76" }
+garb = { git = "https://github.com/imazen/garb", rev = "457ff8b9153e9d675a39dc098052b2ffeb6206fa" }
+zencodec = { git = "https://github.com/imazen/zencodec", rev = "008dc990a5e8fe20e425755c0fb26a2db0d1d944" }
+zencodec-io = { git = "https://github.com/imazen/zencodec", rev = "008dc990a5e8fe20e425755c0fb26a2db0d1d944" }
+zencodec-coroutine = { git = "https://github.com/imazen/zencodec", rev = "008dc990a5e8fe20e425755c0fb26a2db0d1d944" }
+zenmeta = { git = "https://github.com/imazen/zencodec", rev = "008dc990a5e8fe20e425755c0fb26a2db0d1d944" }
+zenjpeg = { git = "https://github.com/imazen/zenjpeg", rev = "9cba8e86279b7dd4dfb9396aca22230720296b4d" }
+zenpng = { git = "https://github.com/imazen/zenpng", rev = "5abbf4a873c3b1a6c6463e92d35be234e3ce876f" }
