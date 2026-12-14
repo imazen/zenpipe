@@ -6,6 +6,10 @@ on:
     paths:
       - 'wasm-size-shim/**'
       - '.github/workflows/wasm-bench.yml'
+  pull_request:
+    paths:
+      - 'wasm-size-shim/**'
+      - '.github/workflows/wasm-bench.yml'
   workflow_dispatch:
   schedule:
     - cron: '0 6 * * 1' # Weekly Monday 6am UTC
@@ -22,49 +26,6 @@ jobs:
       - uses: actions/checkout@v7
         with:
           path: zenpipe
-
-      # Clone sibling repos into the layout expected by path deps.
-      # Public repos use GITHUB_TOKEN. Private repos (zenblend, zenfilters)
-      # need ZEN_REPOS_PAT with org-wide read access.
-      - name: Clone sibling repos
-        env:
-          GH_TOKEN: ${{ secrets.ZEN_REPOS_PAT || secrets.GITHUB_TOKEN }}
-        run: |
-          # All repos needed by the transitive path dep graph.
-          # Public repos clone with GITHUB_TOKEN; private repos need ZEN_REPOS_PAT.
-          public=(
-            zenresize zencodec zenpng zenwebp zengif zenjxl zenpixels
-            archmage zenjxl-decoder zenjpeg jxl-encoder zenquant
-            zenlayout zentiff zenbitmaps zenavif zenraw zencodecs
-            zensim ultrahdr zennode
-          )
-          private=(zenblend zenfilters)
-
-          for repo in "${public[@]}"; do
-            gh repo clone "imazen/$repo" "$repo" -- --depth=1 -q 2>/dev/null \
-              || echo "::warning::Failed to clone $repo"
-          done
-
-          for repo in "${private[@]}"; do
-            gh repo clone "imazen/$repo" "$repo" -- --depth=1 -q 2>/dev/null \
-              || echo "::warning::Failed to clone private repo $repo — set ZEN_REPOS_PAT secret"
-          done
-
-          # Fix subcrate paths that differ between local and remote
-          # zenjxl-decoder: remote has jxl/, local expects zenjxl-decoder/
-          if [ -d zenjxl-decoder/jxl ] && [ ! -d zenjxl-decoder/zenjxl-decoder ]; then
-            ln -s jxl zenjxl-decoder/zenjxl-decoder
-          fi
-          # jxl-encoder: remote has jxl_encoder/, local expects jxl-encoder/
-          if [ -d jxl-encoder/jxl_encoder ] && [ ! -d jxl-encoder/jxl-encoder ]; then
-            ln -s jxl_encoder jxl-encoder/jxl-encoder
-          fi
-          # jxl-encoder also has jxl_simd expected by zenjxl
-          if [ -d jxl-encoder/jxl_simd ] && [ ! -d jxl-encoder/jxl-simd ]; then
-            ln -s jxl_simd jxl-encoder/jxl-simd
-          fi
-
-          ls -d */
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -83,13 +44,13 @@ jobs:
         working-directory: zenpipe/wasm-size-shim
         run: |
           RUSTFLAGS="-C target-feature=+simd128" \
-            cargo build --target wasm32-unknown-unknown --release --lib
+            cargo build --locked --target wasm32-unknown-unknown --release --lib
 
       - name: Build wasip1 binary
         working-directory: zenpipe/wasm-size-shim
         run: |
           RUSTFLAGS="-C target-feature=+simd128" \
-            cargo build --target wasm32-wasip1 --release --bin wasm-demo
+            cargo build --locked --target wasm32-wasip1 --release --bin wasm-demo
 
       - name: Measure binary size
         working-directory: zenpipe/wasm-size-shim
