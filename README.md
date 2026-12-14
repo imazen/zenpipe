@@ -342,8 +342,9 @@ estimate.check(&Limits {
 
 Still JPEG XL decoding through zenpipe and zencodecs defaults to Level 5.
 It rejects codestreams that require Level 10, including zenpipe's 32-bit
-float/HDR JXL output. With `zencodecs/jxl-decode` enabled, opt in per request
-for a still image.
+float/HDR JXL output and 16-bit files that declare 32-bit Modular buffers.
+The file's level marker cannot raise the limit. With `zencodecs/jxl-decode`
+enabled, opt in per request for a still image.
 
 ```rust
 use zencodecs::config::CodecConfig;
@@ -363,8 +364,9 @@ fn decode_level10(bytes: &[u8]) -> zencodecs::Result<zencodecs::DecodeOutput> {
 Build the [complete example](zencodecs/examples/jxl_level10.rs) with
 `cargo build --locked -p zencodecs --features std,jxl-decode --example jxl_level10`.
 
-The table gives the [native codestream limits](https://github.com/imazen/zenjxl-decoder/blob/2d858b5f2bfeebfd2c4b5ba8a27b119dc14ef528/zenjxl-decoder/src/api/options.rs) before
-the adapter and request caps. `P` is the image area in pixels.
+The table gives native codestream limits before the adapter and request
+caps. `P` is the relevant image or frame area in pixels.
+[Native limits](https://github.com/imazen/zenjxl-decoder/blob/2d858b5f2bfeebfd2c4b5ba8a27b119dc14ef528/zenjxl-decoder/src/api/options.rs)
 
 | Native limit | Level 5 | Level 10 |
 |---|---:|---:|
@@ -383,9 +385,10 @@ the adapter and request caps. `P` is the image area in pixels.
 | Shortest nonzero animation frame | 1/120 s | No level minimum |
 | Coded pixels in consecutive zero-duration frames | 2²⁸ | No level cap |
 
-- Both levels allow up to four stored reference frames and 11 passes. The
-  coded dimensions determine group counts with 256-pixel VarDCT groups or
-  128–1,024-pixel Modular groups. Both use the same node caps of
+- Both levels allow up to four stored reference frames and 11 passes per
+  frame. Neither level has a fixed count of parsed frame headers. The coded
+  dimensions determine the group counts, using 256-pixel sides for VarDCT
+  and 128, 256, 512 or 1,024-pixel sides for Modular. Both use node caps of
   `min(1024 + coded_samples/16, 2^22)` per global Modular tree and
   `min(1024 + local_samples, 2^20)` per local tree. The global sample count
   is coded width × height × channel count. Modular entropy contexts follow
@@ -393,13 +396,14 @@ the adapter and request caps. `P` is the image area in pixels.
   VarDCT block contexts cap at 16 and entropy histogram clusters cap at 256
   for both levels. Both also share a 2²⁰ spline control-point cap and patch count
   limits of `1024 + floor(P/4)` reference patches and four times that many placements.
-- The [zenjxl adapter](https://github.com/imazen/zenjxl/blob/2787aad8cba777bc1be853398fab8f51155e30b9/src/decode.rs)
-  keeps still canvases and previews within Level 5 geometry, with caps of
+- The zenjxl adapter keeps still canvases and previews within Level 5
+  geometry, with caps of
   2¹⁸ on either axis, 2²⁸ pixels, four extra channels and 4 MiB of ICC.
   Level 10 adds 32-bit float, Modular and coefficient decoding, Black/CMYK
   handling, and deeper trees and larger transform, spline and patch workloads.
   Animation has a separate opt-in with a finite frame-header count.
   Recursive auxiliary streams use Level 5.
+  [Adapter limits](https://github.com/imazen/zenjxl/blob/2787aad8cba777bc1be853398fab8f51155e30b9/src/decode.rs)
 - `DecodeRequest` defaults to 16,384 px per side, 120 MP per frame, 4 GiB of
   memory, 10,000 reported frames and 1 Gpixel across reported frames. An
   explicit `with_limits` replaces the request defaults. The tighter applicable
@@ -407,13 +411,15 @@ the adapter and request caps. `P` is the image area in pixels.
   against at most 4 GiB on 64-bit and 2 GiB on 32-bit, and the one-shot request
   checks its estimate before pixel decoding. A caller's input-byte limit
   applies independently.
-- The estimator gives typical peak RAM and serial wall time. It supplies no
-  worst-case RAM or CPU figure. On 64-bit with default limits, a 120 MP RGBA16
+- The estimator models typical peak RAM as `(24 + output bytes per pixel) × P + 16 MiB`
+  and serial wall time at 60 MP/s. It supplies no worst-case RAM or CPU
+  figure. On 64-bit with default limits, a 120 MP RGBA16
   Level 5 image estimates at 3.59 GiB and 2.0 s. At 120 MP, RGBA32F Level 10
   estimates at 4.49 GiB and 2.0 s and fails the 4 GiB preflight. The same
   model reaches 4 GiB at 106,954,752 RGBA32F pixels and estimates 1.783 s.
   These are admission estimates. Data-dependent work and allocations can
   differ, and allocation accounting is narrower than process RSS.
+  [Estimate model](https://github.com/imazen/zenjxl/blob/2787aad8cba777bc1be853398fab8f51155e30b9/src/codec.rs#L3098)
 - For the same 4,096 × 3,072 RGB image encoded at 16-bit integer Level 5 and
   32-bit float Level 10, the highest peak RSS over three single-threaded
   decodes was 91,100 KiB and 165,280 KiB, respectively. Elapsed times were
