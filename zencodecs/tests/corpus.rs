@@ -845,7 +845,6 @@ fn corpus_webp_conformance_decode() {
 // ===========================================================================
 
 #[test]
-#[ignore = "requires codec-corpus (network on first run)"]
 #[cfg(feature = "avif-decode")]
 fn corpus_avif_decode_valid() {
     let c = corpus();
@@ -879,7 +878,6 @@ fn corpus_avif_decode_valid() {
 }
 
 #[test]
-#[ignore = "requires codec-corpus (network on first run)"]
 #[cfg(feature = "avif-decode")]
 fn corpus_avif_invalid_no_panic() {
     let c = corpus();

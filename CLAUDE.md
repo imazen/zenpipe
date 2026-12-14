@@ -112,8 +112,8 @@ the overflowing stack frame has not been identified. Track the finding in
 stack-size setting or expectation was changed to bypass it.
 
 
-- 2026-10-19: the locked AVIF cohort loses Display-P3 primaries in `metadata_conformance::cicp_color_signaling_without_matrix` (12/13/0/full becomes 2/13/6/full). The unchanged test passes against the current-main encoder/decoder cohort with 12/13/6/full. The responsible dependency has not been isolated; [zenpipe issue 103](https://github.com/imazen/zenpipe/issues/103) tracks the pin refresh.
-- 2026-10-19: floating-point HDR input to TIFF fails with the default integer predictor on both one-shot and streaming paths. The 264-cell streaming matrix retains this failing case; [zenextras issue 52](https://github.com/imazen/zenextras/issues/52) tracks the codec fix.
+- Fixed (#103): AVIF Display-P3 CICP primaries in `metadata_conformance::cicp_color_signaling_without_matrix` pass at pinned `zenavif` `b19c38b9` (12/13/6/full) and are gated in CI by the `avif-decode` job (`just test-avif-decode`).
+- Fixed (zenextras#52): floating-point HDR input to TIFF succeeds with pinned `zentiff` `f4764dfe` (`Hdr/rgb8 -> Tiff` passes one-shot & streaming with byte-identical output), and CI's `transcode_matrix` leg now enables `std,cms,jpeg,png,webp,gif,gif-zenquant,tiff,bitmaps-bmp,bitmaps-qoi,bitmaps-tga,bitmaps-hdr` (220/220 cells — previously the leg ran 0 tests because `zencodecs` has `default = []`). Note: adding `jxl-encode,jxl-decode` hits a separate upstream `zenjxl-decoder` default security limit on `Hdr/rgb8 -> Jxl` (`bits_per_sample is 32, limit is 16`).
 
 - Fixed during metadata integration: the operation catalog still called the legacy
   unsupported-timing checker for GIF after its adapter gained rational timing.
@@ -145,23 +145,19 @@ stack-size setting or expectation was changed to bypass it.
   enables `std,pdf-decode` for the PDF regression. Records are in
   `benchmarks/arm_audit_2026-09-06/`.
 
-- **AVIF decode is not covered by CI here.** No job in `ci.yml` enables
-  `avif-decode` (the widest feature list, in the `zencodecs` leg, stops at
-  `raw-decode-gainmap`), and every real AVIF decode test is `#[ignore]`d —
-  `corpus_avif_decode_valid` / `corpus_avif_invalid_no_panic` need
-  `codec-corpus` (network on first run), and the three
-  `avif_hdr_fixture_*` tests need `/mnt/v/input/`. So a decoder change lands
-  here silently. Run them by hand:
-  ```
-  cargo test -p zencodecs --no-default-features \
-    --features std,cms,avif-decode,jpeg,webp,png,gif,gif-zenquant,png-zenquant \
-    --test corpus -- --ignored avif
-  ```
-- **zenavif is pinned to main `5e493d39`** (rav1d-safe `dfd01e32`) since
-  2026-10-15. The earlier hold at `11033c95` / rav1d-safe `140f9145` was for
-  an aarch64 film-grain panic (rav1d-safe#526, closed 2026-09-06); the command
-  above passes at the new pin on aarch64. Keep every zenavif rev in the repo
-  equal (`just check-pins`), and re-run the command when moving it.
+- **AVIF decode is covered by CI (`avif-decode` job via `just test-avif-decode`).**
+  It fetches the three pinned, SHA-256-verified libavif fixtures
+  (`scripts/setup-gainmap-fixtures.sh`, including `seine_hdr_gainmap_srgb.avif`)
+  and runs `avif_capability` (with the three 10-bit PQ HDR fixture tests
+  un-ignored), `gainmap_integration`, `metadata_conformance` (gating #103
+  Display-P3 CICP primaries), and `corpus` AVIF decode vectors
+  (`corpus_avif_decode_valid` and `corpus_avif_invalid_no_panic`, cached via
+  `codec-corpus`). `avif_exif_round_trip_preserves_blob` (EXIF Orientation tag
+  reconciled `6 -> 1` by `orient_fit`) and `corpus_avif_roundtrip` (`CmsRequired`
+  on an ICC-tagged input in `imageflow/test_inputs`) remain `#[ignore]`d.
+- **zenavif is pinned to main `b19c38b9`** (rav1d-safe `1c1377c4`). Keep every
+  zenavif rev in the repo equal (`just check-pins`), and run `just test-avif-decode`
+  when moving it.
 
 Two 2026-07-11 fix waves (009c7938..f7d1900d, then c75ca304..) closed the
 original list — animation per-frame routing, matte flatten, the two-engine

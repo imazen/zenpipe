@@ -26,8 +26,7 @@ digest() {
 
 download_tmp=
 trap 'if [[ -n "$download_tmp" ]]; then rm -f -- "$download_tmp"; fi' EXIT
-while read -r extension expected; do
-    name="seine_sdr_gainmap_srgb.$extension"
+while read -r name expected; do
     destination="$fixture_dir/$name"
     if [[ ! -e "$destination" ]]; then
         download_tmp=$(mktemp "$fixture_dir/.download.XXXXXX")
@@ -48,6 +47,7 @@ while read -r extension expected; do
     fi
     printf '%s  %s\n' "$actual" "$destination"
 done <<'DIGESTS'
-jpg 1aaf0a1afa91a485c13e4ad696a3da1fe1ddd2675417e3812a23a9d13f765262
-avif e0ebdb2f1f44c7d901e6b5f817eb2520eace344624cab0d57aaa929d05d6d971
+seine_sdr_gainmap_srgb.jpg 1aaf0a1afa91a485c13e4ad696a3da1fe1ddd2675417e3812a23a9d13f765262
+seine_sdr_gainmap_srgb.avif e0ebdb2f1f44c7d901e6b5f817eb2520eace344624cab0d57aaa929d05d6d971
+seine_hdr_gainmap_srgb.avif 9bf9c6a7606951de07e4079cd63c2cfe379d95139cd99ab9142d8a6ee22d28c7
 DIGESTS
