@@ -209,9 +209,12 @@ threading, hdr directives, compat security. Verified remaining:
   layout other than the encoder's (zenwebp renders an opaque lossy animation as
   RGB8) panicked in `FrameSink`. Each frame now converts to the encoder's
   format. Evidence: `benchmarks/pulse_animation_qualify_2026-10-28.md`.
-- Open (#111): `zencodecs::transcode()` is still-only. Given a multi-frame
-  source, it encodes the first frame and drops the rest without reporting it.
-  Nothing changes until an API proposal is reviewed.
+- Partially addressed (#111): `zencodecs::transcode()` remains still-only, now
+  refusing all non-`Single` `ImageSequence` inputs (`Animation`, `Multi`, and
+  future variants) by default (`AnimationPolicy::Refuse`) and reporting the
+  source sequence on `TranscodeOutput::source_sequence` under
+  `AnimationPolicy::FirstFrame`. Full animated transcode awaits API review of
+  `docs/animated-transcode-proposal.md`.
 - Open: `imageflow-compat` (`std,imageflow-compat,nodes-jpeg,nodes-png` lib)
   fails strict Clippy with 65 pre-existing lints, all in
   `src/imageflow_compat/*`
