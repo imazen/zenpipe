@@ -20,12 +20,5 @@ zenpixels = ">=0.6.0, <0.7.0"
 zenpixels-convert = { version = ">=0.6.0, <0.7.0", features = ["cms-lcms"] }
 
 [patch.crates-io]
-zenpixels = { git = "https://github.com/imazen/zenpixels", rev = "e7de5fd72f3e7c71799a92b413422f8f6e5eeb76" }
-zenpixels-convert = { git = "https://github.com/imazen/zenpixels", rev = "e7de5fd72f3e7c71799a92b413422f8f6e5eeb76" }
-garb = { git = "https://github.com/imazen/garb", rev = "457ff8b9153e9d675a39dc098052b2ffeb6206fa" }
-zencodec = { git = "https://github.com/imazen/zencodec", rev = "008dc990a5e8fe20e425755c0fb26a2db0d1d944" }
-zencodec-io = { git = "https://github.com/imazen/zencodec", rev = "008dc990a5e8fe20e425755c0fb26a2db0d1d944" }
-zencodec-coroutine = { git = "https://github.com/imazen/zencodec", rev = "008dc990a5e8fe20e425755c0fb26a2db0d1d944" }
-zenmeta = { git = "https://github.com/imazen/zencodec", rev = "008dc990a5e8fe20e425755c0fb26a2db0d1d944" }
-zenjpeg = { git = "https://github.com/imazen/zenjpeg", rev = "9cba8e86279b7dd4dfb9396aca22230720296b4d" }
-zenpng = { git = "https://github.com/imazen/zenpng", rev = "5abbf4a873c3b1a6c6463e92d35be234e3ce876f" }
+zenpixels = { git = "https://github.com/imazen/zenpixels", rev = "9aee3cd440dfad007a4645d220fd53f6b29a460b" }
+zenpixels-convert = { git = "https://github.com/imazen/zenpixels", rev = "9aee3cd440dfad007a4645d220fd53f6b29a460b" }
