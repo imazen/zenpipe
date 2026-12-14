@@ -51,6 +51,25 @@ fn gif_rgba8_round_trip_dimensions_preserved() {
     assert_eq!(decoded.info().format, ImageFormat::Gif);
 }
 
+fn rgb_rmse(expected: &ImgVec<Rgba<u8>>, encoded: &[u8]) -> f64 {
+    let decoded = decode_full(encoded);
+    let rgba_buf = zencodecs::to_rgba8(&decoded.pixels()).expect("to_rgba8");
+    let got = rgba_buf
+        .as_view()
+        .to_contiguous_bytes()
+        .expect("contiguous");
+    let src = expected.buf();
+    assert_eq!(got.len(), src.len() * 4);
+    let mut sum_sq = 0.0_f64;
+    for (px, chunk) in src.iter().zip(got.as_chunks::<4>().0) {
+        let dr = f64::from(chunk[0]) - f64::from(px.r);
+        let dg = f64::from(chunk[1]) - f64::from(px.g);
+        let db = f64::from(chunk[2]) - f64::from(px.b);
+        sum_sq += dr * dr + dg * dg + db * db;
+    }
+    (sum_sq / (src.len() * 3) as f64).sqrt()
+}
+
 #[test]
 fn gif_quality_parameter_changes_size() {
     // Use a more colourful image so palette quantisation actually shows
@@ -69,14 +88,18 @@ fn gif_quality_parameter_changes_size() {
 
     let high = encode_gif_rgba8(img.as_ref(), 95.0);
     let low = encode_gif_rgba8(img.as_ref(), 20.0);
-    // GIF's quality knob is mostly about palette size / dithering — high
-    // quality should be at least as large as low quality (allowing equal
-    // for content where the encoder hits the palette ceiling regardless).
+    // GIF's quality knob drives quantizer effort/fidelity (256-color palette
+    // optimization): higher quality must produce distinct output AND strictly
+    // lower reconstruction error (better palettes can also LZW-compress smaller).
+    assert_ne!(
+        high, low,
+        "GIF quality=95 and quality=20 must not produce identical bytes"
+    );
+    let rmse_high = rgb_rmse(&img, &high);
+    let rmse_low = rgb_rmse(&img, &low);
     assert!(
-        high.len() >= low.len(),
-        "GIF quality=95 should be ≥ size of quality=20, got {} vs {}",
-        high.len(),
-        low.len(),
+        rmse_high < rmse_low,
+        "GIF quality=95 should have lower RMSE than quality=20, got {rmse_high:.3} vs {rmse_low:.3}"
     );
 }
 
