@@ -326,11 +326,8 @@ fn decode_gain_map_roundtrip_reconstruct_hdr() {
 
     let gm = gainmap.expect("gain map should be present");
 
-    // Reconstruct HDR from SDR base + gain map via ultrahdr-core directly
-    use zenjpeg::ultrahdr::{
-        HdrOutputFormat, UhdrColorGamut, UhdrColorTransfer, UhdrPixelFormat, Unstoppable,
-        apply_gainmap,
-    };
+    // Reconstruct HDR from SDR base + gain map via zenjpeg::ultrahdr directly
+    use zenjpeg::ultrahdr::{HdrOutputFormat, Unstoppable, apply_gainmap};
     let width = output.width();
     let height = output.height();
     let rgb8 = zenpixels_convert::PixelPlan::convert(
@@ -345,13 +342,11 @@ fn decode_gain_map_roundtrip_reconstruct_hdr() {
         .expect("contiguous")
         .into_owned();
 
-    let sdr = ultrahdr_core::pixel_buffer_from_vec(
+    let sdr = zenpixels::PixelBuf::from_bytes(
         base_bytes,
         width,
         height,
-        UhdrPixelFormat::RGB8,
-        UhdrColorGamut::Bt709,
-        UhdrColorTransfer::Srgb,
+        zenpixels::PixelFormat::RGB8_SRGB,
     )
     .expect("pixel buffer creation failed");
 
@@ -366,12 +361,17 @@ fn decode_gain_map_roundtrip_reconstruct_hdr() {
     .expect("apply_gainmap failed");
     let hdr_data = hdr_result.as_view().as_strided().unwrap().0.to_vec();
 
-    // HDR output is linear f32 RGBA: 4 floats per pixel = 16 bytes per pixel
-    let expected_len = width as usize * height as usize * 16;
+    // zenjpeg 0.9.0 preserves opaque 3-channel linear f32 RGB (12 bytes/px)
+    // when apply_gainmap is given an RGB8 base.
+    assert_eq!(
+        hdr_result.format().layout(),
+        zenpixels::SampleLayout::RGBF32
+    );
+    let expected_len = width as usize * height as usize * 12;
     assert_eq!(
         hdr_data.len(),
         expected_len,
-        "HDR output should be {}x{}x16 = {} bytes, got {}",
+        "HDR output should be {}x{}x12 = {} bytes, got {}",
         width,
         height,
         expected_len,
@@ -382,7 +382,7 @@ fn decode_gain_map_roundtrip_reconstruct_hdr() {
     let f32_pixels: &[f32] = bytemuck::cast_slice(&hdr_data);
     let max_value = f32_pixels
         .iter()
-        .take(width as usize * height as usize * 4)
+        .take(width as usize * height as usize * 3)
         .copied()
         .fold(0.0f32, f32::max);
     assert!(

@@ -74,8 +74,8 @@ from pathlib import Path
 # in this repo names it: it is selected transitively by whichever zenavif rev is
 # pinned. It IS checked in lockfiles, which is where its rev becomes visible.
 EXPECTED = {
-    "https://github.com/imazen/zenavif": "b19c38b9ff3c41c291cdee8fd4ed11a38c0917fc",
-    "https://github.com/imazen/rav1d-safe": "1c1377c44136770483af55770088a68f54bc87cd",
+    "https://github.com/imazen/zenavif": "50effa4625a152e54be626497ec336b47fabeaf6",
+    "https://github.com/imazen/rav1d-safe": "875900ed975a0a2405963c9e5d785f5b414247b5",
 }
 
 # The parser, serializer and MP4 container are members of the selected AVIF source.
