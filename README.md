@@ -363,6 +363,8 @@ fn decode_level10(bytes: &[u8]) -> zencodecs::Result<zencodecs::DecodeOutput> {
 
 Build the [complete example](zencodecs/examples/jxl_level10.rs) with
 `cargo build --locked -p zencodecs --features std,jxl-decode --example jxl_level10`.
+On `ImageJob`, pass the same configuration by value to
+`ImageJob::with_codec_config(config)`.
 
 The table gives native codestream limits before the adapter and request
 caps. `P` is the relevant image or frame area in pixels.
