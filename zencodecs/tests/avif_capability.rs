@@ -312,16 +312,31 @@ fn decode_gain_map_returns_none_for_plain_avif() {
 
 // ─── Real HDR fixture: BT.709 + PQ transfer (ISO 21496-1 HDR base) ───────
 //
-// Fixture: seine_hdr_gainmap_srgb.avif (from gainmap-samples corpus).
+// Fixture: seine_hdr_gainmap_srgb.avif (from AOMediaCodec/libavif tests/data,
+// fetched and SHA-256 verified by `scripts/setup-gainmap-fixtures.sh`).
 // CICP = (1, 16, 6, true) = BT.709 primaries + PQ transfer + BT.709 matrix
 // + full range. 10-bit. Real-world HDR AVIF shipped by content pipelines.
 
-const HDR_AVIF_FIXTURE: &str = "/mnt/v/input/gainmap-samples/avif/seine_hdr_gainmap_srgb.avif";
+fn hdr_avif_fixture() -> std::path::PathBuf {
+    let workspace = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("member crate has a workspace parent");
+    let directory = std::env::var_os("ZENPIPE_GAINMAP_FIXTURES")
+        .filter(|directory| !directory.is_empty())
+        .map(|directory| workspace.join(directory))
+        .unwrap_or_else(|| workspace.join("target/test-fixtures/gainmap"));
+    let path = directory.join("seine_hdr_gainmap_srgb.avif");
+    assert!(
+        path.is_file(),
+        "missing fixture {}; run `bash scripts/setup-gainmap-fixtures.sh` from the workspace root (ZENPIPE_GAINMAP_FIXTURES selects the cache)",
+        path.display(),
+    );
+    path
+}
 
-#[ignore = "needs gainmap-samples corpus at /mnt/v/input/; run with cargo test -- --ignored"]
 #[test]
 fn avif_hdr_fixture_surfaces_pq_transfer_characteristic() {
-    let bytes = std::fs::read(HDR_AVIF_FIXTURE).expect("HDR AVIF fixture must be present");
+    let bytes = std::fs::read(hdr_avif_fixture()).expect("HDR AVIF fixture must be readable");
     let info = zencodecs::from_bytes_with_registry(&bytes, &zencodecs::AllowedFormats::all())
         .expect("probe HDR AVIF");
     let cicp = info
@@ -336,10 +351,9 @@ fn avif_hdr_fixture_surfaces_pq_transfer_characteristic() {
     assert!(cicp.full_range, "HDR AVIF fixture is full-range");
 }
 
-#[ignore = "needs gainmap-samples corpus at /mnt/v/input/; run with cargo test -- --ignored"]
 #[test]
 fn avif_hdr_fixture_surfaces_10bit_depth() {
-    let bytes = std::fs::read(HDR_AVIF_FIXTURE).expect("HDR AVIF fixture must be present");
+    let bytes = std::fs::read(hdr_avif_fixture()).expect("HDR AVIF fixture must be readable");
     let info = zencodecs::from_bytes_with_registry(&bytes, &zencodecs::AllowedFormats::all())
         .expect("probe HDR AVIF");
     assert_eq!(
@@ -349,16 +363,12 @@ fn avif_hdr_fixture_surfaces_10bit_depth() {
     );
 }
 
-/// Tracker for AVIF decode narrowing: the fixture is 10-bit PQ, but
-/// `decode_full_frame()` today returns an 8-bit `PixelBuffer` (via the
-/// trait's `RGBA8_SRGB` descriptor). Fix requires routing the decoded
-/// u16 buffer through zenpixels' `Rgba16` channel type rather than
-/// narrowing at the codec adapter.
-#[ignore = "needs gainmap-samples corpus at /mnt/v/input/; run with cargo test -- --ignored"]
+/// Pins 10-bit HDR AVIF decode precision: `decode_full_frame()` must return a
+/// 16-bit `PixelBuffer` rather than narrowing 10-bit PQ samples to `SampleType::U8`.
 #[test]
 fn avif_hdr_fixture_decode_preserves_10bit_pixel_width() {
     use zenpixels::SampleType;
-    let bytes = std::fs::read(HDR_AVIF_FIXTURE).expect("HDR AVIF fixture must be present");
+    let bytes = std::fs::read(hdr_avif_fixture()).expect("HDR AVIF fixture must be readable");
     let decoded = DecodeRequest::new(&bytes)
         .decode_full_frame()
         .expect("decode HDR AVIF");

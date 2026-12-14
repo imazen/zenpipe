@@ -104,7 +104,7 @@ jobs:
         cargo test -p zencodecs --no-default-features --features std,inventory,pdf-decode --test pdf pdf_inventory_dispatches_to_zenpdf
         cargo test -p zencodecs --no-default-features --features std,cms,jpeg,jpeg-ultrahdr,webp,gif,gif-zenquant,png,png-zenquant,jxl-decode,bitmaps-bmp,raw-decode,raw-decode-exif,raw-decode-xmp,raw-decode-gainmap,tonemap --all-targets
         cargo test -p zenfilters --all-targets
-        cargo test --release -p zencodecs --features jxl-encode,bitmaps-qoi,bitmaps-tga,bitmaps-hdr --test transcode_matrix
+        cargo test --release -p zencodecs --no-default-features --features std,cms,jpeg,png,webp,gif,gif-zenquant,tiff,bitmaps-bmp,bitmaps-qoi,bitmaps-tga,bitmaps-hdr --test transcode_matrix
 
   # Public-API surface snapshots (docs/public-api/) — the CI-free `apidoc/`
   # runner package (see its Cargo.toml), so this is the only job that ever
@@ -216,6 +216,32 @@ jobs:
 
       - name: Test codec operation routes on i686
         run: cross test -p zencodecs --target i686-unknown-linux-gnu --no-default-features --features std,cms,jpeg,png,webp,gif-zenquant,bitmaps-bmp,bitmaps-qoi,bitmaps-tga,bitmaps-hdr,jxl-encode,jxl-decode,avif-encode,avif-decode --test operation_matrix
+
+  # AVIF decode coverage: pinned libavif HDR/gainmap fixtures, CICP metadata
+  # conformance (#103 Display-P3 primaries), gain-map integration, and real
+  # codec-corpus AVIF conformance vectors (valid + invalid). Missing fixtures
+  # fail loudly rather than skipping.
+  avif-decode:
+    name: AVIF decode & conformance corpus
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-rust
+        with:
+          components: clippy
+          cache: 'false'
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: avif-decode
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/codec-corpus
+          key: codec-corpus-avif-v1
+      - name: Run AVIF decode, HDR fixtures, CICP conformance, and corpus suite
+        run: just test-avif-decode
 
   operation-oracles:
     name: Codec operation matrix with independent readers
