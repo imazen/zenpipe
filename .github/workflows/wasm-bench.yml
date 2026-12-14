@@ -36,9 +36,18 @@ jobs:
           workspaces: zenpipe/wasm-size-shim
 
       - name: Install wasmtime
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          curl https://wasmtime.dev/install.sh -sSf | bash
+          mkdir -p "$HOME/.wasmtime/bin" /tmp/wasmtime-dl
+          gh release download --repo bytecodealliance/wasmtime \
+            --pattern 'wasmtime-v*-x86_64-linux.tar.xz' \
+            --dir /tmp/wasmtime-dl
+          tar -xf /tmp/wasmtime-dl/wasmtime-v*-x86_64-linux.tar.xz \
+            --strip-components=1 -C "$HOME/.wasmtime/bin" --wildcards '*/wasmtime'
+          rm -rf /tmp/wasmtime-dl
           echo "$HOME/.wasmtime/bin" >> "$GITHUB_PATH"
+          "$HOME/.wasmtime/bin/wasmtime" --version
 
       - name: Build cdylib
         working-directory: zenpipe/wasm-size-shim
@@ -73,6 +82,7 @@ jobs:
       - name: Run 4K benchmark
         working-directory: zenpipe/wasm-size-shim
         run: |
+          set -o pipefail
           {
             echo "### 4K Benchmark (3840x2160, wasmtime simd128)"
             echo ""
@@ -80,11 +90,12 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
           for i in 1 2 3; do
-            echo "--- Run $i ---" >> "$GITHUB_STEP_SUMMARY"
+            echo "--- Run $i ---" | tee -a "$GITHUB_STEP_SUMMARY"
             wasmtime --wasm simd \
               target/wasm32-wasip1/release/wasm-demo.wasm 2>&1 \
+              | tee /tmp/wasm-run.log \
               | grep -E 'Resize|Convert|Filters|JPEG|PNG|WebP|JXL|GIF' \
-              >> "$GITHUB_STEP_SUMMARY"
+              | tee -a "$GITHUB_STEP_SUMMARY"
           done
 
           {
