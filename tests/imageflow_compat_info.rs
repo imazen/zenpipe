@@ -34,7 +34,7 @@ fn jpeg_with_orientation(w: u32, h: u32, orientation: u16) -> Vec<u8> {
     let ps = zenpixels::PixelView::new(&pixels, w, h, stride, &zenpixels::formats::RGB8_SRGB)
         .expect("pixel view");
     zenjpeg::JpegEncoderConfig::new()
-        .with_generic_quality(80.0)
+        .with_fidelity(zencodec::encode::Fidelity::codec_quality(80.0))
         .job()
         .with_unfiltered_metadata(
             zencodec::Metadata::none().with_exif(exif_with_orientation(orientation)),

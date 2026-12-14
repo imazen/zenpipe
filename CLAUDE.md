@@ -214,10 +214,9 @@ threading, hdr directives, compat security. Verified remaining:
 - Open (#111): `zencodecs::transcode()` is still-only. Given a multi-frame
   source, it encodes the first frame and drops the rest without reporting it.
   Nothing changes until an API proposal is reviewed.
-- Open: `imageflow-compat` (`std,imageflow-compat,nodes-jpeg,nodes-png` lib)
-  fails strict Clippy with 65 pre-existing lints, all in
-  `src/imageflow_compat/*`
-  (`scripts/qualify/imageflow-compat-clippy-baseline-60127aaf.tsv`).
+- Fixed (2026-12-14): `imageflow-compat` (`std,imageflow-compat,nodes-jpeg,nodes-png`
+  lib + tests) updated to zenpixels 0.6 / zenjpeg accessors and cleared all 65
+  pre-existing strict-Clippy lints across `src/imageflow_compat/*`.
 - Open: four `zencodecs/tests/stop_and_limits.rs` tests are ignored with the
   reason "PNG codec adapter not yet wired into zencodecs", yet pass with
   `--ignored`. The attributes stay until reviewed.

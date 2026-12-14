@@ -85,13 +85,12 @@ impl NodeInstance for ColorMatrixSrgbNode {
     }
 
     fn set_param(&mut self, name: &str, value: ParamValue) -> bool {
-        if name == "matrix" {
-            if let ParamValue::F32Array(v) = value {
-                if v.len() == 25 {
-                    self.matrix.copy_from_slice(&v);
-                    return true;
-                }
-            }
+        if name == "matrix"
+            && let ParamValue::F32Array(v) = value
+            && v.len() == 25
+        {
+            self.matrix.copy_from_slice(&v);
+            return true;
         }
         false
     }

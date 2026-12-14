@@ -257,7 +257,7 @@ fn make_exact_overlay_materialize(overlay: ExactOverlayNode) -> NodeOp {
                         ))
                     };
 
-                let bpp = fmt.layout.bytes_per_pixel();
+                let bpp = fmt.layout().bytes_per_pixel();
                 let canvas_stride = crate::format::aligned_stride(fmt, canvas_w);
                 let ov_stride = target_w as usize * 4;
 
@@ -280,9 +280,9 @@ fn make_exact_overlay_materialize(overlay: ExactOverlayNode) -> NodeOp {
                         if overlay.overwrite {
                             // Straight pixel copy (imageflow Overwrite): no
                             // blending, alpha replaced where the format has it.
-                            for c in 0..bpp.min(4) {
-                                data[canvas_off + c] = resized[ov_off + c];
-                            }
+                            let n = bpp.min(4);
+                            data[canvas_off..canvas_off + n]
+                                .copy_from_slice(&resized[ov_off..ov_off + n]);
                             continue;
                         }
 
@@ -387,7 +387,7 @@ fn make_red_dot_materialize() -> NodeOp {
                 if iw < 3 || ih < 3 {
                     return; // Canvas too small for the dot.
                 }
-                let bpp = fmt.layout.bytes_per_pixel();
+                let bpp = fmt.layout().bytes_per_pixel();
                 let stride = crate::format::aligned_stride(fmt, iw);
 
                 // Red color: RGBA = (255, 0, 0, 255)
@@ -400,9 +400,8 @@ fn make_red_dot_materialize() -> NodeOp {
                         let off = y * stride + x * bpp;
                         if off + bpp <= data.len() {
                             // Write as many bytes as the format has per pixel.
-                            for c in 0..bpp.min(4) {
-                                data[off + c] = red[c];
-                            }
+                            let n = bpp.min(4);
+                            data[off..off + n].copy_from_slice(&red[..n]);
                         }
                     }
                 }
@@ -447,7 +446,7 @@ fn make_watermark_materialize(overlay: WatermarkOverlayNode) -> NodeOp {
                 );
 
                 // Composite the watermark onto the canvas.
-                let bpp = fmt.layout.bytes_per_pixel();
+                let bpp = fmt.layout().bytes_per_pixel();
                 let canvas_stride = crate::format::aligned_stride(fmt, canvas_w);
                 let wm_stride = target_w as usize * 4; // Watermark is always RGBA8.
                 let opacity = overlay.opacity;
@@ -498,7 +497,7 @@ fn make_watermark_materialize(overlay: WatermarkOverlayNode) -> NodeOp {
                             data[canvas_off + 2] = 0;
                         }
                         if bpp >= 4 {
-                            data[canvas_off + 3] = (out_a * 255.0 + 0.5).min(255.0).max(0.0) as u8;
+                            data[canvas_off + 3] = (out_a * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
                         }
                     }
                 }
@@ -642,12 +641,12 @@ pub fn decode_watermark(
         pixels,
         width: w,
         height: h,
-        fit_box: wm.fit_box.clone(),
+        fit_box: wm.fit_box,
         fit_mode: wm.fit_mode,
         gravity: wm.gravity,
         min_canvas_width: wm.min_canvas_width,
         min_canvas_height: wm.min_canvas_height,
-        opacity: wm.opacity.unwrap_or(1.0).min(1.0).max(0.0),
+        opacity: wm.opacity.unwrap_or(1.0).clamp(0.0, 1.0),
     })
 }
 
@@ -670,5 +669,5 @@ fn linear_to_srgb(l: f32) -> u8 {
     } else {
         1.055 * l.powf(1.0 / 2.4) - 0.055
     };
-    (s * 255.0 + 0.5).min(255.0).max(0.0) as u8
+    (s * 255.0 + 0.5).clamp(0.0, 255.0) as u8
 }

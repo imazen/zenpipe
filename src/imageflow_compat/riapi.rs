@@ -14,7 +14,7 @@
 //!
 //! Both produce `Vec<Box<dyn NodeInstance>>` that zenpipe can execute.
 
-use zennode::{NodeDef, NodeInstance, NodeRegistry};
+use zennode::{NodeInstance, NodeRegistry};
 
 use super::preset_map::PresetMapping;
 use super::translate::{self, TranslateError};
@@ -59,7 +59,7 @@ pub fn expand_legacy(
     source_h: i32,
     source_mime: Option<&str>,
     source_lossless: bool,
-    exif_flag: u8,
+    _exif_flag: u8,
     encode_io_id: Option<i32>,
 ) -> Result<ExpandedRiapi, TranslateError> {
     use imageflow_riapi::ir4::*;
@@ -87,7 +87,7 @@ pub fn expand_legacy(
         .map_err(|e| TranslateError::InvalidParam(format!("RIAPI expansion error: {e:?}")))?;
 
     let steps = result.steps.unwrap_or_default();
-    let mut warnings: Vec<String> = result
+    let warnings: Vec<String> = result
         .parse_warnings
         .iter()
         .map(|w| format!("{w:?}"))
@@ -120,9 +120,9 @@ pub fn expand_legacy(
 /// [`crate::riapi::riapi_order`].
 pub fn expand_zen(
     querystring: &str,
-    source_w: u32,
-    source_h: u32,
-    exif_flag: Option<u8>,
+    _source_w: u32,
+    _source_h: u32,
+    _exif_flag: Option<u8>,
 ) -> Result<ExpandedRiapi, TranslateError> {
     // 0. Normalize the querystring (srcset, legacy pairs, default mode).
     let (preprocessed, pre_warnings) = crate::riapi::preprocess_querystring(querystring);
@@ -240,11 +240,12 @@ pub fn expand_zen(
                     .collect::<Vec<_>>()
                     .join(",");
 
-                let mut analyze = crate::zennode_defs::SmartCropAnalyze::default();
-                analyze.rects_csv = csv;
-                analyze.target_w = target_w;
-                analyze.target_h = target_h;
-                analyze.zoom = c_zoom.unwrap_or(false);
+                let analyze = crate::zennode_defs::SmartCropAnalyze {
+                    rects_csv: csv,
+                    target_w,
+                    target_h,
+                    zoom: c_zoom.unwrap_or(false),
+                };
 
                 // Insert BEFORE the Constrain node.
                 nodes.insert(idx, Box::new(analyze));
@@ -454,11 +455,12 @@ pub(crate) fn apply_c_focus_postprocessing(
                     .collect::<Vec<_>>()
                     .join(",");
 
-                let mut analyze = crate::zennode_defs::SmartCropAnalyze::default();
-                analyze.rects_csv = csv;
-                analyze.target_w = target_w;
-                analyze.target_h = target_h;
-                analyze.zoom = c_zoom.unwrap_or(false);
+                let analyze = crate::zennode_defs::SmartCropAnalyze {
+                    rects_csv: csv,
+                    target_w,
+                    target_h,
+                    zoom: c_zoom.unwrap_or(false),
+                };
 
                 nodes.insert(idx, Box::new(analyze));
             }

@@ -34,7 +34,7 @@ fn first_schema_id(pipeline: &translate::TranslatedPipeline) -> &str {
     pipeline.nodes[0].schema().id
 }
 
-fn assert_param_u32(node: &Box<dyn NodeInstance>, name: &str, expected: u32) {
+fn assert_param_u32(node: &dyn NodeInstance, name: &str, expected: u32) {
     let val = node
         .get_param(name)
         .unwrap_or_else(|| panic!("param '{name}' not found"));
@@ -47,7 +47,7 @@ fn assert_param_u32(node: &Box<dyn NodeInstance>, name: &str, expected: u32) {
     );
 }
 
-fn assert_param_i32(node: &Box<dyn NodeInstance>, name: &str, expected: i32) {
+fn assert_param_i32(node: &dyn NodeInstance, name: &str, expected: i32) {
     let val = node
         .get_param(name)
         .unwrap_or_else(|| panic!("param '{name}' not found"));
@@ -60,7 +60,7 @@ fn assert_param_i32(node: &Box<dyn NodeInstance>, name: &str, expected: i32) {
     );
 }
 
-fn assert_param_f32_approx(node: &Box<dyn NodeInstance>, name: &str, expected: f32) {
+fn assert_param_f32_approx(node: &dyn NodeInstance, name: &str, expected: f32) {
     let val = node
         .get_param(name)
         .unwrap_or_else(|| panic!("param '{name}' not found"));
@@ -348,10 +348,10 @@ fn region_maps_pixel_coordinates() {
     assert_eq!(first_schema_id(&p), "zenlayout.region");
     assert_eq!(p.nodes.len(), 1);
 
-    assert_param_i32(&p.nodes[0], "left_px", -10);
-    assert_param_i32(&p.nodes[0], "top_px", -20);
-    assert_param_i32(&p.nodes[0], "right_px", 100);
-    assert_param_i32(&p.nodes[0], "bottom_px", 200);
+    assert_param_i32(&*p.nodes[0], "left_px", -10);
+    assert_param_i32(&*p.nodes[0], "top_px", -20);
+    assert_param_i32(&*p.nodes[0], "right_px", 100);
+    assert_param_i32(&*p.nodes[0], "bottom_px", 200);
 }
 
 #[test]
@@ -369,10 +369,10 @@ fn region_percent_converts_edges_to_origin_size() {
     assert_eq!(first_schema_id(&p), "zenlayout.crop_percent");
     assert_eq!(p.nodes.len(), 1);
 
-    assert_param_f32_approx(&p.nodes[0], "x", 0.1);
-    assert_param_f32_approx(&p.nodes[0], "y", 0.2);
-    assert_param_f32_approx(&p.nodes[0], "w", 0.5);
-    assert_param_f32_approx(&p.nodes[0], "h", 0.5);
+    assert_param_f32_approx(&*p.nodes[0], "x", 0.1);
+    assert_param_f32_approx(&*p.nodes[0], "y", 0.2);
+    assert_param_f32_approx(&*p.nodes[0], "w", 0.5);
+    assert_param_f32_approx(&*p.nodes[0], "h", 0.5);
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -622,8 +622,8 @@ fn draw_image_exact_produces_composite() {
         hints: None,
     });
     assert_eq!(first_schema_id(&p), "zenpipe.composite");
-    assert_param_u32(&p.nodes[0], "fg_x", 10);
-    assert_param_u32(&p.nodes[0], "fg_y", 20);
+    assert_param_u32(&*p.nodes[0], "fg_x", 10);
+    assert_param_u32(&*p.nodes[0], "fg_y", 20);
 }
 
 #[test]
@@ -658,14 +658,14 @@ fn copy_rect_to_canvas_produces_crop_and_composite() {
     assert_eq!(p.nodes[1].schema().id, "zenpipe.composite");
 
     // Crop params: from_x/from_y as origin, w/h as size.
-    assert_param_u32(&p.nodes[0], "x", 10);
-    assert_param_u32(&p.nodes[0], "y", 20);
-    assert_param_u32(&p.nodes[0], "w", 100);
-    assert_param_u32(&p.nodes[0], "h", 80);
+    assert_param_u32(&*p.nodes[0], "x", 10);
+    assert_param_u32(&*p.nodes[0], "y", 20);
+    assert_param_u32(&*p.nodes[0], "w", 100);
+    assert_param_u32(&*p.nodes[0], "h", 80);
 
     // Composite params: target position on canvas.
-    assert_param_u32(&p.nodes[1], "fg_x", 50);
-    assert_param_u32(&p.nodes[1], "fg_y", 60);
+    assert_param_u32(&*p.nodes[1], "fg_x", 50);
+    assert_param_u32(&*p.nodes[1], "fg_y", 60);
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -1252,7 +1252,7 @@ fn translate_and_execute(nodes: Vec<Node>, src_w: u32, src_h: u32) -> (u32, u32)
     let pipeline =
         translate::translate_nodes(&nodes, &io_buffers).expect("translation should succeed");
 
-    let bpp = zenpipe::format::RGBA8_SRGB.layout.bytes_per_pixel();
+    let bpp = zenpipe::format::RGBA8_SRGB.layout().bytes_per_pixel();
     let data = vec![128u8; src_w as usize * src_h as usize * bpp];
     let source: Box<dyn zenpipe::Source> =
         Box::new(zenpipe::sources::MaterializedSource::from_data(

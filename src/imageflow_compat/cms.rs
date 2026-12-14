@@ -69,34 +69,21 @@ fn apply_icc_to_source(
     dst_icc: &[u8],
 ) -> Result<Box<dyn crate::Source>, ZenError> {
     let format = source.format();
-    let layout = format.layout;
-    let alpha = format.color.alpha();
-    let color_channels = layout.order.channels() as u8
-        - u8::from(layout.order.has_alpha_slot() || layout.order.has_padding_slot());
     let src_icc_arc: std::sync::Arc<[u8]> = std::sync::Arc::from(src_icc);
     let dst_icc_arc: std::sync::Arc<[u8]> = std::sync::Arc::from(dst_icc);
-    let src_fmt = crate::PixelFormat::new(
-        layout,
-        zenpixels::ColorSpace::Icc {
-            profile: src_icc_arc,
-            color_channels,
-            intent: zenpixels::RenderingIntent::Perceptual,
-            alpha,
-        },
-    );
-    let dst_fmt = crate::PixelFormat::new(
-        layout,
-        zenpixels::ColorSpace::Icc {
-            profile: std::sync::Arc::clone(&dst_icc_arc),
-            color_channels,
-            intent: zenpixels::RenderingIntent::Perceptual,
-            alpha,
-        },
-    );
+    let Ok(src_fmt) = format.with_icc(src_icc_arc, zenpixels::RenderingIntent::Perceptual) else {
+        return Ok(source);
+    };
+    let Ok(dst_fmt) = format.with_icc(
+        std::sync::Arc::clone(&dst_icc_arc),
+        zenpixels::RenderingIntent::Perceptual,
+    ) else {
+        return Ok(source);
+    };
 
     let transform = {
         use crate::CmsBackend as _;
-        crate::MoxCms.build_transform(&src_fmt, &dst_fmt)
+        crate::MoxCms.build_transform(&src_fmt, &dst_fmt, None)
     };
 
     match transform {

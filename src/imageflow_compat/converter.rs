@@ -208,7 +208,7 @@ impl NodeConverter for RegionConverter {
                       fmt: &mut crate::PixelFormat| {
                     let src_w = *w;
                     let src_h = *h;
-                    let bpp = fmt.layout.bytes_per_pixel();
+                    let bpp = fmt.layout().bytes_per_pixel();
                     let src_stride = src_w as usize * bpp;
 
                     // Build the output canvas
@@ -282,7 +282,7 @@ impl NodeConverter for WhiteBalanceConverter {
                       fmt: &mut crate::PixelFormat| {
                     let width = *w as usize;
                     let height = *h as usize;
-                    let bpp = fmt.layout.bytes_per_pixel();
+                    let bpp = fmt.layout().bytes_per_pixel();
 
                     if bpp < 3 {
                         return; // grayscale not supported, skip
@@ -386,8 +386,8 @@ fn create_byte_mapping(low: usize, high: usize) -> [u8; 256] {
     // For N*Inf=Inf, min(255)=255, max(0)=255. So all values map to 255.
     // This matches v2's IEEE 754 behavior.
     let scale = 255.0 / (high - low) as f64;
-    for v in 0..256usize {
-        map[v] = (v.saturating_sub(low) as f64 * scale)
+    for (v, slot) in map.iter_mut().enumerate() {
+        *slot = (v.saturating_sub(low) as f64 * scale)
             .round()
             .min(255.0)
             .max(0.0) as u8;
@@ -429,7 +429,7 @@ impl NodeConverter for ColorMatrixSrgbConverter {
                       fmt: &mut crate::PixelFormat| {
                     let width = *w as usize;
                     let height = *h as usize;
-                    let bpp = fmt.layout.bytes_per_pixel();
+                    let bpp = fmt.layout().bytes_per_pixel();
 
                     if bpp < 4 {
                         return; // need RGBA
@@ -466,10 +466,10 @@ impl NodeConverter for ColorMatrixSrgbConverter {
                                 + matrix[18] * a
                                 + matrix[19] * 255.0;
 
-                            data[off] = out_r.round().min(255.0).max(0.0) as u8;
-                            data[off + 1] = out_g.round().min(255.0).max(0.0) as u8;
-                            data[off + 2] = out_b.round().min(255.0).max(0.0) as u8;
-                            data[off + 3] = out_a.round().min(255.0).max(0.0) as u8;
+                            data[off] = out_r.round().clamp(0.0, 255.0) as u8;
+                            data[off + 1] = out_g.round().clamp(0.0, 255.0) as u8;
+                            data[off + 2] = out_b.round().clamp(0.0, 255.0) as u8;
+                            data[off + 3] = out_a.round().clamp(0.0, 255.0) as u8;
                         }
                     }
                 },

@@ -12,8 +12,8 @@ use std::collections::HashMap;
 use std::fmt;
 
 use imageflow_types::{
-    self as s, Color, ColorFilterSrgb, CommandStringKind, CompositingMode, Constraint,
-    ConstraintGravity, ConstraintMode, EncoderPreset, Node, RoundCornersMode, Watermark,
+    self as s, Color, ColorFilterSrgb, Constraint, ConstraintGravity, ConstraintMode, Node,
+    RoundCornersMode,
 };
 use zennode::{NodeDef, NodeInstance, NodeRegistry, ParamValue};
 
@@ -189,22 +189,21 @@ fn translate_one(
                 ],
             )?;
             // If an opaque background_color (matte) is specified, add RemoveAlpha after resize.
-            if let Some(hints) = hints {
-                if let Some(ref bg) = hints.background_color {
-                    if !matches!(bg, Color::Transparent) {
-                        let rgba = color_to_rgba(bg);
-                        if rgba[3] > 0 {
-                            push_layout_node(
-                                &mut result.nodes,
-                                "zenpipe.remove_alpha",
-                                &[
-                                    ("matte_r", ParamValue::U32(rgba[0] as u32)),
-                                    ("matte_g", ParamValue::U32(rgba[1] as u32)),
-                                    ("matte_b", ParamValue::U32(rgba[2] as u32)),
-                                ],
-                            )?;
-                        }
-                    }
+            if let Some(hints) = hints
+                && let Some(ref bg) = hints.background_color
+                && !matches!(bg, Color::Transparent)
+            {
+                let rgba = color_to_rgba(bg);
+                if rgba[3] > 0 {
+                    push_layout_node(
+                        &mut result.nodes,
+                        "zenpipe.remove_alpha",
+                        &[
+                            ("matte_r", ParamValue::U32(rgba[0] as u32)),
+                            ("matte_g", ParamValue::U32(rgba[1] as u32)),
+                            ("matte_b", ParamValue::U32(rgba[2] as u32)),
+                        ],
+                    )?;
                 }
             }
             Ok(())
@@ -245,7 +244,7 @@ fn translate_one(
             y1,
             x2,
             y2,
-            background_color,
+            background_color: _,
         } => {
             // v2 RegionPercent uses edge percentages (0-100 scale).
             // zenlayout.crop_percent uses origin+size fractions (0.0-1.0 scale).
@@ -312,7 +311,7 @@ fn translate_one(
 
         // ─── Canvas operations ───
         Node::CreateCanvas {
-            format,
+            format: _,
             w,
             h,
             color,
@@ -434,7 +433,7 @@ fn translate_one(
             &mut result.nodes,
             "zenpipe.crop_whitespace",
             &[
-                ("threshold", ParamValue::U32(*threshold as u32)),
+                ("threshold", ParamValue::U32(*threshold)),
                 ("percent_padding", ParamValue::F32(*percent_padding)),
             ],
         ),
@@ -492,11 +491,11 @@ fn translate_one(
         }
 
         Node::CommandString {
-            kind,
-            value,
-            decode,
-            encode,
-            watermarks,
+            kind: _,
+            value: _,
+            decode: _,
+            encode: _,
+            watermarks: _,
         } => {
             // RIAPI querystring — delegate to imageflow_riapi at a higher level.
             // The caller should expand CommandString before calling translate_nodes.
@@ -532,10 +531,10 @@ fn translate_constrain(
     if let Some(h) = c.h {
         params.push(("h", ParamValue::U32(h)));
     }
-    if let Some(ref hints) = c.hints {
-        if let Some(ref filter) = hints.down_filter {
-            params.push(("down_filter", ParamValue::Str(filter_to_str(filter).into())));
-        }
+    if let Some(ref hints) = c.hints
+        && let Some(ref filter) = hints.down_filter
+    {
+        params.push(("down_filter", ParamValue::Str(filter_to_str(filter).into())));
     }
     // Pass gravity through to the Constrain node.
     match c.gravity {
@@ -550,22 +549,21 @@ fn translate_constrain(
     }
     push_constrain_node(nodes, &params)?;
     // If an opaque background_color (matte) is specified, add RemoveAlpha after constrain.
-    if let Some(ref hints) = c.hints {
-        if let Some(ref bg) = hints.background_color {
-            if !matches!(bg, Color::Transparent) {
-                let rgba = color_to_rgba(bg);
-                if rgba[3] > 0 {
-                    push_layout_node(
-                        nodes,
-                        "zenpipe.remove_alpha",
-                        &[
-                            ("matte_r", ParamValue::U32(rgba[0] as u32)),
-                            ("matte_g", ParamValue::U32(rgba[1] as u32)),
-                            ("matte_b", ParamValue::U32(rgba[2] as u32)),
-                        ],
-                    )?;
-                }
-            }
+    if let Some(ref hints) = c.hints
+        && let Some(ref bg) = hints.background_color
+        && !matches!(bg, Color::Transparent)
+    {
+        let rgba = color_to_rgba(bg);
+        if rgba[3] > 0 {
+            push_layout_node(
+                nodes,
+                "zenpipe.remove_alpha",
+                &[
+                    ("matte_r", ParamValue::U32(rgba[0] as u32)),
+                    ("matte_g", ParamValue::U32(rgba[1] as u32)),
+                    ("matte_b", ParamValue::U32(rgba[2] as u32)),
+                ],
+            )?;
         }
     }
     // Also check canvas_color as matte for pad modes.
