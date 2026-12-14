@@ -218,9 +218,11 @@ threading, hdr directives, compat security. Verified remaining:
   fails strict Clippy with 65 pre-existing lints, all in
   `src/imageflow_compat/*`
   (`scripts/qualify/imageflow-compat-clippy-baseline-60127aaf.tsv`).
-- Open: four `zencodecs/tests/stop_and_limits.rs` tests are ignored with the
-  reason "PNG codec adapter not yet wired into zencodecs", yet pass with
-  `--ignored`. The attributes stay until reviewed.
+- Fixed (2026-12-14): un-ignored the four PNG tests in
+  `zencodecs/tests/stop_and_limits.rs` (`stop_decode_png`, `stop_encode_png`,
+  `limits_decode_png_pixels`, `limits_encode_png_memory`) under
+  `#[cfg(feature = "png")]`, verified typed `Stopped(Cancelled)` /
+  `LimitExceeded` errors, and enabled PNG in `roundtrip_all_codecs_no_stop`.
 - Open: `PipeError::Cancelled` carries no stop reason. A caller's `TimedOut`
   and a codec's typed stop error are lost.
 - Unmeasured: stop latency. Every `zencodecs/tests/stop_latency.rs` test is an
