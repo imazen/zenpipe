@@ -221,8 +221,9 @@ threading, hdr directives, compat security. Verified remaining:
 - Open: four `zencodecs/tests/stop_and_limits.rs` tests are ignored with the
   reason "PNG codec adapter not yet wired into zencodecs", yet pass with
   `--ignored`. The attributes stay until reviewed.
-- Open: `PipeError::Cancelled` carries no stop reason. A caller's `TimedOut`
-  and a codec's typed stop error are lost.
+- Fixed: `PipeError::Cancelled` was replaced by `PipeError::Stopped(enough::StopReason)`
+  and stop reasons (`TimedOut` vs `Cancelled` vs boxed codec stop envelopes and
+  native `zenjpeg`/`zenfilters` paths) are preserved end to end.
 - Unmeasured: stop latency. Every `zencodecs/tests/stop_latency.rs` test is an
   `#[ignore]` benchmark (`just stop-latency` runs them). They used to count any
   error as a stop; they now report only a stop as one, with its reason.
