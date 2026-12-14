@@ -1,6 +1,6 @@
 //! Tests for ICC color management integration (requires `cms` feature).
 //!
-//! Validates streaming ICC profile transforms via moxcms:
+//! Validates streaming ICC profile transforms via lcms:
 //! - sRGB ↔ Display P3 transforms
 //! - Graph integration with IccTransform node
 //! - Format preservation through transforms
@@ -10,7 +10,6 @@
 use std::sync::Arc;
 
 use hashbrown::HashMap;
-use moxcms::ColorProfile;
 
 use zenpipe::Source;
 use zenpipe::format;
@@ -28,12 +27,12 @@ fn drain(source: &mut dyn Source) -> Vec<u8> {
 
 /// Get sRGB ICC profile bytes.
 fn srgb_icc() -> Vec<u8> {
-    ColorProfile::new_srgb().encode().unwrap()
+    lcms::api::Profile::srgb().save().unwrap()
 }
 
 /// Get Display P3 ICC profile bytes.
 fn p3_icc() -> Vec<u8> {
-    ColorProfile::new_display_p3().encode().unwrap()
+    zenpixels_convert::icc_profiles::DISPLAY_P3_V4.to_vec()
 }
 
 /// Create a solid RGBA8 sRGB source.
@@ -68,8 +67,7 @@ fn icc_srgb_to_p3_basic() {
     let srgb = srgb_icc();
     let p3 = p3_icc();
 
-    let mut transform =
-        IccTransformSource::new(src, &srgb, &p3, &zenpixels_convert::MoxCms).unwrap();
+    let mut transform = IccTransformSource::new(src, &srgb, &p3, &zenpixels_convert::Lcms).unwrap();
 
     assert_eq!(transform.width(), 4);
     assert_eq!(transform.height(), 4);
@@ -108,14 +106,13 @@ fn icc_p3_to_srgb_basic() {
     let p3 = p3_icc();
 
     // Interpret as P3, convert to sRGB.
-    let mut transform =
-        IccTransformSource::new(src, &p3, &srgb, &zenpixels_convert::MoxCms).unwrap();
+    let mut transform = IccTransformSource::new(src, &p3, &srgb, &zenpixels_convert::Lcms).unwrap();
 
     let data = drain(&mut transform);
     assert_eq!(data.len(), 4 * 4 * 4);
 
     // P3 colors interpreted as sRGB should shift (P3 has wider gamut).
-    // The exact values depend on moxcms's gamut mapping, but the transform
+    // The exact values depend on the CMS's gamut mapping, but the transform
     // should produce valid u8 output without panicking.
     for px in data.as_chunks::<4>().0.iter() {
         // Just verify values are in valid range and alpha preserved
@@ -131,9 +128,9 @@ fn icc_srgb_roundtrip() {
 
     let src = solid_rgba8(4, 2, [200, 100, 50, 200]);
 
-    let step1 = IccTransformSource::new(src, &srgb, &p3, &zenpixels_convert::MoxCms).unwrap();
+    let step1 = IccTransformSource::new(src, &srgb, &p3, &zenpixels_convert::Lcms).unwrap();
     let mut step2 =
-        IccTransformSource::new(Box::new(step1), &p3, &srgb, &zenpixels_convert::MoxCms).unwrap();
+        IccTransformSource::new(Box::new(step1), &p3, &srgb, &zenpixels_convert::Lcms).unwrap();
 
     let data = drain(&mut step2);
     for px in data.as_chunks::<4>().0.iter() {
@@ -167,8 +164,7 @@ fn icc_streaming_strips() {
     let p3 = p3_icc();
 
     let src = solid_rgba8(4, 50, [180, 90, 45, 255]);
-    let mut transform =
-        IccTransformSource::new(src, &srgb, &p3, &zenpixels_convert::MoxCms).unwrap();
+    let mut transform = IccTransformSource::new(src, &srgb, &p3, &zenpixels_convert::Lcms).unwrap();
 
     let mut total_rows = 0u32;
     let mut strip_count = 0u32;

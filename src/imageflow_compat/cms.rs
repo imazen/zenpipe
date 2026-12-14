@@ -83,7 +83,7 @@ fn apply_icc_to_source(
 
     let transform = {
         use crate::CmsBackend as _;
-        crate::MoxCms.build_transform(&src_fmt, &dst_fmt, None)
+        crate::Lcms.build_transform(&src_fmt, &dst_fmt, None)
     };
 
     match transform {

@@ -988,7 +988,7 @@ fn probe_resolve_decode(
     };
 
     // ICC color management: if the source has an embedded ICC profile that
-    // isn't sRGB, transform to sRGB using moxcms/lcms2. This matches v2 behavior.
+    // isn't sRGB, transform to sRGB using the CMS. This matches v2 behavior.
     // NOTE: zenjpeg has correct_color(Srgb) support via its own moxcms, but it
     // doesn't pass allow_use_cicp_transfer:false, causing CICP-override mismatches
     // for some ICC profiles. Keep imageflow's CMS until zenjpeg's moxcms settings

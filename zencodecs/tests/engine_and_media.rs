@@ -113,7 +113,7 @@ fn engine_rejects_prestamped_defaults_enforces_strict_bounds_preserve_bytes_and_
 
     let engine = Engine::new(set)
         .unwrap()
-        .with_color_services(bundles::moxcms_color_services())
+        .with_color_services(bundles::lcms_color_services())
         .with_metric_scorer(Arc::new(SimplePsnrScorer), NonZeroU32::new(6).unwrap())
         .unwrap();
 
@@ -396,7 +396,7 @@ fn first_class_av1_vp8_vp9_mp4_webm_ivf_streaming_poster_and_ffprobe_oracle() {
     let set = bundles::register_all_enabled(CodecSet::new()).unwrap();
     let engine = Engine::new(set)
         .unwrap()
-        .with_color_services(bundles::moxcms_color_services());
+        .with_color_services(bundles::lcms_color_services());
 
     // Build 3 distinct 64x64 frames with exact 40ms durations (25 fps).
     let f0 = make_gradient_rgb8(64, 64, 0);
@@ -664,7 +664,7 @@ fn media_pump_rejects_stale_wrong_direction_tickets_and_fuses_on_fault() {
     let set = bundles::register_all_enabled(CodecSet::new()).unwrap();
     let engine = Engine::new(set)
         .unwrap()
-        .with_color_services(bundles::moxcms_color_services());
+        .with_color_services(bundles::lcms_color_services());
     let run = Run::new().with_workspace_policy(WorkspacePolicy::BestEffort);
     let one_pass_seq = SequencePolicy::Preserve {
         timing: zencodecs::TimingPolicy::Exact,

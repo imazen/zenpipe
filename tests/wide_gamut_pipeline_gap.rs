@@ -159,7 +159,7 @@ fn jpeg_icc_preserve_leaves_pixels_and_metadata_disagreeing() {
     //      sRGB red by ~15% in Δu'v').
     //   3. Run ImageJob with Preserve.
     //   4. Decode the output; convert the decoded pixels from the claimed
-    //      Display-P3 back to sRGB via moxcms; assert the result is close
+    //      Display-P3 back to sRGB via the CMS; assert the result is close
     //      to the original sRGB interpretation, NOT identical (proves the
     //      pipeline carried P3 pixels forward rather than flattening).
     panic!(

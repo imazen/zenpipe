@@ -173,7 +173,7 @@ Stop tokens (`enough::Stop`) are forwarded to codecs that support cooperative ca
 - Resource limits and cooperative cancellation forwarded to codecs
 - Format auto-selection and a coefficient-domain transcode surface (JPEG↔JXL, JPEG→JPEG recompress)
 - Format-specific codec configuration via `CodecConfig`
-- Optional ICC color management via [moxcms](https://github.com/awxkee/moxcms) (`cms` feature)
+- Optional ICC color management via [lcms](https://github.com/imazen/lcms) (`cms` feature)
 
 It does **not** do image processing (resize, crop, rotate) — that lives in
 [zenpipe](https://github.com/imazen/zenpipe) / [zenresize](https://github.com/imazen/zenresize) /
@@ -209,7 +209,7 @@ Every codec is feature-gated. Enable only what you need:
 | `raw-decode-xmp` | zenraw | Yes | No | XMP metadata for RAW/DNG |
 | `raw-decode-gainmap` | zenraw | Yes | No | Gain map from DNG/AMPF |
 | `pdf-decode` | zenpdf | Yes | No | Render first PDF page to RGBA8 (hayro engine) |
-| `cms` | moxcms | — | — | ICC color management (alias: `moxcms`) |
+| `cms` | lcms | — | — | ICC color management (pure-Rust Little CMS 2.20) |
 | `picker` / `picker-api` | zenpicker | — | — | Content-aware auto-format selection (MLP over zenanalyze features) |
 | `riapi` | — | — | — | RIAPI codec-key parsing |
 | `zennode` | zennode | — | — | Pipeline node definitions |

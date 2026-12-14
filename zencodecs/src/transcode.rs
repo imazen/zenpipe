@@ -38,15 +38,21 @@ use whereat::at;
 // TranscodeOptions, SupplementPolicy, SupplementSet
 // ═══════════════════════════════════════════════════════════════════════
 
-/// Policy for animated inputs passed to [`transcode()`].
+/// Policy for multi-frame (`Animation`) and multi-image (`Multi`) inputs passed
+/// to [`transcode()`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum AnimationPolicy {
-    /// Refuse animated inputs with [`CodecError::UnsupportedOperation`] rather
-    /// than silently dropping frames (default).
+    /// Refuse any non-[`Single`](zencodec::ImageSequence::Single) sequence
+    /// (both animations and multi-page/multi-image containers, plus any future
+    /// sequence variants) with [`CodecError::UnsupportedOperation`] rather than
+    /// silently dropping frames or pages (default).
     #[default]
     Refuse,
-    /// Decode and transcode only the first frame of an animated input.
+    /// Decode and transcode only the first displayed frame / primary image.
+    ///
+    /// The dropped source sequence is reported on
+    /// [`TranscodeOutput::source_sequence`] so callers can detect loss.
     FirstFrame,
 }
 
@@ -291,6 +297,40 @@ pub struct TranscodeOutput {
     pub format: ImageFormat,
     /// The MIME type of the output format.
     pub mime_type: &'static str,
+    /// Sequence kind reported by the source image.
+    ///
+    /// [`ImageSequence::Single`](zencodec::ImageSequence::Single) for
+    /// single-frame inputs (including inputs carrying container supplements
+    /// like gain maps or thumbnails). When [`AnimationPolicy::FirstFrame`] is
+    /// used on an [`Animation`](zencodec::ImageSequence::Animation) or
+    /// [`Multi`](zencodec::ImageSequence::Multi) source, this carries the
+    /// source's sequence kind and known count (`Option<u32>`) so callers can
+    /// detect dropped frames or pages without guessing unknown counts.
+    pub source_sequence: zencodec::ImageSequence,
+}
+
+/// Refuse any non-`Single` image sequence under [`AnimationPolicy::Refuse`],
+/// classifying by `zencodec::ImageSequence` so `Multi` containers and future
+/// `#[non_exhaustive]` variants are never silently flattened.
+fn refuse_non_single_sequence(info: &zencodec::ImageInfo) -> Result<()> {
+    match info.sequence {
+        zencodec::ImageSequence::Single => Ok(()),
+        zencodec::ImageSequence::Animation { .. } => Err(at!(CodecError::UnsupportedOperation {
+            format: info.format,
+            detail: "animated input refused by AnimationPolicy::Refuse; \
+                     use AnimationPolicy::FirstFrame or an animation encoder",
+        })),
+        zencodec::ImageSequence::Multi { .. } => Err(at!(CodecError::UnsupportedOperation {
+            format: info.format,
+            detail: "multi-image input refused by AnimationPolicy::Refuse; \
+                     use AnimationPolicy::FirstFrame to transcode only the primary image",
+        })),
+        _ => Err(at!(CodecError::UnsupportedOperation {
+            format: info.format,
+            detail: "non-single image sequence refused by AnimationPolicy::Refuse; \
+                     use AnimationPolicy::FirstFrame to transcode only the primary image",
+        })),
+    }
 }
 
 /// Composite an alpha-bearing buffer onto an opaque RGB8 matte color, returning
@@ -356,9 +396,13 @@ fn composite_matte(buffer: zenpixels::PixelBuf, matte: [u8; 3]) -> Result<zenpix
 /// This is the primary transcode entry point. Metadata (EXIF, ICC, XMP)
 /// is roundtripped from the source unless overridden in `opts`.
 ///
-/// Animated inputs are refused by default ([`AnimationPolicy::Refuse`]) so
-/// frames are never silently dropped; opt in with [`AnimationPolicy::FirstFrame`]
-/// to transcode frame 0, or use [`EncodeRequest::animation_frame_encoder`](crate::EncodeRequest::animation_frame_encoder)
+/// Non-single inputs (`ImageSequence::Animation`, `ImageSequence::Multi`, and
+/// any future non-`Single` sequence variants) are refused by default
+/// ([`AnimationPolicy::Refuse`]) so frames or pages are never silently dropped;
+/// opt in with [`AnimationPolicy::FirstFrame`] to transcode frame 0 / the
+/// primary image (with the source sequence reported on
+/// [`TranscodeOutput::source_sequence`]), or use
+/// [`EncodeRequest::animation_frame_encoder`](crate::EncodeRequest::animation_frame_encoder)
 /// to preserve animation.
 ///
 /// # Example
@@ -387,17 +431,13 @@ pub fn transcode(
         pulse.check().map_err(|r| at!(CodecError::Stopped(r)))?;
     }
 
-    // Probe unconditionally before decode so animated inputs are caught up front
-    // under `AnimationPolicy::Refuse` (issue #111) and metadata is reused without
-    // probing twice.
+    // Probe unconditionally before decode so multi-frame and multi-image inputs
+    // are caught up front under `AnimationPolicy::Refuse` (issue #111) and
+    // metadata is reused without probing twice.
     let probed = match crate::info::from_bytes_with_registry(data, registry) {
         Ok(info) => {
-            if opts.animation == AnimationPolicy::Refuse && info.is_animation() {
-                return Err(at!(CodecError::UnsupportedOperation {
-                    format: info.format,
-                    detail: "animated input refused by AnimationPolicy::Refuse; \
-                             use AnimationPolicy::FirstFrame or an animation encoder",
-                }));
+            if opts.animation == AnimationPolicy::Refuse {
+                refuse_non_single_sequence(&info)?;
             }
             Some(info)
         }
@@ -449,15 +489,22 @@ pub fn transcode(
         build_decode().decode_full_frame()?
     };
 
-    // Second animation check against the decoded ImageInfo (catches formats
-    // whose header probe cannot determine frame count until decoding).
-    if opts.animation == AnimationPolicy::Refuse && decoded.info().is_animation() {
-        return Err(at!(CodecError::UnsupportedOperation {
-            format: decoded.info().format,
-            detail: "animated input refused by AnimationPolicy::Refuse; \
-                     use AnimationPolicy::FirstFrame or an animation encoder",
-        }));
+    // Second sequence check against the decoded ImageInfo (catches formats
+    // whose header probe cannot determine frame/page count until decoding).
+    if opts.animation == AnimationPolicy::Refuse {
+        refuse_non_single_sequence(decoded.info())?;
     }
+
+    // Record the source sequence for callers opting into `FirstFrame`. Prefer
+    // the decoded sequence when it discovered a non-Single sequence (e.g.,
+    // formats whose probe cannot count frames), falling back to the probe.
+    let source_sequence = if !matches!(decoded.info().sequence, zencodec::ImageSequence::Single) {
+        decoded.info().sequence.clone()
+    } else if let Some(ref info) = probed {
+        info.sequence.clone()
+    } else {
+        zencodec::ImageSequence::Single
+    };
 
     // Carry the resolved source color through to the encoder so it emits the right
     // cICP. Unspecified-nclx + ICC ⇒ Display P3 resolves into
@@ -585,7 +632,7 @@ pub fn transcode(
                             .map_err(|e| at!(CodecError::ColorManagement(alloc::format!("{e}"))))?
                     };
                     let policy = zenpixels_convert::ConvertPolicy::permissive()
-                        .with_cms(alloc::sync::Arc::new(zenpixels_convert::cms::MoxCms));
+                        .with_cms(crate::cms::default_backend());
                     let plan = zenpixels_convert::OutputPlan::build(
                         &src_fmt,
                         &PixelFormat::RGBA8_SRGB,
@@ -707,6 +754,7 @@ pub fn transcode(
         data: encode_output.into_vec(),
         format,
         mime_type: format.mime_type(),
+        source_sequence,
     })
 }
 
@@ -827,6 +875,7 @@ pub fn transcode_to_quality(
                     data: jpeg,
                     format: ImageFormat::Jpeg,
                     mime_type: ImageFormat::Jpeg.mime_type(),
+                    source_sequence: zencodec::ImageSequence::Single,
                 });
             }
         }
@@ -883,6 +932,7 @@ fn recompress_jpeg_to_jpeg(data: &[u8], quality: QualityTarget) -> Result<Transc
         data: bytes,
         format: ImageFormat::Jpeg,
         mime_type: ImageFormat::Jpeg.mime_type(),
+        source_sequence: zencodec::ImageSequence::Single,
     })
 }
 
@@ -946,6 +996,7 @@ fn recompress_jpeg_to_jxl(data: &[u8], quality: QualityTarget) -> Result<Transco
         data: bytes,
         format: ImageFormat::Jxl,
         mime_type: ImageFormat::Jxl.mime_type(),
+        source_sequence: zencodec::ImageSequence::Single,
     })
 }
 
@@ -982,6 +1033,7 @@ pub fn transcode_jpeg_to_jxl_lossless(jpeg: &[u8], effort: u8) -> Result<Transco
         data,
         format: ImageFormat::Jxl,
         mime_type: ImageFormat::Jxl.mime_type(),
+        source_sequence: zencodec::ImageSequence::Single,
     })
 }
 

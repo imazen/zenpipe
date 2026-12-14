@@ -47,7 +47,7 @@
 
 pub use CmsBackend
 pub use CmsTransform
-pub use MoxCms
+pub use Lcms
 pub use QualityIntent
 pub use QualityProfile
 pub mod bridge

@@ -69,13 +69,41 @@ impl From<enough::StopReason> for CodecError {
     }
 }
 
+/// Recover a [`CodecError`] from an error chain, tolerating a single `Box` layer
+/// in either position (matching `zencodec`'s envelope recovery).
+fn recover_zencodecs_error<'a>(
+    error: &'a (dyn core::error::Error + 'static),
+) -> Option<&'a CodecError> {
+    if let Some(ce) = zencodec::find_cause::<CodecError>(error) {
+        return Some(ce);
+    }
+    if let Some(b) = zencodec::find_cause::<Box<whereat::At<CodecError>>>(error) {
+        return Some(b.error());
+    }
+    if let Some(at) = zencodec::find_cause::<whereat::At<Box<CodecError>>>(error) {
+        return Some(&**at.error());
+    }
+    if let Some(b) = zencodec::find_cause::<Box<CodecError>>(error) {
+        return Some(&**b);
+    }
+    None
+}
+
 /// Extract an [`enough::StopReason`] from a codec error chain if the failure
 /// represents cooperative cancellation or a deadline timeout.
 fn extract_stop_reason(error: &(dyn core::error::Error + 'static)) -> Option<enough::StopReason> {
-    if let Some(ce) = zencodec::find_cause::<zencodec::CodecError>(error)
-        && let zencodec::ErrorCategory::Stopped(reason) = ce.category()
+    if let Some(zencodec::ErrorCategory::Stopped(reason)) =
+        zencodec::CodecErrorExt::error_category(error)
     {
         return Some(reason);
+    }
+    if let Some(zencodec::decode::StepError::Cancelled(reason)) =
+        zencodec::find_cause::<zencodec::decode::StepError<zencodec::decode::ErasedError>>(error)
+    {
+        return Some(*reason);
+    }
+    if let Some(CodecError::Stopped(reason)) = recover_zencodecs_error(error) {
+        return Some(*reason);
     }
     None
 }
@@ -113,5 +141,95 @@ impl CodecError {
             return CodecError::Stopped(reason);
         }
         CodecError::Codec { format, source }
+    }
+}
+
+#[cfg(test)]
+mod stop_reason_tests {
+    use super::*;
+    use enough::StopReason;
+
+    #[test]
+    fn from_codec_recovers_stop_reason_across_boxed_and_step_shapes() {
+        for reason in [StopReason::Cancelled, StopReason::TimedOut] {
+            let envelope = || {
+                zencodec::CodecError::new(Some("test"), zencodec::ErrorCategory::Stopped(reason))
+            };
+
+            // Canonical At<zencodec::CodecError>
+            let err = CodecError::from_codec(ImageFormat::Png, whereat::At::wrap(envelope()));
+            assert!(
+                matches!(err, CodecError::Stopped(r) if r == reason),
+                "At<CodecError> expected Stopped({reason:?}), got {err:?}"
+            );
+
+            // Bare zencodec::CodecError
+            let err = CodecError::from_codec(ImageFormat::Png, envelope());
+            assert!(
+                matches!(err, CodecError::Stopped(r) if r == reason),
+                "CodecError expected Stopped({reason:?}), got {err:?}"
+            );
+
+            // Box<At<zencodec::CodecError>> (Box::source() skips past the boxed envelope)
+            let boxed_at: Box<dyn core::error::Error + Send + Sync> =
+                Box::new(Box::new(whereat::At::wrap(envelope())));
+            let err = CodecError::from_codec_boxed(ImageFormat::Png, boxed_at);
+            assert!(
+                matches!(err, CodecError::Stopped(r) if r == reason),
+                "Box<At<CodecError>> expected Stopped({reason:?}), got {err:?}"
+            );
+
+            // At<Box<zencodec::CodecError>>
+            let at_boxed: Box<dyn core::error::Error + Send + Sync> =
+                Box::new(whereat::At::wrap(Box::new(envelope())));
+            let err = CodecError::from_codec_boxed(ImageFormat::Png, at_boxed);
+            assert!(
+                matches!(err, CodecError::Stopped(r) if r == reason),
+                "At<Box<CodecError>> expected Stopped({reason:?}), got {err:?}"
+            );
+
+            // Box<zencodec::CodecError>
+            let bare_boxed: Box<dyn core::error::Error + Send + Sync> =
+                Box::new(Box::new(envelope()));
+            let err = CodecError::from_codec_boxed(ImageFormat::Png, bare_boxed);
+            assert!(
+                matches!(err, CodecError::Stopped(r) if r == reason),
+                "Box<CodecError> expected Stopped({reason:?}), got {err:?}"
+            );
+
+            // StepError::Cancelled
+            let step: zencodec::decode::StepError<zencodec::decode::ErasedError> =
+                zencodec::decode::StepError::Cancelled(reason);
+            let err = CodecError::from_codec(ImageFormat::Png, step);
+            assert!(
+                matches!(err, CodecError::Stopped(r) if r == reason),
+                "StepError::Cancelled expected Stopped({reason:?}), got {err:?}"
+            );
+
+            // Nested boxed zencodecs::CodecError::Stopped
+            let nested: Box<dyn core::error::Error + Send + Sync> =
+                Box::new(Box::new(whereat::At::wrap(CodecError::Stopped(reason))));
+            let err = CodecError::from_codec_boxed(ImageFormat::Png, nested);
+            assert!(
+                matches!(err, CodecError::Stopped(r) if r == reason),
+                "Box<At<zencodecs::CodecError>> expected Stopped({reason:?}), got {err:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn from_codec_preserves_non_stop_errors_as_codec() {
+        let non_stop = zencodec::CodecError::new(
+            Some("test"),
+            zencodec::ErrorCategory::Image(zencodec::errors::ImageError::Malformed),
+        );
+        let err = CodecError::from_codec(ImageFormat::Png, whereat::At::wrap(non_stop));
+        assert!(matches!(
+            err,
+            CodecError::Codec {
+                format: ImageFormat::Png,
+                ..
+            }
+        ));
     }
 }

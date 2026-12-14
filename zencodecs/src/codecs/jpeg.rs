@@ -17,6 +17,17 @@ use rgb::{Rgb, Rgba};
 use whereat::at;
 use zencodec::decode::{Decode, DecodeJob as _, DecoderConfig as _};
 
+/// Map a native `zenjpeg` error to [`CodecError`], preserving cooperative stop
+/// reasons (`Cancelled` / `TimedOut`) via [`zencodec::errors::CategorizedError`].
+fn map_zenjpeg_error(error: zenjpeg::decoder::Error) -> CodecError {
+    if let zencodec::ErrorCategory::Stopped(reason) =
+        zencodec::errors::CategorizedError::category(&error)
+    {
+        return CodecError::Stopped(reason);
+    }
+    CodecError::from_codec(ImageFormat::Jpeg, error)
+}
+
 /// Probe JPEG metadata without decoding pixels.
 ///
 /// Uses `Permissive` strictness so we can extract dimensions and metadata from
@@ -28,7 +39,7 @@ pub(crate) fn probe_with_limits(data: &[u8], limits: Option<&Limits>) -> Result<
     }
     let info = config
         .read_info(data)
-        .map_err(|e| at!(CodecError::from_codec(ImageFormat::Jpeg, e)))?;
+        .map_err(|e| at!(map_zenjpeg_error(e)))?;
     Ok(jpeg_info_to_image_info(&info))
 }
 
@@ -221,6 +232,33 @@ fn uhdr_gamut_from_metadata(
     }
 }
 
+#[cfg(feature = "jpeg-ultrahdr")]
+fn uhdr_pixel_buf_from_vec(
+    data: alloc::vec::Vec<u8>,
+    width: u32,
+    height: u32,
+    layout: zenjpeg::ultrahdr::UhdrPixelFormat,
+    primaries: zenjpeg::ultrahdr::UhdrColorGamut,
+    transfer: zenjpeg::ultrahdr::UhdrColorTransfer,
+) -> Result<zenjpeg::ultrahdr::UhdrRawImage> {
+    let alpha = if layout.order().has_alpha_slot() {
+        zenpixels::AlphaMode::Straight
+    } else {
+        zenpixels::AlphaMode::None
+    };
+    let color = zenpixels::ColorSpace::rgb(
+        primaries,
+        transfer,
+        zenpixels::SignalRange::Full,
+        alpha,
+        None,
+    );
+    let fmt = zenpixels::PixelFormat::new(layout, color)
+        .map_err(|e| at!(CodecError::InvalidInput(alloc::format!("{e}"))))?;
+    zenpixels::PixelBuf::from_bytes(data, width, height, fmt)
+        .map_err(|e| at!(CodecError::InvalidInput(alloc::format!("{e}"))))
+}
+
 /// Decode UltraHDR JPEG to linear f32 RGBA HDR pixels.
 ///
 /// Encode linear f32 RGB pixels to UltraHDR JPEG.
@@ -237,10 +275,7 @@ pub(crate) fn encode_ultrahdr_rgb_f32(
     limits: Option<&Limits>,
     pulse: SharedPulse,
 ) -> Result<EncodeOutput> {
-    use ultrahdr_core::pixel_buffer_from_vec;
-    use zenjpeg::ultrahdr::{
-        GainMapConfig, ToneMapConfig, UhdrColorTransfer, UhdrPixelFormat, encode_ultrahdr,
-    };
+    use zenjpeg::ultrahdr::{GainMapConfig, UhdrColorTransfer, UhdrPixelFormat, encode_ultrahdr};
 
     let stop_token: &dyn enough::Stop = &pulse;
     let width = img.width() as u32;
@@ -267,15 +302,14 @@ pub(crate) fn encode_ultrahdr_rgb_f32(
         rgba_data.extend_from_slice(&1.0f32.to_le_bytes()); // alpha = 1.0
     }
 
-    let hdr = pixel_buffer_from_vec(
+    let hdr = uhdr_pixel_buf_from_vec(
         rgba_data,
         width,
         height,
         UhdrPixelFormat::RGBAF32,
         uhdr_gamut_from_metadata(metadata)?,
         UhdrColorTransfer::Linear,
-    )
-    .map_err(|e| at!(CodecError::from_codec(ImageFormat::Jpeg, e)))?;
+    )?;
 
     let enc = build_encoding(quality, None, codec_config);
     let gm_quality = gainmap_quality.unwrap_or(75.0);
@@ -283,12 +317,11 @@ pub(crate) fn encode_ultrahdr_rgb_f32(
     let jpeg_data = encode_ultrahdr(
         &hdr,
         &GainMapConfig::default(),
-        &ToneMapConfig::default(),
         enc.inner(),
         gm_quality,
         stop_token,
     )
-    .map_err(|e| at!(CodecError::from_codec(ImageFormat::Jpeg, e)))?;
+    .map_err(|e| at!(map_zenjpeg_error(e)))?;
 
     Ok(EncodeOutput::new(jpeg_data, ImageFormat::Jpeg))
 }
@@ -307,10 +340,7 @@ pub(crate) fn encode_ultrahdr_rgba_f32(
     limits: Option<&Limits>,
     pulse: SharedPulse,
 ) -> Result<EncodeOutput> {
-    use ultrahdr_core::pixel_buffer_from_vec;
-    use zenjpeg::ultrahdr::{
-        GainMapConfig, ToneMapConfig, UhdrColorTransfer, UhdrPixelFormat, encode_ultrahdr,
-    };
+    use zenjpeg::ultrahdr::{GainMapConfig, UhdrColorTransfer, UhdrPixelFormat, encode_ultrahdr};
 
     let stop_token: &dyn enough::Stop = &pulse;
     let width = img.width() as u32;
@@ -327,15 +357,14 @@ pub(crate) fn encode_ultrahdr_rgba_f32(
     let (buf, _, _) = img.to_contiguous_buf();
     let rgba_bytes: &[u8] = bytemuck::cast_slice(buf.as_ref());
 
-    let hdr = pixel_buffer_from_vec(
+    let hdr = uhdr_pixel_buf_from_vec(
         rgba_bytes.to_vec(),
         width,
         height,
         UhdrPixelFormat::RGBAF32,
         uhdr_gamut_from_metadata(metadata)?,
         UhdrColorTransfer::Linear,
-    )
-    .map_err(|e| at!(CodecError::from_codec(ImageFormat::Jpeg, e)))?;
+    )?;
 
     let enc = build_encoding(quality, None, codec_config);
     let gm_quality = gainmap_quality.unwrap_or(75.0);
@@ -343,12 +372,11 @@ pub(crate) fn encode_ultrahdr_rgba_f32(
     let jpeg_data = encode_ultrahdr(
         &hdr,
         &GainMapConfig::default(),
-        &ToneMapConfig::default(),
         enc.inner(),
         gm_quality,
         stop_token,
     )
-    .map_err(|e| at!(CodecError::from_codec(ImageFormat::Jpeg, e)))?;
+    .map_err(|e| at!(map_zenjpeg_error(e)))?;
 
     Ok(EncodeOutput::new(jpeg_data, ImageFormat::Jpeg))
 }
@@ -368,7 +396,6 @@ pub(crate) fn encode_with_precomputed_gainmap(
     source_metadata: &zencodec::Metadata,
     pulse: SharedPulse,
 ) -> Result<EncodeOutput> {
-    use ultrahdr_core::pixel_buffer_from_vec;
     use zenjpeg::ultrahdr::{
         GainMapEncodingFormat, UhdrColorTransfer, UhdrPixelFormat, encode_with_gainmap_metadata,
     };
@@ -384,15 +411,14 @@ pub(crate) fn encode_with_precomputed_gainmap(
         }
     };
 
-    let sdr = pixel_buffer_from_vec(
+    let sdr = uhdr_pixel_buf_from_vec(
         sdr_pixels.to_vec(),
         width,
         height,
         pixel_format,
         uhdr_gamut_from_metadata(Some(source_metadata))?,
         UhdrColorTransfer::Srgb,
-    )
-    .map_err(|e| at!(CodecError::from_codec(ImageFormat::Jpeg, e)))?;
+    )?;
 
     let enc = build_encoding(quality, None, codec_config);
 
@@ -407,7 +433,7 @@ pub(crate) fn encode_with_precomputed_gainmap(
         &zencodec::MetadataPolicy::PreserveExact,
         stop_token,
     )
-    .map_err(|e| at!(CodecError::from_codec(ImageFormat::Jpeg, e)))?;
+    .map_err(|e| at!(map_zenjpeg_error(e)))?;
 
     Ok(EncodeOutput::new(out, ImageFormat::Jpeg))
 }
@@ -576,6 +602,90 @@ mod metadata_retention_tests {
                 .decode_gain_map()
                 .unwrap();
             assert!(gm.is_some());
+        }
+    }
+
+    #[cfg(feature = "jpeg-ultrahdr")]
+    #[test]
+    fn ultrahdr_encode_preserves_stop_reason() {
+        use enough::StopReason;
+
+        struct FixedStop(StopReason);
+        impl enough::Stop for FixedStop {
+            fn check(&self) -> core::result::Result<(), StopReason> {
+                Err(self.0)
+            }
+        }
+
+        let hdr_rgb = alloc::vec![rgb::Rgb { r: 1.0f32, g: 0.5, b: 0.25 }; 16 * 16];
+        let hdr_rgba = alloc::vec![
+            rgb::Rgba {
+                r: 1.0f32,
+                g: 0.5,
+                b: 0.25,
+                a: 1.0
+            };
+            16 * 16
+        ];
+        let sdr = alloc::vec![128u8; 16 * 16 * 3];
+        let gain_map = crate::gainmap::GainMap {
+            width: 4,
+            height: 4,
+            channels: 1,
+            data: alloc::vec![128; 16],
+        };
+        let params = crate::gainmap::GainMapMetadata::sdr_to_hdr_stops(2.0).unwrap();
+
+        for reason in [StopReason::TimedOut, StopReason::Cancelled] {
+            let pulse = SharedPulse::new(zencodec::how_far::StopOnly::new(FixedStop(reason)));
+
+            let err = encode_ultrahdr_rgb_f32(
+                imgref::Img::new(&hdr_rgb, 16, 16),
+                Some(85.0),
+                Some(75.0),
+                None,
+                None,
+                None,
+                pulse.clone(),
+            )
+            .unwrap_err();
+            assert!(
+                matches!(err.error(), CodecError::Stopped(r) if *r == reason),
+                "encode_ultrahdr_rgb_f32 expected Stopped({reason:?}), got {err:?}"
+            );
+
+            let err = encode_ultrahdr_rgba_f32(
+                imgref::Img::new(&hdr_rgba, 16, 16),
+                Some(85.0),
+                Some(75.0),
+                None,
+                None,
+                None,
+                pulse.clone(),
+            )
+            .unwrap_err();
+            assert!(
+                matches!(err.error(), CodecError::Stopped(r) if *r == reason),
+                "encode_ultrahdr_rgba_f32 expected Stopped({reason:?}), got {err:?}"
+            );
+
+            let err = encode_with_precomputed_gainmap(
+                &sdr,
+                16,
+                16,
+                3,
+                Some(85.0),
+                None,
+                &gain_map,
+                &params,
+                &Metadata::none(),
+                pulse,
+            )
+            .unwrap_err();
+            assert!(
+                matches!(err.error(), CodecError::Stopped(r) if *r == reason),
+                "encode_with_precomputed_gainmap expected Stopped({reason:?}), got {err:?}"
+            );
         }
     }
 }

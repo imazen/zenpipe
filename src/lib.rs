@@ -10,7 +10,7 @@
 //!
 //! # Feature: `std` (default)
 //!
-//! Enables zenfilters (photo filters) and moxcms (ICC color management).
+//! Enables zenfilters (photo filters) and lcms (ICC color management).
 //! Without `std`, the core pipeline works in `no_std + alloc`: resize,
 //! blend, codec bridge, animation, format conversion, limits.
 
@@ -124,9 +124,9 @@ pub use zenpixels_convert::{
 // Re-export cancellation types.
 pub use enough::{Stop, Unstoppable};
 
-// Re-export CMS types (std only — moxcms requires std).
+// Re-export CMS types (std only — the CMS backend requires std).
 #[cfg(feature = "std")]
-pub use zenpixels_convert::MoxCms;
+pub use zenpixels_convert::Lcms;
 #[cfg(feature = "std")]
 pub use zenpixels_convert::cms::{CmsBackend, CmsTransform};
 

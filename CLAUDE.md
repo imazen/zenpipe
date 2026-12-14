@@ -102,18 +102,20 @@ sources`.
   decoded channel precision. The native regression compares expanded pixels
   against an independent PNG reader; `just checked-transcode-async-check`.
 
-### Windows session-cache benchmark stack overflow (2026-10-19)
+### Windows session-cache benchmark stack overflow (#104, fixed)
 
-Both Windows x64 and ARM64 full test jobs abort in the debug all-target
-`session_cache` benchmark after JPEG generation and zenbench calibration,
-with `STATUS_STACK_OVERFLOW`. This occurs at both 47695c06 and 5adaa204;
-the overflowing stack frame has not been identified. Track the finding in
-[issue 104](https://github.com/imazen/zenpipe/issues/104). No test, workload,
-stack-size setting or expectation was changed to bypass it.
+Root cause: `PipelineGraph::compile_node_inner` (147 KiB/frame in debug builds)
+and `PipelineGraph::estimate_node` (17 KiB/frame) were recursive giant `match`
+functions over all 22 `NodeOp` variants, so even a 5-node pipeline consumed
+>720 KiB on Linux and overflowed Windows' 1 MiB main-thread stack in debug
+`session_cache` runs. `PipelineGraph` now compiles and estimates iteratively
+with an explicit heap work stack, boxed `GraphNode` ops, and `#[inline(never)]`
+per-op leaf helpers, removing the 8 MiB worker-thread workaround from
+`benches/session_cache.rs`. Regression coverage lives in `tests/session_stack.rs`.
 
 
-- 2026-10-19: the locked AVIF cohort loses Display-P3 primaries in `metadata_conformance::cicp_color_signaling_without_matrix` (12/13/0/full becomes 2/13/6/full). The unchanged test passes against the current-main encoder/decoder cohort with 12/13/6/full. The responsible dependency has not been isolated; [zenpipe issue 103](https://github.com/imazen/zenpipe/issues/103) tracks the pin refresh.
-- 2026-10-19: floating-point HDR input to TIFF fails with the default integer predictor on both one-shot and streaming paths. The 264-cell streaming matrix retains this failing case; [zenextras issue 52](https://github.com/imazen/zenextras/issues/52) tracks the codec fix.
+- Fixed (#103): AVIF Display-P3 CICP primaries in `metadata_conformance::cicp_color_signaling_without_matrix` pass at pinned `zenavif` `b19c38b9` (12/13/6/full) and are gated in CI by the `avif-decode` job (`just test-avif-decode`).
+- Fixed (zenextras#52): floating-point HDR input to TIFF succeeds with pinned `zentiff` `f4764dfe` (`Hdr/rgb8 -> Tiff` passes one-shot & streaming with byte-identical output), and CI's `transcode_matrix` leg now enables `std,cms,jpeg,png,webp,gif,gif-zenquant,tiff,bitmaps-bmp,bitmaps-qoi,bitmaps-tga,bitmaps-hdr` (220/220 cells — previously the leg ran 0 tests because `zencodecs` has `default = []`). Note: adding `jxl-encode,jxl-decode` hits a separate upstream `zenjxl-decoder` default security limit on `Hdr/rgb8 -> Jxl` (`bits_per_sample is 32, limit is 16`).
 
 - Fixed during metadata integration: the operation catalog still called the legacy
   unsupported-timing checker for GIF after its adapter gained rational timing.
@@ -145,23 +147,19 @@ stack-size setting or expectation was changed to bypass it.
   enables `std,pdf-decode` for the PDF regression. Records are in
   `benchmarks/arm_audit_2026-09-06/`.
 
-- **AVIF decode is not covered by CI here.** No job in `ci.yml` enables
-  `avif-decode` (the widest feature list, in the `zencodecs` leg, stops at
-  `raw-decode-gainmap`), and every real AVIF decode test is `#[ignore]`d —
-  `corpus_avif_decode_valid` / `corpus_avif_invalid_no_panic` need
-  `codec-corpus` (network on first run), and the three
-  `avif_hdr_fixture_*` tests need `/mnt/v/input/`. So a decoder change lands
-  here silently. Run them by hand:
-  ```
-  cargo test -p zencodecs --no-default-features \
-    --features std,cms,avif-decode,jpeg,webp,png,gif,gif-zenquant,png-zenquant \
-    --test corpus -- --ignored avif
-  ```
-- **zenavif is pinned to main `5e493d39`** (rav1d-safe `dfd01e32`) since
-  2026-10-15. The earlier hold at `11033c95` / rav1d-safe `140f9145` was for
-  an aarch64 film-grain panic (rav1d-safe#526, closed 2026-09-06); the command
-  above passes at the new pin on aarch64. Keep every zenavif rev in the repo
-  equal (`just check-pins`), and re-run the command when moving it.
+- **AVIF decode is covered by CI (`avif-decode` job via `just test-avif-decode`).**
+  It fetches the three pinned, SHA-256-verified libavif fixtures
+  (`scripts/setup-gainmap-fixtures.sh`, including `seine_hdr_gainmap_srgb.avif`)
+  and runs `avif_capability` (with the three 10-bit PQ HDR fixture tests
+  un-ignored), `gainmap_integration`, `metadata_conformance` (gating #103
+  Display-P3 CICP primaries), and `corpus` AVIF decode vectors
+  (`corpus_avif_decode_valid` and `corpus_avif_invalid_no_panic`, cached via
+  `codec-corpus`). `avif_exif_round_trip_preserves_blob` (EXIF Orientation tag
+  reconciled `6 -> 1` by `orient_fit`) and `corpus_avif_roundtrip` (`CmsRequired`
+  on an ICC-tagged input in `imageflow/test_inputs`) remain `#[ignore]`d.
+- **zenavif is pinned to main `b19c38b9`** (rav1d-safe `1c1377c4`). Keep every
+  zenavif rev in the repo equal (`just check-pins`), and run `just test-avif-decode`
+  when moving it.
 
 Two 2026-07-11 fix waves (009c7938..f7d1900d, then c75ca304..) closed the
 original list — animation per-frame routing, matte flatten, the two-engine
@@ -211,17 +209,23 @@ threading, hdr directives, compat security. Verified remaining:
   layout other than the encoder's (zenwebp renders an opaque lossy animation as
   RGB8) panicked in `FrameSink`. Each frame now converts to the encoder's
   format. Evidence: `benchmarks/pulse_animation_qualify_2026-10-28.md`.
-- Open (#111): `zencodecs::transcode()` is still-only. Given a multi-frame
-  source, it encodes the first frame and drops the rest without reporting it.
-  Nothing changes until an API proposal is reviewed.
+- Partially addressed (#111): `zencodecs::transcode()` remains still-only, now
+  refusing all non-`Single` `ImageSequence` inputs (`Animation`, `Multi`, and
+  future variants) by default (`AnimationPolicy::Refuse`) and reporting the
+  source sequence on `TranscodeOutput::source_sequence` under
+  `AnimationPolicy::FirstFrame`. Full animated transcode awaits API review of
+  `docs/animated-transcode-proposal.md`.
 - Fixed (2026-12-14): `imageflow-compat` (`std,imageflow-compat,nodes-jpeg,nodes-png`
   lib + tests) updated to zenpixels 0.6 / zenjpeg accessors and cleared all 65
   pre-existing strict-Clippy lints across `src/imageflow_compat/*`.
-- Open: four `zencodecs/tests/stop_and_limits.rs` tests are ignored with the
-  reason "PNG codec adapter not yet wired into zencodecs", yet pass with
-  `--ignored`. The attributes stay until reviewed.
-- Open: `PipeError::Cancelled` carries no stop reason. A caller's `TimedOut`
-  and a codec's typed stop error are lost.
+- Fixed (2026-12-14): un-ignored the four PNG tests in
+  `zencodecs/tests/stop_and_limits.rs` (`stop_decode_png`, `stop_encode_png`,
+  `limits_decode_png_pixels`, `limits_encode_png_memory`) under
+  `#[cfg(feature = "png")]`, verified typed `Stopped(Cancelled)` /
+  `LimitExceeded` errors, and enabled PNG in `roundtrip_all_codecs_no_stop`.
+- Fixed: `PipeError::Cancelled` was replaced by `PipeError::Stopped(enough::StopReason)`
+  and stop reasons (`TimedOut` vs `Cancelled` vs boxed codec stop envelopes and
+  native `zenjpeg`/`zenfilters` paths) are preserved end to end.
 - Unmeasured: stop latency. Every `zencodecs/tests/stop_latency.rs` test is an
   `#[ignore]` benchmark (`just stop-latency` runs them). They used to count any
   error as a stop; they now report only a stop as one, with its reason.
