@@ -38,8 +38,9 @@ identity-copy fast path. Its native coefficient transform currently accepts only
 cancellation; the adapter does not promise progress reports. Zenfilters exposes
 `Pipeline::apply_with_pulse` and `apply_planar_with_pulse`; cancellation retains
 its reason and may leave partially filtered output. Their old Stop methods are
-deprecated compatibility entry points. Existing `PipeError::Cancelled` still
-loses the native stop reason; changing that error contract remains open.
+deprecated compatibility entry points. `PipeError::Stopped(enough::StopReason)`
+carries the stop reason (`Cancelled` / `TimedOut`) end to end across pipeline
+execution, lossless JPEG transforms, filters, and codec wrappers.
 
 ## Qualification
 

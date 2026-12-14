@@ -18,17 +18,32 @@ MANIFESTS = (
 )
 INTERFACE_PACKAGES = ("zencodec", "zencodec-io", "zencodec-testkit", "zenmeta")
 URL = "https://github.com/imazen/zencodec"
+REGISTRY = "registry+https://github.com/rust-lang/crates.io-index"
 
 
 def check_graph(manifest, lock, expected):
+    """Validate one manifest + lockfile against expected source.
+
+    `expected` is either a 40-char git revision (git-patch mode) or `None`
+    (crates.io registry mode, where no manifest patches any interface package).
+    """
     errors = []
-    pin = manifest.get("patch", {}).get("crates-io", {}).get("zencodec", {})
-    if pin.get("git") != URL or pin.get("rev") != expected or "path" in pin:
-        errors.append("zencodec patch must use the production git revision")
+    patches = manifest.get("patch", {}).get("crates-io", {})
+    if expected is None:
+        for name in INTERFACE_PACKAGES:
+            if name in patches:
+                errors.append(f"{name} must not be patched when zencodec resolves from registry")
+    else:
+        pin = patches.get("zencodec", {})
+        if pin.get("git") != URL or pin.get("rev") != expected or "path" in pin:
+            errors.append("zencodec patch must use the production git revision")
+        for name in INTERFACE_PACKAGES:
+            companion = patches.get(name)
+            if companion is not None and (
+                companion.get("git") != URL or companion.get("rev") != expected or "path" in companion
+            ):
+                errors.append(f"{name} patch differs from production")
     for name in INTERFACE_PACKAGES:
-        companion = manifest.get("patch", {}).get("crates-io", {}).get(name)
-        if companion is not None and (companion.get("git") != URL or companion.get("rev") != expected or "path" in companion):
-            errors.append(f"{name} patch differs from production")
         packages = [p for p in lock["package"] if p["name"] == name]
         if name == "zencodec" and len(packages) != 1:
             errors.append("lock must contain exactly one zencodec package")
@@ -36,12 +51,16 @@ def check_graph(manifest, lock, expected):
             errors.append(f"lock contains duplicate {name} packages")
         for package in packages:
             source = package.get("source", "")
-            if not source.startswith(f"git+{URL}?") or not source.endswith(f"#{expected}"):
+            if expected is None:
+                if source != REGISTRY:
+                    errors.append(f"{name} lock source differs from crates.io registry")
+            elif not source.startswith(f"git+{URL}?") or not source.endswith(f"#{expected}"):
                 errors.append(f"{name} lock source differs from production")
     return errors
 
 
 def self_test():
+    # Git-patch mode negative controls
     rev = "1" * 40
     manifest = {"patch": {"crates-io": {"zencodec": {"git": URL, "rev": rev}}}}
     lock = {"package": [{"name": "zencodec", "source": f"git+{URL}?rev={rev}#{rev}"}]}
@@ -52,7 +71,7 @@ def self_test():
     bad = copy.deepcopy(manifest)
     bad["patch"]["crates-io"]["zencodec"]["rev"] = "2" * 40
     assert check_graph(bad, lock, rev)
-    for source in (None, "registry+https://github.com/rust-lang/crates.io-index", f"git+{URL}?rev=old#old"):
+    for source in (None, REGISTRY, f"git+{URL}?rev=old#old"):
         bad = copy.deepcopy(lock)
         if source is None:
             del bad["package"][0]["source"]
@@ -69,6 +88,25 @@ def self_test():
         bad = copy.deepcopy(lock)
         bad["package"].append({"name": name, "source": f"git+{URL}?rev=old#old"})
         assert check_graph(manifest, bad, rev)
+
+    # Crates.io registry mode negative controls
+    reg_manifest = {"patch": {"crates-io": {}}}
+    reg_lock = {"package": [{"name": "zencodec", "source": REGISTRY}]}
+    assert not check_graph(reg_manifest, reg_lock, None)
+    for name in INTERFACE_PACKAGES:
+        bad = copy.deepcopy(reg_manifest)
+        bad["patch"]["crates-io"][name] = {"git": URL, "rev": rev}
+        assert check_graph(bad, reg_lock, None)
+    for source in (None, f"git+{URL}?rev={rev}#{rev}"):
+        bad = copy.deepcopy(reg_lock)
+        if source is None:
+            del bad["package"][0]["source"]
+        else:
+            bad["package"][0]["source"] = source
+        assert check_graph(reg_manifest, bad, None)
+    bad = copy.deepcopy(reg_lock)
+    bad["package"].append({"name": "zencodec", "source": f"git+{URL}?rev={rev}#{rev}"})
+    assert check_graph(reg_manifest, bad, None)
     print("streaming pin negative controls pass")
 
 
@@ -79,9 +117,13 @@ def main():
         self_test()
         return 0
     production = tomllib.loads((ROOT / MANIFESTS[0]).read_text())
-    expected = production["patch"]["crates-io"]["zencodec"]["rev"]
-    if len(expected) != 40 or any(c not in "0123456789abcdef" for c in expected):
-        raise ValueError("production zencodec revision must be a full commit hash")
+    prod_pin = production.get("patch", {}).get("crates-io", {}).get("zencodec")
+    if prod_pin is None:
+        expected = None
+    else:
+        expected = prod_pin["rev"]
+        if len(expected) != 40 or any(c not in "0123456789abcdef" for c in expected):
+            raise ValueError("production zencodec revision must be a full commit hash")
     failures = []
     for relative in MANIFESTS:
         path = ROOT / relative
@@ -94,7 +136,8 @@ def main():
                     errors.append(f"external sibling patch: {name}")
         failures.extend(f"{relative}: {error}" for error in errors)
         if not errors:
-            print(f"{relative}: one zencodec at {expected}")
+            desc = "crates.io registry" if expected is None else expected
+            print(f"{relative}: one zencodec at {desc}")
     for failure in failures:
         print(failure, file=sys.stderr)
     return int(bool(failures))

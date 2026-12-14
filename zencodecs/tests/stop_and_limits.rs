@@ -133,8 +133,8 @@ fn stop_decode_avif() {
     }
 }
 
+#[cfg(feature = "png")]
 #[test]
-#[ignore = "PNG codec adapter not yet wired into zencodecs"]
 fn stop_decode_png() {
     let data = encode_test_data(ImageFormat::Png, 256, 256);
     let result = DecodeRequest::new(&data)
@@ -142,13 +142,13 @@ fn stop_decode_png() {
             AlreadyStopped,
         )))
         .decode_full_frame();
+    let err = result.expect_err("PNG decode should fail with AlreadyStopped");
     assert!(
-        result.is_err(),
-        "PNG decode should fail with AlreadyStopped"
-    );
-    assert!(
-        is_cancelled(&result.unwrap_err()),
-        "PNG decode error should indicate cancellation"
+        matches!(
+            err.error(),
+            CodecError::Stopped(enough::StopReason::Cancelled)
+        ),
+        "PNG decode error should be CodecError::Stopped(Cancelled), got: {err:?}"
     );
 }
 
@@ -249,8 +249,8 @@ fn stop_encode_avif() {
     }
 }
 
+#[cfg(feature = "png")]
 #[test]
-#[ignore = "PNG codec adapter not yet wired into zencodecs"]
 fn stop_encode_png() {
     let img = rgb8_image(256, 256);
     let result = EncodeRequest::new(ImageFormat::Png)
@@ -258,13 +258,13 @@ fn stop_encode_png() {
             AlreadyStopped,
         )))
         .encode_full_frame_rgb8(img.as_ref());
+    let err = result.expect_err("PNG encode should fail with AlreadyStopped");
     assert!(
-        result.is_err(),
-        "PNG encode should fail with AlreadyStopped"
-    );
-    assert!(
-        is_cancelled(&result.unwrap_err()),
-        "PNG encode error should indicate cancellation"
+        matches!(
+            err.error(),
+            CodecError::Stopped(enough::StopReason::Cancelled)
+        ),
+        "PNG encode error should be CodecError::Stopped(Cancelled), got: {err:?}"
     );
 }
 
@@ -315,22 +315,21 @@ fn limits_decode_memory_admission() {
     let _ = DecodeRequest::new(&data).estimate().unwrap();
 }
 
+#[cfg(feature = "png")]
 #[test]
-#[ignore = "PNG codec adapter not yet wired into zencodecs"]
 fn limits_decode_png_pixels() {
+    use zencodec::CodecErrorExt as _;
     let data = encode_test_data(ImageFormat::Png, 256, 256);
     let limits = Limits::none().with_max_pixels(100);
     let result = DecodeRequest::new(&data)
         .with_limits(limits)
         .decode_full_frame();
+    let err = result.expect_err("PNG decode should fail with tight pixel limit");
     assert!(
-        result.is_err(),
-        "PNG decode should fail with tight pixel limit"
+        matches!(err.error(), CodecError::LimitExceeded(_)) || err.limit_exceeded().is_some(),
+        "PNG decode error should be a typed limit error, got: {err:?}"
     );
-    assert!(
-        is_limit_error(&result.unwrap_err()),
-        "PNG decode error should indicate limit exceeded"
-    );
+    assert!(is_limit_error(&err));
 }
 
 #[test]
@@ -497,22 +496,21 @@ fn limits_encode_webp_dimensions() {
     );
 }
 
+#[cfg(feature = "png")]
 #[test]
-#[ignore = "PNG codec adapter not yet wired into zencodecs"]
 fn limits_encode_png_memory() {
+    use zencodec::CodecErrorExt as _;
     let img = rgb8_image(256, 256);
     let limits = Limits::none().with_max_memory(1);
     let result = EncodeRequest::new(ImageFormat::Png)
         .with_limits(limits)
         .encode_full_frame_rgb8(img.as_ref());
+    let err = result.expect_err("PNG encode should fail with 1-byte memory limit");
     assert!(
-        result.is_err(),
-        "PNG encode should fail with 1-byte memory limit"
+        matches!(err.error(), CodecError::LimitExceeded(_)) || err.limit_exceeded().is_some(),
+        "PNG encode error should be a typed limit error, got: {err:?}"
     );
-    assert!(
-        is_limit_error(&result.unwrap_err()),
-        "PNG encode error should indicate limit exceeded"
-    );
+    assert!(is_limit_error(&err));
 }
 
 #[test]
@@ -600,11 +598,9 @@ fn generous_limits_still_work() {
 fn roundtrip_all_codecs_no_stop() {
     // Verify every codec can roundtrip without stop/limits interference
     #[allow(unused_mut)]
-    let mut formats = vec![
-        ImageFormat::Jpeg,
-        ImageFormat::WebP,
-        // ImageFormat::Png,  // PNG codec adapter not yet wired into zencodecs
-    ];
+    let mut formats = vec![ImageFormat::Jpeg, ImageFormat::WebP];
+    #[cfg(feature = "png")]
+    formats.push(ImageFormat::Png);
     #[cfg(feature = "avif-encode")]
     formats.push(ImageFormat::Avif);
     for format in formats {

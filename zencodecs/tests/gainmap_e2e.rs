@@ -7,7 +7,7 @@
 #![cfg(feature = "jpeg-ultrahdr")]
 
 use imgref::{ImgRef, ImgVec};
-use rgb::{Rgb, Rgba};
+use rgb::Rgb;
 use zencodecs::{DecodeRequest, DecodedGainMap, EncodeRequest, GainMapSource, ImageFormat};
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
@@ -73,26 +73,16 @@ fn reconstruct_hdr(
     channels: u8,
     display_boost: f32,
 ) -> Vec<u8> {
-    use zenjpeg::ultrahdr::{
-        HdrOutputFormat, UhdrColorGamut, UhdrColorTransfer, UhdrPixelFormat, Unstoppable,
-        apply_gainmap,
-    };
+    use zenjpeg::ultrahdr::{HdrOutputFormat, Unstoppable, apply_gainmap};
 
-    let pixel_format = match channels {
-        3 => UhdrPixelFormat::RGB8,
-        4 => UhdrPixelFormat::RGBA8,
+    let fmt = match channels {
+        3 => zenpixels::PixelFormat::RGB8_SRGB,
+        4 => zenpixels::PixelFormat::RGBA8_SRGB,
         _ => panic!("unsupported channels: {channels}"),
     };
 
-    let sdr = ultrahdr_core::pixel_buffer_from_vec(
-        base_bytes.to_vec(),
-        w,
-        h,
-        pixel_format,
-        UhdrColorGamut::Bt709,
-        UhdrColorTransfer::Srgb,
-    )
-    .expect("pixel buffer creation failed");
+    let sdr = zenpixels::PixelBuf::from_bytes(base_bytes.to_vec(), w, h, fmt)
+        .expect("pixel buffer creation failed");
 
     let hdr_result = apply_gainmap(
         &sdr,
@@ -104,6 +94,14 @@ fn reconstruct_hdr(
     )
     .expect("apply_gainmap failed");
 
+    assert_eq!(
+        hdr_result.format().layout(),
+        if channels == 4 {
+            zenpixels::SampleLayout::RGBAF32
+        } else {
+            zenpixels::SampleLayout::RGBF32
+        }
+    );
     hdr_result.as_view().as_strided().unwrap().0.to_vec()
 }
 
@@ -152,12 +150,13 @@ fn e2e_hdr_encode_decode_reconstruct_verify_values() {
     let (base_bytes, w, h) = sdr_bytes(output);
     let hdr_data = reconstruct_hdr(&gm, &base_bytes, w, h, 3, 4.0);
 
-    // Step 5: Verify HDR output properties
+    // Step 5: Verify HDR output properties (zenjpeg 0.9.0 preserves 3-channel
+    // RGBF32 when apply_gainmap is given an opaque RGB8 base).
     let f32_pixels: &[f32] = bytemuck::cast_slice(&hdr_data);
     assert_eq!(
         f32_pixels.len(),
-        w as usize * h as usize * 4,
-        "should be RGBA f32"
+        w as usize * h as usize * 3,
+        "should be RGB f32 for opaque RGB8 base"
     );
 
     // HDR should have values exceeding SDR range
@@ -375,7 +374,7 @@ fn e2e_no_gainmap_from_webp_encode_decode() {
 #[test]
 fn e2e_no_gainmap_from_gif_encode_decode() {
     let pixels = vec![
-        Rgba {
+        rgb::Rgba {
             r: 100u8,
             g: 150,
             b: 200,
@@ -419,8 +418,8 @@ fn e2e_gain_map_reconstruct_hdr_roundtrip() {
     let (base_bytes, w, h) = sdr_bytes(output);
     let hdr_data = reconstruct_hdr(&gm, &base_bytes, w, h, 3, 4.0);
 
-    // Should produce RGBA f32 output
-    assert_eq!(hdr_data.len(), w as usize * h as usize * 16);
+    // zenjpeg 0.9.0 preserves 3-channel RGB f32 (12 bytes/px) for opaque RGB8 base
+    assert_eq!(hdr_data.len(), w as usize * h as usize * 12);
 
     // HDR values should exceed SDR range
     let f32_pixels: &[f32] = bytemuck::cast_slice(&hdr_data);

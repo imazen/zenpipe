@@ -34,7 +34,7 @@ fn as_srgb8(buf: PixelBuf, origin: ColorOrigin) -> Vec<u8> {
             .with_transfer(Transfer::Srgb)
             .unwrap(),
     };
-    let policy = ConvertPolicy::permissive().with_cms(Arc::new(zenpixels_convert::cms::MoxCms));
+    let policy = ConvertPolicy::permissive().with_cms(Arc::new(zenpixels_convert::cms::Lcms));
     let plan = OutputPlan::build(
         buf.format(),
         &dst,

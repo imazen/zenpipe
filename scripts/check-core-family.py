@@ -30,6 +30,7 @@ import sys
 import tomllib
 
 REQUIRED_PATCHES = ("zencodec", "zencodec-io", "zencodec-coroutine", "zenmeta")
+REGISTRY = "registry+https://github.com/rust-lang/crates.io-index"
 FAMILY = REQUIRED_PATCHES + (
     "zencodec-testkit",
     "zencodec-media",
@@ -56,7 +57,14 @@ def family_sources(lock_path):
 
 
 def declared_source(root):
-    """Require one explicit core source in every portable consumer manifest."""
+    """Require one consistent core source in every portable consumer manifest.
+
+    Supports two clean modes:
+      - Registry mode: no manifest patches any core-family crate; every lockfile
+        resolves the family from crates.io (`REGISTRY`).
+      - Git-patch mode: every manifest patches `REQUIRED_PATCHES` (and any
+        optional family members it patches) to the same explicit `git` + `rev`.
+    """
     problems = []
     expected = None
     for relative in GRAPH_ROOTS:
@@ -67,7 +75,19 @@ def declared_source(root):
         except (OSError, tomllib.TOMLDecodeError) as error:
             problems.append(f"{manifest}: cannot read core patches: {error}")
             continue
-        core = patches.get("zencodec", {})
+        core = patches.get("zencodec")
+        if core is None:
+            source = REGISTRY
+            if expected is None:
+                expected = source
+            elif source != expected:
+                problems.append(f"{manifest}: declared core differs from {expected}")
+            for name in FAMILY:
+                if name in patches:
+                    problems.append(
+                        f"{manifest}: {name} is patched while zencodec resolves from registry"
+                    )
+            continue
         if not isinstance(core, dict) or not core.get("git") or not core.get("rev"):
             problems.append(f"{manifest}: zencodec needs an explicit git revision")
             continue
@@ -127,6 +147,8 @@ def lock_text(entries):
 
 
 def manifest_text(revision="aaaa"):
+    if revision is None:
+        return "[patch.crates-io]\n"
     patches = "\n".join(
         f'{name} = {{ git = "https://github.com/imazen/zencodec", rev = "{revision}" }}'
         for name in REQUIRED_PATCHES
@@ -146,17 +168,20 @@ def self_test(workdir):
     a = "git+https://github.com/imazen/zencodec?rev=aaaa#aaaa"
     b = "git+https://github.com/imazen/zencodec?rev=bbbb#bbbb"
     cases = [
-        ("one family everywhere", [("zencodec", a), ("zenmeta", a)], [("zencodec", a)], True),
-        ("two zencodec copies", [("zencodec", a), ("zencodec", b)], [("zencodec", a)], False),
-        ("family split in one graph", [("zencodec", a), ("zenmeta", b)], [("zencodec", a)], False),
-        ("graphs disagree", [("zencodec", a)], [("zencodec", b)], False),
-        ("no family at all", [("other", a)], [("other", a)], True),
+        ("one family everywhere (git)", [("zencodec", a), ("zenmeta", a)], [("zencodec", a)], "aaaa", True),
+        ("one family everywhere (registry)", [("zencodec", REGISTRY), ("zenmeta", REGISTRY)], [("zencodec", REGISTRY)], None, True),
+        ("two zencodec copies", [("zencodec", a), ("zencodec", b)], [("zencodec", a)], "aaaa", False),
+        ("two zencodec copies (registry+git)", [("zencodec", REGISTRY), ("zencodec", a)], [("zencodec", REGISTRY)], None, False),
+        ("family split in one graph", [("zencodec", a), ("zenmeta", b)], [("zencodec", a)], "aaaa", False),
+        ("registry declared, git lock", [("zencodec", a)], [("zencodec", REGISTRY)], None, False),
+        ("graphs disagree", [("zencodec", a)], [("zencodec", b)], "aaaa", False),
+        ("no family at all", [("other", a)], [("other", a)], "aaaa", True),
     ]
     ok = True
-    for index, (name, first, rest, want) in enumerate(cases):
+    for index, (name, first, rest, rev, want) in enumerate(cases):
         root = workdir / f"case-{index}"
         shutil.rmtree(root, ignore_errors=True)
-        write_case(root, first, rest)
+        write_case(root, first, rest, rev)
         problems, _ = check(root)
         got = not problems
         ok &= got == want
@@ -165,10 +190,12 @@ def self_test(workdir):
         ("consistent stale locks", "bbbb", None),
         ("declared family split", "aaaa", "split"),
         ("missing declared patch", "aaaa", "missing"),
+        ("stray patch in registry mode", None, "stray"),
     )
     for index, (name, revision, mutation) in enumerate(manifest_cases):
         root = workdir / f"manifest-{index}"
-        write_case(root, [("zencodec", a)], [("zencodec", a)], revision)
+        src = REGISTRY if revision is None else a
+        write_case(root, [("zencodec", src)], [("zencodec", src)], revision)
         manifest = root / "fuzz/Cargo.toml"
         text = manifest.read_text()
         if mutation == "split":
@@ -178,6 +205,8 @@ def self_test(workdir):
             )
         elif mutation == "missing":
             text = "\n".join(line for line in text.splitlines() if not line.startswith("zenmeta ="))
+        elif mutation == "stray":
+            text += 'zenmeta = { git = "https://github.com/imazen/zencodec", rev = "aaaa" }\n'
         manifest.write_text(text)
         problems, _ = check(root)
         ok &= bool(problems)

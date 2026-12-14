@@ -6,7 +6,7 @@ use zencodec::{
 };
 use zencodecs::checked_transcode::TranscodeRequest;
 use zenpixels::PixelFormat;
-use zenpixels_convert::{ConvertPolicy, cms::MoxCms};
+use zenpixels_convert::{ConvertPolicy, cms::Lcms};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args_os().skip(1);
@@ -21,7 +21,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_decoder(zenpng::PngDecoderConfig::new())
         .with_encoder(zenpng::PngEncoderConfig::new());
     let request = TranscodeRequest::new(ImageFormat::Png)
-        .with_cms(Arc::new(MoxCms))
+        .with_cms(Arc::new(Lcms))
         .with_output(PixelFormat::RGB8_SRGB, ConvertPolicy::lossless())
         .with_metadata(MetadataTransfer::DiscardDescriptive);
     let mut policy = PolicySet::new()

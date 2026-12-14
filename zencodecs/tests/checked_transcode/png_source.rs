@@ -161,7 +161,7 @@ fn png_profile_conversion_matches_separate_cms_and_drops_reported_descriptions()
         ),
     )
     .unwrap();
-    let cms = MoxCms
+    let cms = Lcms
         .build_transform(&src_fmt, &zenpixels::formats::RGB8_SRGB, None)
         .unwrap();
     let mut expected = vec![0; 7 * 5 * 3];

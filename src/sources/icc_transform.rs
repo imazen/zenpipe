@@ -1,16 +1,16 @@
 //! Streaming ICC profile transform source.
 //!
 //! Applies an ICC-to-ICC color conversion row-by-row using any
-//! [`CmsBackend`] backend (default: moxcms via `std` feature).
+//! [`CmsBackend`] backend (default: lcms via `std` feature).
 //!
 //! # Usage
 //!
 //! ```ignore
 //! use zenpipe::sources::IccTransformSource;
-//! use zenpixels_convert::MoxCms;
+//! use zenpixels_convert::Lcms;
 //! use zenpixels_convert::cms::CmsBackend;
 //!
-//! let source = IccTransformSource::new(upstream, &src_icc, &dst_icc, &MoxCms)?;
+//! let source = IccTransformSource::new(upstream, &src_icc, &dst_icc, &Lcms)?;
 //! ```
 
 use alloc::boxed::Box;
@@ -36,7 +36,7 @@ use crate::strip::Strip;
 ///
 /// The transform is created at construction time — no per-strip overhead
 /// beyond the row-level conversion. Works with any [`CmsBackend`]
-/// backend (moxcms, lcms2, etc.).
+/// backend (lcms, moxcms, etc.).
 ///
 /// # Format constraints
 ///

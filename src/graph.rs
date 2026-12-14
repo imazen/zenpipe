@@ -381,11 +381,11 @@ pub enum NodeOp {
     #[cfg(feature = "std")]
     Filter(zenfilters::Pipeline),
 
-    // === ICC color management (requires std for moxcms) ===
+    // === ICC color management (requires std for the CMS) ===
     /// Apply an ICC profile transform to the pixel data.
     ///
     /// Converts pixels from the source ICC profile's color space to the
-    /// destination ICC profile's color space, row-by-row via moxcms.
+    /// destination ICC profile's color space, row-by-row via lcms.
     /// The pixel format (layout, depth) is preserved — only color values change.
     ///
     /// Provide the raw ICC profile bytes for source and destination.
@@ -526,7 +526,7 @@ pub enum NodeOp {
 }
 
 struct GraphNode {
-    op: Option<NodeOp>,
+    op: Option<Box<NodeOp>>,
 }
 
 struct Edge {
@@ -577,7 +577,9 @@ impl PipelineGraph {
     /// Add a node and return its ID.
     pub fn add_node(&mut self, op: NodeOp) -> NodeId {
         let id = self.nodes.len();
-        self.nodes.push(GraphNode { op: Some(op) });
+        self.nodes.push(GraphNode {
+            op: Some(Box::new(op)),
+        });
         id
     }
 
@@ -599,7 +601,7 @@ impl PipelineGraph {
         let output_count = self
             .nodes
             .iter()
-            .filter(|n| matches!(&n.op, Some(NodeOp::Output)))
+            .filter(|n| matches!(n.op.as_deref(), Some(NodeOp::Output)))
             .count();
         if output_count == 0 {
             return Err(at!(PipeError::Op("graph has no Output node".to_string())));
@@ -715,442 +717,129 @@ impl PipelineGraph {
         let output_id = self
             .nodes
             .iter()
-            .position(|n| matches!(&n.op, Some(NodeOp::Output)))
+            .position(|n| matches!(n.op.as_deref(), Some(NodeOp::Output)))
             .unwrap(); // safe: validate() ensures exactly one Output
 
         let mut estimate = ResourceEstimate::default();
-        let dims = self.estimate_node(output_id, source_info, &mut estimate, 0)?;
+        let dims = self.estimate_from_output(output_id, source_info, &mut estimate)?;
         estimate.output_width = dims.width;
         estimate.output_height = dims.height;
         estimate.output_format = dims.format;
         Ok(estimate)
     }
 
-    fn estimate_node(
+    /// Iteratively estimate resource usage from `output_id` backward through the DAG.
+    ///
+    /// Uses an explicit heap work stack instead of call-stack recursion so deep
+    /// graphs consume O(1) stack space even in unoptimized debug builds.
+    fn estimate_from_output(
         &self,
-        node_id: NodeId,
+        output_id: NodeId,
         source_info: &hashbrown::HashMap<NodeId, SourceInfo>,
         est: &mut ResourceEstimate,
-        depth: usize,
     ) -> crate::PipeResult<SourceInfo> {
-        if depth > MAX_GRAPH_DEPTH {
-            return Err(at!(PipeError::Op(alloc::format!(
-                "graph depth exceeds {MAX_GRAPH_DEPTH} at node {node_id}"
-            ))));
+        enum EstTask {
+            Enter(NodeId, usize),
+            Finish1(NodeId),
+            Finish2(NodeId),
         }
-        let op = self
-            .nodes
-            .get(node_id)
-            .and_then(|n| n.op.as_ref())
-            .ok_or_else(|| at!(PipeError::Op(alloc::format!("node {node_id} has no op"))))?;
 
-        match op {
-            NodeOp::Source => source_info.get(&node_id).cloned().ok_or_else(|| {
-                at!(PipeError::Op(alloc::format!(
-                    "no source info for node {node_id}"
-                )))
-            }),
+        let mut stack = alloc::vec![EstTask::Enter(output_id, 0)];
+        let mut results: Vec<SourceInfo> = Vec::new();
 
-            NodeOp::Output => {
-                let input_id = self.find_input(node_id, EdgeKind::Input)?;
-                self.estimate_node(input_id, source_info, est, depth + 1)
-            }
-
-            NodeOp::Crop { w, h, .. } => {
-                let input_id = self.find_input(node_id, EdgeKind::Input)?;
-                let upstream = self.estimate_node(input_id, source_info, est, depth + 1)?;
-                // Strip buffer for crop output
-                est.streaming_bytes += strip_mem(*w, &upstream.format);
-                Ok(SourceInfo {
-                    width: *w,
-                    height: *h,
-                    format: upstream.format,
-                })
-            }
-
-            NodeOp::Resize { w, h, .. } => {
-                let input_id = self.find_input(node_id, EdgeKind::Input)?;
-                let upstream = self.estimate_node(input_id, source_info, est, depth + 1)?;
-                // Cost-aware: f32 linear sources use ResizeF32Source (no u8 roundtrip).
-                let out_fmt = if upstream.format == format::RGBAF32_LINEAR {
-                    format::RGBAF32_LINEAR
-                } else {
-                    format::RGBA8_SRGB
-                };
-                // Resize ring buffer: kernel_height rows of input width
-                let kernel_rows = 16u64; // conservative for most filters
-                est.streaming_bytes += kernel_rows
-                    * upstream.width as u64
-                    * upstream.format.layout().bytes_per_pixel() as u64;
-                // Output strip buffer
-                est.streaming_bytes += strip_mem(*w, &out_fmt);
-                Ok(SourceInfo {
-                    width: *w,
-                    height: *h,
-                    format: out_fmt,
-                })
-            }
-
-            NodeOp::Constrain {
-                w,
-                h,
-                mode,
-                orientation,
-                ..
-            } => {
-                let input_id = self.find_input(node_id, EdgeKind::Input)?;
-                let upstream = self.estimate_node(input_id, source_info, est, depth + 1)?;
-                let (in_w, in_h) = if let Some(exif) = orientation {
-                    let o = zenlayout::Orientation::from_exif(*exif)
-                        .unwrap_or(zenlayout::Orientation::Identity);
-                    if o.swaps_axes() {
-                        (upstream.height, upstream.width)
-                    } else {
-                        (upstream.width, upstream.height)
+        while let Some(task) = stack.pop() {
+            match task {
+                EstTask::Enter(node_id, depth) => {
+                    if depth > MAX_GRAPH_DEPTH {
+                        return Err(at!(PipeError::Op(alloc::format!(
+                            "graph depth exceeds {MAX_GRAPH_DEPTH} at node {node_id}"
+                        ))));
                     }
-                } else {
-                    (upstream.width, upstream.height)
-                };
-                // Use zenlayout to compute output dimensions
-                let mut pipeline = zenlayout::Pipeline::new(in_w, in_h);
-                if let Some(exif) = orientation {
-                    pipeline = pipeline.auto_orient(*exif);
-                }
-                pipeline = pipeline.constrain(build_constraint(*mode, *w, *h));
-                let (ideal, request) = pipeline.plan().map_err(|e| {
-                    PipeError::Op(alloc::format!("estimate layout plan failed: {e}"))
-                })?;
-                let offer = zenlayout::DecoderOffer::full_decode(in_w, in_h);
-                let plan = ideal.finalize(&request, &offer);
-                let out_w = plan.canvas.width;
-                let out_h = plan.canvas.height;
-                // Resize ring buffer + output strip
-                let kernel_rows = 16u64;
-                est.streaming_bytes += kernel_rows
-                    * upstream.width as u64
-                    * upstream.format.layout().bytes_per_pixel() as u64;
-                est.streaming_bytes += strip_mem(out_w, &format::RGBA8_SRGB);
-                // Orient may need materialization
-                if orientation.is_some() {
-                    let o = zenlayout::Orientation::from_exif(orientation.unwrap())
-                        .unwrap_or(zenlayout::Orientation::Identity);
-                    if o.swaps_axes() {
-                        est.materializes = true;
-                        let mat = upstream.width as u64
-                            * upstream.height as u64
-                            * upstream.format.layout().bytes_per_pixel() as u64;
-                        est.materialization_bytes = est.materialization_bytes.max(mat);
+                    let op = self
+                        .nodes
+                        .get(node_id)
+                        .and_then(|n| n.op.as_deref())
+                        .ok_or_else(|| {
+                            at!(PipeError::Op(alloc::format!("node {node_id} has no op")))
+                        })?;
+
+                    match op {
+                        NodeOp::Source => {
+                            let info = source_info.get(&node_id).cloned().ok_or_else(|| {
+                                at!(PipeError::Op(alloc::format!(
+                                    "no source info for node {node_id}"
+                                )))
+                            })?;
+                            results.push(info);
+                        }
+                        NodeOp::Output => {
+                            let input_id = self.find_input(node_id, EdgeKind::Input)?;
+                            stack.push(EstTask::Enter(input_id, depth + 1));
+                        }
+                        NodeOp::LayoutComposite { .. } => {
+                            let fg_id = self.find_input(node_id, EdgeKind::Input)?;
+                            let bg_id = self.find_input(node_id, EdgeKind::Canvas)?;
+                            stack.push(EstTask::Finish2(node_id));
+                            stack.push(EstTask::Enter(bg_id, depth + 1));
+                            stack.push(EstTask::Enter(fg_id, depth + 1));
+                        }
+                        NodeOp::Composite { .. } => {
+                            let bg_id = self.find_input(node_id, EdgeKind::Canvas)?;
+                            let fg_id = self.find_input(node_id, EdgeKind::Input)?;
+                            stack.push(EstTask::Finish2(node_id));
+                            stack.push(EstTask::Enter(fg_id, depth + 1));
+                            stack.push(EstTask::Enter(bg_id, depth + 1));
+                        }
+                        _ => {
+                            let input_id = self.find_input(node_id, EdgeKind::Input)?;
+                            stack.push(EstTask::Finish1(node_id));
+                            stack.push(EstTask::Enter(input_id, depth + 1));
+                        }
                     }
                 }
-                Ok(SourceInfo {
-                    width: out_w,
-                    height: out_h,
-                    format: format::RGBA8_SRGB,
-                })
-            }
-
-            NodeOp::Layout { plan, .. } => {
-                let input_id = self.find_input(node_id, EdgeKind::Input)?;
-                let upstream = self.estimate_node(input_id, source_info, est, depth + 1)?;
-                let out_w = plan.canvas.width;
-                let out_h = plan.canvas.height;
-                let kernel_rows = 16u64;
-                est.streaming_bytes += kernel_rows
-                    * upstream.width as u64
-                    * upstream.format.layout().bytes_per_pixel() as u64;
-                est.streaming_bytes += strip_mem(out_w, &format::RGBA8_SRGB);
-                // A size-preserving plan runs exactly (`exact_identity_layout`):
-                // an orientation other than a horizontal flip holds the
-                // trimmed frame and its turned copy.
-                let o = plan.remaining_orientation;
-                if plan.resize_is_identity
-                    && plan.effects.iter().all(|e| e.before_resize)
-                    && !o.is_identity()
-                    && o != zenlayout::Orientation::FlipH
-                {
-                    let input = plan
-                        .effects
-                        .iter()
-                        .rev()
-                        .find(|e| e.before_resize)
-                        .map_or((upstream.width, upstream.height), |e| {
-                            (e.output_dims.width, e.output_dims.height)
-                        });
-                    let (tw, th) = plan.trim.map_or(input, |t| (t.width, t.height));
-                    let frame = tw as u64
-                        * th as u64
-                        * format::RGBA8_SRGB.layout().bytes_per_pixel() as u64;
-                    est.materializes = true;
-                    est.materialization_bytes =
-                        est.materialization_bytes.max(frame.saturating_mul(2));
-                }
-                // Dimension effects (non-cardinal rotation, auto-deskew) run
-                // through `EffectSource`, which materializes its input and
-                // its output: two full frames of RGBA8 at the larger of the
-                // input / output dims (an Expand rotation grows the frame).
-                if !plan.effects.is_empty() {
-                    let (mut mw, mut mh) = (upstream.width, upstream.height);
-                    for e in &plan.effects {
-                        mw = mw.max(e.output_dims.width).max(e.input_dims.width);
-                        mh = mh.max(e.output_dims.height).max(e.input_dims.height);
-                    }
-                    let frame = mw as u64
-                        * mh as u64
-                        * format::RGBA8_SRGB.layout().bytes_per_pixel() as u64;
-                    est.materializes = true;
-                    est.materialization_bytes =
-                        est.materialization_bytes.max(frame.saturating_mul(2));
-                }
-                Ok(SourceInfo {
-                    width: out_w,
-                    height: out_h,
-                    format: format::RGBA8_SRGB,
-                })
-            }
-
-            NodeOp::LayoutComposite { plan, .. } => {
-                let fg_id = self.find_input(node_id, EdgeKind::Input)?;
-                let bg_id = self.find_input(node_id, EdgeKind::Canvas)?;
-                let fg = self.estimate_node(fg_id, source_info, est, depth + 1)?;
-                let bg = self.estimate_node(bg_id, source_info, est, depth + 1)?;
-                let out_w = plan.canvas.width.max(bg.width);
-                let out_h = plan.canvas.height.max(bg.height);
-                let kernel_rows = 16u64;
-                est.streaming_bytes +=
-                    kernel_rows * fg.width as u64 * fg.format.layout().bytes_per_pixel() as u64;
-                est.streaming_bytes += strip_mem(out_w, &format::RGBAF32_LINEAR_PREMUL);
-                Ok(SourceInfo {
-                    width: out_w,
-                    height: out_h,
-                    format: format::RGBAF32_LINEAR_PREMUL,
-                })
-            }
-
-            NodeOp::ResizeAdvanced(config) => {
-                let input_id = self.find_input(node_id, EdgeKind::Input)?;
-                let upstream = self.estimate_node(input_id, source_info, est, depth + 1)?;
-                let out_w = config.total_output_width();
-                let out_h = config.total_output_height();
-                let kernel_rows = 16u64;
-                est.streaming_bytes += kernel_rows
-                    * upstream.width as u64
-                    * upstream.format.layout().bytes_per_pixel() as u64;
-                est.streaming_bytes += strip_mem(out_w, &format::RGBA8_SRGB);
-                Ok(SourceInfo {
-                    width: out_w,
-                    height: out_h,
-                    format: format::RGBA8_SRGB,
-                })
-            }
-
-            NodeOp::Orient(_) | NodeOp::AutoOrient(_) => {
-                let input_id = self.find_input(node_id, EdgeKind::Input)?;
-                let upstream = self.estimate_node(input_id, source_info, est, depth + 1)?;
-                let orientation = match op {
-                    NodeOp::Orient(o) => *o,
-                    NodeOp::AutoOrient(exif) => zenlayout::Orientation::from_exif(*exif)
-                        .unwrap_or(zenlayout::Orientation::Identity),
-                    _ => unreachable!(),
-                };
-                let (out_w, out_h) = if orientation.swaps_axes() {
-                    (upstream.height, upstream.width)
-                } else {
-                    (upstream.width, upstream.height)
-                };
-                if !orientation.is_identity() {
-                    est.materializes = true;
-                    let mat = upstream.width as u64
-                        * upstream.height as u64
-                        * format::RGBA8_SRGB.layout().bytes_per_pixel() as u64;
-                    est.materialization_bytes = est.materialization_bytes.max(mat);
-                }
-                Ok(SourceInfo {
-                    width: out_w,
-                    height: out_h,
-                    format: format::RGBA8_SRGB,
-                })
-            }
-
-            NodeOp::PixelTransform(_) => {
-                let input_id = self.find_input(node_id, EdgeKind::Input)?;
-                let upstream = self.estimate_node(input_id, source_info, est, depth + 1)?;
-                // Strip buffer for transform output (format may change)
-                est.streaming_bytes += strip_mem(upstream.width, &upstream.format);
-                Ok(upstream)
-            }
-
-            NodeOp::Composite { .. } => {
-                let bg_id = self.find_input(node_id, EdgeKind::Canvas)?;
-                let fg_id = self.find_input(node_id, EdgeKind::Input)?;
-                let bg = self.estimate_node(bg_id, source_info, est, depth + 1)?;
-                let _fg = self.estimate_node(fg_id, source_info, est, depth + 1)?;
-                est.streaming_bytes += strip_mem(bg.width, &format::RGBAF32_LINEAR_PREMUL);
-                Ok(SourceInfo {
-                    width: bg.width,
-                    height: bg.height,
-                    format: format::RGBAF32_LINEAR_PREMUL,
-                })
-            }
-
-            #[cfg(feature = "std")]
-            NodeOp::Filter(pipeline) => {
-                let input_id = self.find_input(node_id, EdgeKind::Input)?;
-                let upstream = self.estimate_node(input_id, source_info, est, depth + 1)?;
-                if pipeline.has_neighborhood_filter() {
-                    let overlap = pipeline.max_neighborhood_radius(upstream.width, upstream.height);
-                    // Windowed filter: strip_height + 2*overlap rows
-                    let rows = 16u64 + 2 * overlap as u64;
-                    est.streaming_bytes += rows
-                        * upstream.width as u64
-                        * format::RGBAF32_LINEAR.layout().bytes_per_pixel() as u64;
-                }
-                est.streaming_bytes += strip_mem(upstream.width, &format::RGBAF32_LINEAR);
-                Ok(SourceInfo {
-                    width: upstream.width,
-                    height: upstream.height,
-                    format: format::RGBAF32_LINEAR,
-                })
-            }
-
-            #[cfg(feature = "std")]
-            NodeOp::IccTransform { .. } => {
-                let input_id = self.find_input(node_id, EdgeKind::Input)?;
-                let upstream = self.estimate_node(input_id, source_info, est, depth + 1)?;
-                est.streaming_bytes += strip_mem(upstream.width, &upstream.format);
-                Ok(upstream)
-            }
-
-            NodeOp::RemoveAlpha { .. } => {
-                let input_id = self.find_input(node_id, EdgeKind::Input)?;
-                let upstream = self.estimate_node(input_id, source_info, est, depth + 1)?;
-                let out_fmt = format::RGB8_SRGB;
-                // Short-circuit: no extra buffers needed when upstream
-                // already lacks alpha (matte compositing is skipped).
-                if !crate::format::format_has_alpha(&upstream.format) {
-                    return Ok(SourceInfo {
-                        width: upstream.width,
-                        height: upstream.height,
-                        format: out_fmt,
-                    });
-                }
-                est.streaming_bytes += strip_mem(upstream.width, &out_fmt);
-                Ok(SourceInfo {
-                    width: upstream.width,
-                    height: upstream.height,
-                    format: out_fmt,
-                })
-            }
-
-            NodeOp::AddAlpha => {
-                let input_id = self.find_input(node_id, EdgeKind::Input)?;
-                let upstream = self.estimate_node(input_id, source_info, est, depth + 1)?;
-                let out_fmt = format::RGBA8_SRGB;
-                est.streaming_bytes += strip_mem(upstream.width, &out_fmt);
-                Ok(SourceInfo {
-                    width: upstream.width,
-                    height: upstream.height,
-                    format: out_fmt,
-                })
-            }
-
-            NodeOp::Overlay {
-                width: ov_w,
-                height: ov_h,
-                format: ov_fmt,
-                ..
-            } => {
-                let input_id = self.find_input(node_id, EdgeKind::Input)?;
-                let upstream = self.estimate_node(input_id, source_info, est, depth + 1)?;
-                // Overlay image is held in memory
-                let ov_mem = *ov_w as u64 * *ov_h as u64 * ov_fmt.layout().bytes_per_pixel() as u64;
-                est.streaming_bytes += ov_mem;
-                est.streaming_bytes += strip_mem(upstream.width, &format::RGBAF32_LINEAR_PREMUL);
-                Ok(SourceInfo {
-                    width: upstream.width,
-                    height: upstream.height,
-                    format: format::RGBAF32_LINEAR_PREMUL,
-                })
-            }
-
-            NodeOp::ExpandCanvas {
-                left,
-                top,
-                right,
-                bottom,
-                ..
-            }
-            | NodeOp::ExtendCanvas {
-                left,
-                top,
-                right,
-                bottom,
-                ..
-            } => {
-                let input_id = self.find_input(node_id, EdgeKind::Input)?;
-                let upstream = self.estimate_node(input_id, source_info, est, depth + 1)?;
-                // Use checked_add so an estimate that would wrap u32 is rejected
-                // before downstream limit checks see an undercount (audit H7).
-                let new_w = upstream
-                    .width
-                    .checked_add(*left)
-                    .and_then(|v| v.checked_add(*right))
-                    .ok_or_else(|| {
-                        at!(PipeError::LimitExceeded(alloc::format!(
-                            "ExpandCanvas estimate width overflow: w={} left={left} right={right}",
-                            upstream.width
+                EstTask::Finish1(node_id) => {
+                    let upstream = results.pop().ok_or_else(|| {
+                        at!(PipeError::Op(alloc::format!(
+                            "missing upstream estimate for node {node_id}"
                         )))
                     })?;
-                let new_h = upstream
-                    .height
-                    .checked_add(*top)
-                    .and_then(|v| v.checked_add(*bottom))
-                    .ok_or_else(|| {
-                        at!(PipeError::LimitExceeded(alloc::format!(
-                            "ExpandCanvas estimate height overflow: h={} top={top} bottom={bottom}",
-                            upstream.height
+                    let op = self
+                        .nodes
+                        .get(node_id)
+                        .and_then(|n| n.op.as_deref())
+                        .ok_or_else(|| {
+                            at!(PipeError::Op(alloc::format!("node {node_id} has no op")))
+                        })?;
+                    results.push(estimate_unary_op(op, upstream, est)?);
+                }
+                EstTask::Finish2(node_id) => {
+                    let second = results.pop().ok_or_else(|| {
+                        at!(PipeError::Op(alloc::format!(
+                            "missing second estimate for node {node_id}"
                         )))
                     })?;
-                Ok(SourceInfo {
-                    width: new_w,
-                    height: new_h,
-                    format: upstream.format,
-                })
-            }
-
-            NodeOp::FillRect { .. } => {
-                let input_id = self.find_input(node_id, EdgeKind::Input)?;
-                let upstream = self.estimate_node(input_id, source_info, est, depth + 1)?;
-                est.materializes = true;
-                let mat = upstream.width as u64
-                    * upstream.height as u64
-                    * upstream.format.layout().bytes_per_pixel() as u64;
-                est.materialization_bytes = est.materialization_bytes.max(mat);
-                Ok(upstream)
-            }
-
-            // Worst case: dimensions unchanged, full materialization
-            NodeOp::CropWhitespace { .. } | NodeOp::Analyze(_) => {
-                let input_id = self.find_input(node_id, EdgeKind::Input)?;
-                let upstream = self.estimate_node(input_id, source_info, est, depth + 1)?;
-                est.materializes = true;
-                let mat = upstream.width as u64
-                    * upstream.height as u64
-                    * upstream.format.layout().bytes_per_pixel() as u64;
-                est.materialization_bytes = est.materialization_bytes.max(mat);
-                Ok(upstream)
-            }
-
-            NodeOp::Materialize { .. } => {
-                let input_id = self.find_input(node_id, EdgeKind::Input)?;
-                let upstream = self.estimate_node(input_id, source_info, est, depth + 1)?;
-                est.materializes = true;
-                let mat = upstream.width as u64
-                    * upstream.height as u64
-                    * upstream.format.layout().bytes_per_pixel() as u64;
-                est.materialization_bytes = est.materialization_bytes.max(mat);
-                Ok(upstream)
+                    let first = results.pop().ok_or_else(|| {
+                        at!(PipeError::Op(alloc::format!(
+                            "missing first estimate for node {node_id}"
+                        )))
+                    })?;
+                    let op = self
+                        .nodes
+                        .get(node_id)
+                        .and_then(|n| n.op.as_deref())
+                        .ok_or_else(|| {
+                            at!(PipeError::Op(alloc::format!("node {node_id} has no op")))
+                        })?;
+                    results.push(estimate_binary_op(op, first, second, est));
+                }
             }
         }
+
+        results.pop().ok_or_else(|| {
+            at!(PipeError::Op(
+                "graph estimation produced no output".to_string()
+            ))
+        })
     }
 
     /// Compile the graph into a single output [`Source`].
@@ -1167,10 +856,10 @@ impl PipelineGraph {
         let output_id = self
             .nodes
             .iter()
-            .position(|n| matches!(&n.op, Some(NodeOp::Output)))
+            .position(|n| matches!(n.op.as_deref(), Some(NodeOp::Output)))
             .unwrap();
 
-        self.compile_node(output_id, &mut sources, 0)
+        self.compile_from_output(output_id, &mut sources)
     }
 
     /// Compile with tracing enabled. Returns the pipeline source and collected trace.
@@ -1219,10 +908,10 @@ impl PipelineGraph {
         let output_id = self
             .nodes
             .iter()
-            .position(|n| matches!(&n.op, Some(NodeOp::Output)))
+            .position(|n| matches!(n.op.as_deref(), Some(NodeOp::Output)))
             .unwrap();
 
-        let source = self.compile_node(output_id, &mut sources, 0)?;
+        let source = self.compile_from_output(output_id, &mut sources)?;
         trace
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -1259,834 +948,272 @@ impl PipelineGraph {
     }
 
     fn peek_op(&self, id: NodeId) -> Option<&NodeOp> {
-        self.nodes[id].op.as_ref()
+        self.nodes[id].op.as_deref()
     }
 
-    fn take_op(&mut self, id: NodeId) -> crate::PipeResult<NodeOp> {
+    fn take_op(&mut self, id: NodeId) -> crate::PipeResult<Box<NodeOp>> {
         self.nodes[id]
             .op
             .take()
             .ok_or_else(|| at!(PipeError::Op(alloc::format!("node {id} already compiled"))))
     }
 
-    fn compile_node(
+    /// Iteratively compile the graph from `output_id` backward through the DAG.
+    ///
+    /// Uses an explicit heap work stack and `#[inline(never)]` per-operation leaf
+    /// helpers so compilation stack usage stays O(1) and well under the 1 MiB
+    /// Windows main-thread stack even in unoptimized debug builds (zenpipe#104).
+    fn compile_from_output(
         &mut self,
-        node_id: NodeId,
+        output_id: NodeId,
         sources: &mut hashbrown::HashMap<NodeId, Box<dyn Source>>,
-        depth: usize,
     ) -> crate::PipeResult<Box<dyn Source>> {
-        // Capture op metadata before it's consumed — only when tracer is active.
-        // Description is computed eagerly here (before take_op consumes it),
-        // but only when tracing is on — zero alloc when inactive.
         #[cfg(feature = "std")]
-        let trace_meta = if self.tracer.is_active() {
-            self.peek_op(node_id).map(|op| {
-                (
-                    crate::trace::node_op_name(op),
-                    crate::trace::node_op_description(op),
-                    crate::trace::node_op_materializes(op),
-                )
-            })
-        } else {
-            None
-        };
+        type TraceMeta = (&'static str, alloc::string::String, bool);
 
-        let result = self.compile_node_inner(node_id, sources, depth);
-
-        #[cfg(feature = "std")]
-        if let Ok((source, upstream_meta)) = result {
-            if let Some((name, description, materializes)) = trace_meta {
-                let source = self.tracer.wrap_compiled_node(
-                    source,
-                    node_id,
-                    name,
-                    || description,
-                    materializes,
-                    upstream_meta.as_ref(),
-                );
-                return Ok(source);
-            }
-            return Ok(source);
-        }
-
-        #[cfg(not(feature = "std"))]
-        return result.map(|(source, _meta)| source);
-
-        #[cfg(feature = "std")]
-        result.map(|(source, _meta)| source)
-    }
-
-    fn compile_node_inner(
-        &mut self,
-        node_id: NodeId,
-        sources: &mut hashbrown::HashMap<NodeId, Box<dyn Source>>,
-        depth: usize,
-    ) -> crate::PipeResult<(Box<dyn Source>, Option<UpstreamMeta>)> {
-        if depth > MAX_GRAPH_DEPTH {
-            return Err(at!(PipeError::Op(alloc::format!(
-                "graph depth exceeds {MAX_GRAPH_DEPTH} at node {node_id}"
-            ))));
-        }
-        let op = self.take_op(node_id)?;
-
-        // Clone tracer to avoid borrow conflicts with &mut self.
-        #[cfg(feature = "std")]
-        let tracer = self.tracer.clone();
-
-        /// Capture upstream metadata before any ensure_format.
-        macro_rules! capture_meta {
-            ($source:expr) => {{
+        enum CompileTask {
+            Enter {
+                node_id: NodeId,
+                depth: usize,
+            },
+            Finish1 {
+                node_id: NodeId,
                 #[cfg(feature = "std")]
-                {
-                    Some(UpstreamMeta::from_source($source.as_ref()))
-                }
-                #[cfg(not(feature = "std"))]
-                {
-                    let s: &dyn Source = $source.as_ref();
-                    Some(UpstreamMeta {
-                        format: s.format(),
-                        width: s.width(),
-                        height: s.height(),
-                    })
-                }
-            }};
+                trace_meta: Option<TraceMeta>,
+                action: UnaryCompileOp,
+            },
+            Finish2 {
+                node_id: NodeId,
+                #[cfg(feature = "std")]
+                trace_meta: Option<TraceMeta>,
+                action: BinaryCompileOp,
+            },
         }
 
-        /// Call ensure_format through the tracer (no-op recording when inactive).
-        /// Use for operations that require an exact format (MustBe).
-        macro_rules! ensure_fmt {
-            ($source:expr, $target:expr, $reason:expr) => {{
-                #[cfg(feature = "std")]
-                {
-                    tracer.ensure_format($source, $target, $reason)
-                }
-                #[cfg(not(feature = "std"))]
-                {
-                    ensure_format($source, $target)
-                }
-            }};
-        }
+        let mut stack = alloc::vec![CompileTask::Enter {
+            node_id: output_id,
+            depth: 0,
+        }];
+        let mut values: Vec<Box<dyn Source>> = Vec::new();
 
-        match op {
-            NodeOp::Source => {
-                let source = sources.remove(&node_id).ok_or_else(|| {
-                    PipeError::Op(alloc::format!("no source provided for node {node_id}"))
-                })?;
-                Ok((source, None))
-            }
-
-            NodeOp::Output => {
-                let input_id = self.find_input(node_id, EdgeKind::Input)?;
-                let upstream = self.compile_node(input_id, sources, depth + 1)?;
-                let meta = capture_meta!(upstream);
-                Ok((upstream, meta))
-            }
-
-            NodeOp::Layout { plan, filter } => {
-                let input_id = self.find_input(node_id, EdgeKind::Input)?;
-                let mut source = self.compile_node(input_id, sources, depth + 1)?;
-                let meta = capture_meta!(source);
-                // Eight-bit sources tagged TransferFunction::Linear, which means
-                // gain-map sidecars (zenpipe#41), are resampled in their own domain:
-                // the working format keeps the Linear transfer, which zenresize maps
-                // to raw u8↔f32 with no gamma round-trip. Everything else works in
-                // sRGB, including linear f32 from a filter: narrowing that to linear
-                // u8 would crush the shadows.
-                let source_format = source.format();
-                let working = if crate::format::format_transfer(&source_format)
-                    == crate::Transfer::Linear
-                    && source_format.layout().sample() == crate::SampleType::U8
-                {
-                    format::RGBA8_LINEAR
-                } else {
-                    format::RGBA8_SRGB
-                };
-                source = ensure_fmt!(source, working.clone(), "Layout")?;
-
-                // Split effects by where they run relative to the resize step.
-                let (before_resize, after_resize): (Vec<_>, Vec<_>) =
-                    plan.effects.iter().cloned().partition(|e| e.before_resize);
-
-                // Apply pre-resize effects (e.g. deskew at native resolution).
-                // An analysis barrier (auto-deskew, zenpipe#27) is resolved
-                // here on the materialized frame; the plan was computed with
-                // the barrier's input dims as a placeholder, so re-plan with
-                // the concrete effect before building the resizer.
-                let mut plan = plan;
-                let mut after_resize = after_resize;
-                if !before_resize.is_empty() {
-                    // The dims the bridge planned against (its `source_w/h`).
-                    let (src_w, src_h) = (source.width(), source.height());
-                    let effected = crate::sources::EffectSource::new(
-                        source,
-                        &before_resize,
-                        &crate::limits::Limits::default(),
-                    )?;
-                    if let Some(pipe) = plan.replan.as_ref()
-                        && before_resize.iter().any(|e| {
-                            e.effect
-                                .forward(e.input_dims.width, e.input_dims.height)
-                                .is_none()
-                        })
-                    {
-                        let mut pipe = pipe.clone();
-                        for r in effected.effects() {
-                            pipe.resolve_effect(r.command_index, r.effect.clone());
-                        }
-                        let (ideal, request) = pipe.plan().map_err(|e| {
-                            at!(PipeError::Op(alloc::format!(
-                                "re-plan after analysis barrier failed: {e}"
-                            )))
-                        })?;
-                        let offer = zenlayout::DecoderOffer::full_decode(src_w, src_h);
-                        let mut replanned = ideal.finalize(&request, &offer);
-                        replanned.replan = None;
-                        after_resize = replanned
-                            .effects
-                            .iter()
-                            .filter(|e| !e.before_resize)
-                            .cloned()
-                            .collect();
-                        plan = replanned;
+        while let Some(task) = stack.pop() {
+            match task {
+                CompileTask::Enter { node_id, depth } => {
+                    if depth > MAX_GRAPH_DEPTH {
+                        return Err(at!(PipeError::Op(alloc::format!(
+                            "graph depth exceeds {MAX_GRAPH_DEPTH} at node {node_id}"
+                        ))));
                     }
-                    source = Box::new(effected);
-                }
-                let content_size = plan.content_size;
 
-                if plan.resize_is_identity && after_resize.is_empty() {
-                    // The plan keeps the size, so it only moves samples
-                    // (trim, orientation, placement). Resampling it 1:1
-                    // would blend neighbours with a non-interpolating kernel
-                    // (the default Robidoux), so it runs exactly instead.
-                    source = exact_identity_layout(source, &plan, working)?;
-                } else {
-                    let in_w = source.width();
-                    let in_h = source.height();
-                    let resizer = crate::execute_layout::streaming_from_plan_batched(
-                        in_w, in_h, &plan, working, filter, 16,
-                    );
-                    source = Box::new(ResizeSource::from_streaming(source, resizer, 16)?);
-
-                    // Apply post-resize effects (cheaper — operating on smaller buffer).
-                    if !after_resize.is_empty() {
-                        source = Box::new(crate::sources::EffectSource::new(
-                            source,
-                            &after_resize,
-                            &crate::limits::Limits::default(),
-                        )?);
-                    }
-                }
-
-                if let Some(cs) = content_size {
-                    let out_w = source.width();
-                    let out_h = source.height();
-                    if cs.width < out_w || cs.height < out_h {
-                        source = Box::new(EdgeReplicateSource::new(
-                            source, cs.width, cs.height, out_w, out_h,
-                        )?);
-                    }
-                }
-
-                Ok((source, meta))
-            }
-
-            NodeOp::LayoutComposite { mut plan, filter } => {
-                let fg_id = self.find_input(node_id, EdgeKind::Input)?;
-                let bg_id = self.find_input(node_id, EdgeKind::Canvas)?;
-
-                plan.canvas_color = zenlayout::CanvasColor::Transparent;
-
-                let mut fg = self.compile_node(fg_id, sources, depth + 1)?;
-                let meta = capture_meta!(fg);
-                fg = ensure_fmt!(fg, format::RGBA8_SRGB, "LayoutComposite")?;
-                let fg_w = fg.width();
-                let fg_h = fg.height();
-                let resizer = crate::execute_layout::streaming_from_plan_batched(
-                    fg_w,
-                    fg_h,
-                    &plan,
-                    zenresize::PixelFormat::RGBA8_SRGB,
-                    filter,
-                    16,
-                );
-                fg = Box::new(ResizeSource::from_streaming(fg, resizer, 16)?);
-
-                let bg = self.compile_node(bg_id, sources, depth + 1)?;
-
-                let fg = ensure_fmt!(fg, format::RGBAF32_LINEAR_PREMUL, "LayoutComposite")?;
-                let bg = ensure_fmt!(bg, format::RGBAF32_LINEAR_PREMUL, "LayoutComposite")?;
-
-                Ok((Box::new(CompositeSource::over_at(bg, fg, 0, 0)?), meta))
-            }
-
-            NodeOp::Crop { x, y, w, h } => {
-                let input_id = self.find_input(node_id, EdgeKind::Input)?;
-                let upstream = self.compile_node(input_id, sources, depth + 1)?;
-                let meta = capture_meta!(upstream);
-                Ok((Box::new(CropSource::new(upstream, x, y, w, h)?), meta))
-            }
-
-            NodeOp::Resize {
-                w,
-                h,
-                filter,
-                sharpen_percent,
-            } => {
-                let input_id = self.find_input(node_id, EdgeKind::Input)?;
-                let upstream = self.compile_node(input_id, sources, depth + 1)?;
-                let meta = capture_meta!(upstream);
-
-                // Cost-aware format selection: if upstream is already f32 linear
-                // (4 channels), use ResizeF32Source to avoid an unnecessary
-                // f32->u8->resize roundtrip. Otherwise convert to RGBA8_SRGB.
-                let use_f32 = upstream.format() == format::RGBAF32_LINEAR;
-                let upstream = if use_f32 {
-                    upstream
-                } else {
-                    ensure_fmt!(upstream, format::RGBA8_SRGB, "Resize")?
-                };
-
-                // Skip identity resize (same dimensions, no sharpening).
-                // ensure_format already ran, so format conversion is preserved.
-                if upstream.width() == w && upstream.height() == h && sharpen_percent.is_none() {
-                    return Ok((upstream, meta));
-                }
-
-                let mut builder =
-                    zenresize::ResizeConfig::builder(upstream.width(), upstream.height(), w, h);
-                if let Some(f) = filter {
-                    builder = builder.filter(f);
-                }
-                if let Some(pct) = sharpen_percent {
-                    builder = builder.resize_sharpen(pct);
-                }
-
-                if use_f32 {
-                    let config = builder
-                        .format(zenresize::PixelFormat::RGBAF32_LINEAR)
-                        .build();
-                    Ok((
-                        Box::new(crate::sources::ResizeF32Source::new(upstream, &config, 16)?),
-                        meta,
-                    ))
-                } else {
-                    let config = builder.build();
-                    Ok((Box::new(ResizeSource::new(upstream, &config, 16)?), meta))
-                }
-            }
-
-            NodeOp::Constrain {
-                mode,
-                w,
-                h,
-                orientation,
-                filter,
-                unsharp_percent,
-                gravity,
-                canvas_color,
-                matte_color: _, // TODO: pending zenresize support for matte compositing
-                scaling_linear,
-                kernel_width_scale,
-                kernel_lobe_ratio,
-                post_blur,
-                up_filter,
-                resample_when,
-                sharpen_when,
-            } => {
-                let input_id = self.find_input(node_id, EdgeKind::Input)?;
-                let upstream = self.compile_node(input_id, sources, depth + 1)?;
-                let meta = capture_meta!(upstream);
-                let upstream = ensure_fmt!(upstream, format::RGBA8_SRGB, "Constrain")?;
-                let in_w = upstream.width();
-                let in_h = upstream.height();
-
-                let mut pipeline = zenlayout::Pipeline::new(in_w, in_h);
-                if let Some(exif) = orientation {
-                    pipeline = pipeline.auto_orient(exif);
-                }
-
-                // Dimensionless Constrain = identity geometry (a carrier for
-                // matte/kernel params); zenlayout rejects 0×0 targets.
-                if w.is_some() || h.is_some() {
-                    // Build Constraint with gravity and canvas_color
-                    let mut constraint = build_constraint(mode, w, h);
-                    if let Some((gx, gy)) = gravity {
-                        constraint = constraint.gravity(zenlayout::Gravity::Percentage(gx, gy));
-                    }
-                    if let Some(cc) = canvas_color {
-                        constraint = constraint.canvas_color(cc);
-                    }
-                    pipeline = pipeline.constrain(constraint);
-                }
-
-                let (ideal, request) = pipeline
-                    .plan()
-                    .map_err(|e| at!(PipeError::Op(alloc::format!("layout plan failed: {e}"))))?;
-                let offer = zenlayout::DecoderOffer::full_decode(in_w, in_h);
-                let plan = ideal.finalize(&request, &offer);
-                let f = filter.unwrap_or(zenresize::Filter::Robidoux);
-
-                // ── resample_when: skip resize if not needed ──
-                let plan_out_w = plan.canvas.width;
-                let plan_out_h = plan.canvas.height;
-                let size_differs = plan_out_w != in_w || plan_out_h != in_h;
-                let has_padding =
-                    plan.content_size.is_some() || plan.placement != (0, 0) || plan.trim.is_some();
-                let should_resample = match resample_when.as_deref() {
-                    Some("always") => true,
-                    Some("size_differs_or_sharpening_requested") => {
-                        size_differs || unsharp_percent.filter(|&v| v > 0.0).is_some()
-                    }
-                    _ => size_differs, // "size_differs" is the default
-                };
-
-                if !should_resample && !has_padding {
-                    return Ok((upstream, meta));
-                }
-
-                // ── sharpen_when: conditionally disable sharpening ──
-                let is_downscaling =
-                    (plan_out_w as u64 * plan_out_h as u64) < (in_w as u64 * in_h as u64);
-                let is_upscaling =
-                    (plan_out_w as u64 * plan_out_h as u64) > (in_w as u64 * in_h as u64);
-                let effective_sharpen = unsharp_percent.and_then(|pct| {
-                    if pct <= 0.0 {
-                        return None;
-                    }
-                    let should_sharpen = match sharpen_when.as_deref() {
-                        Some("upscaling") => is_upscaling,
-                        Some("size_differs") => size_differs,
-                        Some("always") => true,
-                        _ => is_downscaling, // "downscaling" is the default
-                    };
-                    if should_sharpen { Some(pct) } else { None }
-                });
-
-                // Check if we need advanced resize params beyond what
-                // streaming_from_plan_batched supports
-                let has_advanced = effective_sharpen.is_some()
-                    || scaling_linear.is_some()
-                    || kernel_width_scale.is_some()
-                    || kernel_lobe_ratio.is_some()
-                    || post_blur.is_some()
-                    || up_filter.is_some();
-
-                let mut source: Box<dyn Source> = if has_advanced {
-                    // Build ResizeConfig from plan, then layer on advanced params
-                    let mut config = crate::execute_layout::config_from_plan(
-                        in_w,
-                        in_h,
-                        &plan,
-                        zenresize::PixelFormat::RGBA8_SRGB,
-                        f,
-                    );
-                    if let Some(pct) = effective_sharpen {
-                        config.post_sharpen = pct;
-                    }
-                    if let Some(false) = scaling_linear {
-                        config.linear = false;
-                    }
-                    if let Some(kws) = kernel_width_scale {
-                        config.kernel_width_scale = Some(kws as f64);
-                    }
-                    if let Some(lr) = kernel_lobe_ratio {
-                        config.lobe_ratio = zenresize::LobeRatio::Exact(lr);
-                    }
-                    if let Some(blur) = post_blur {
-                        config.post_blur_sigma = blur;
-                    }
-                    if let Some(uf) = up_filter {
-                        config.up_filter = Some(uf);
-                    }
-                    Box::new(ResizeSource::new(upstream, &config, 16)?)
-                } else {
-                    // Simple path — use streaming_from_plan_batched
-                    let resizer = crate::execute_layout::streaming_from_plan_batched(
-                        in_w,
-                        in_h,
-                        &plan,
-                        zenresize::PixelFormat::RGBA8_SRGB,
-                        f,
-                        16,
-                    );
-                    Box::new(ResizeSource::from_streaming(upstream, resizer, 16)?)
-                };
-
-                // Apply edge replication if needed
-                if let Some(cs) = plan.content_size {
-                    let out_w = source.width();
-                    let out_h = source.height();
-                    if cs.width < out_w || cs.height < out_h {
-                        source = Box::new(EdgeReplicateSource::new(
-                            source, cs.width, cs.height, out_w, out_h,
-                        )?);
-                    }
-                }
-
-                Ok((source, meta))
-            }
-
-            NodeOp::ResizeAdvanced(mut config) => {
-                let input_id = self.find_input(node_id, EdgeKind::Input)?;
-                let upstream = self.compile_node(input_id, sources, depth + 1)?;
-                let meta = capture_meta!(upstream);
-                let upstream = ensure_fmt!(upstream, format::RGBA8_SRGB, "ResizeAdvanced")?;
-                config.in_width = upstream.width();
-                config.in_height = upstream.height();
-                Ok((Box::new(ResizeSource::new(upstream, &config, 16)?), meta))
-            }
-
-            NodeOp::Orient(orientation) => compile_orient(
-                self,
-                node_id,
-                sources,
-                orientation,
-                depth,
-                #[cfg(feature = "std")]
-                &tracer,
-            ),
-
-            NodeOp::AutoOrient(exif) => {
-                let orientation = zenlayout::Orientation::from_exif(exif)
-                    .unwrap_or(zenlayout::Orientation::Identity);
-                compile_orient(
-                    self,
-                    node_id,
-                    sources,
-                    orientation,
-                    depth,
+                    // Capture op metadata before it's consumed — only when tracer is active.
+                    // Description is computed eagerly here (before take_op consumes it),
+                    // but only when tracing is on — zero alloc when inactive.
                     #[cfg(feature = "std")]
-                    &tracer,
-                )
-            }
-
-            NodeOp::PixelTransform(pixel_op) => {
-                let input_id = self.find_input(node_id, EdgeKind::Input)?;
-                let (upstream_id, mut ops) = self.collect_pixel_op_chain(input_id);
-                ops.push(pixel_op);
-                let upstream = self.compile_node(upstream_id, sources, depth + 1)?;
-                let meta = capture_meta!(upstream);
-                let mut transform = TransformSource::new(upstream);
-                for op in ops {
-                    transform = transform.push_boxed(op);
-                }
-                Ok((Box::new(transform), meta))
-            }
-
-            NodeOp::Composite {
-                fg_x,
-                fg_y,
-                blend_mode,
-            } => {
-                let bg_id = self.find_input(node_id, EdgeKind::Canvas)?;
-                let fg_id = self.find_input(node_id, EdgeKind::Input)?;
-                let bg = self.compile_node(bg_id, sources, depth + 1)?;
-                let fg = self.compile_node(fg_id, sources, depth + 1)?;
-                let meta = capture_meta!(fg);
-                let bg = ensure_fmt!(bg, format::RGBAF32_LINEAR_PREMUL, "Composite")?;
-                let fg = ensure_fmt!(fg, format::RGBAF32_LINEAR_PREMUL, "Composite")?;
-                let mut comp = CompositeSource::over_at(bg, fg, fg_x, fg_y)?;
-                if let Some(mode) = blend_mode {
-                    comp = comp.with_blend_mode(mode);
-                }
-                Ok((Box::new(comp), meta))
-            }
-
-            #[cfg(feature = "std")]
-            NodeOp::Filter(pipeline) => {
-                let input_id = self.find_input(node_id, EdgeKind::Input)?;
-
-                // Fuse resize→filter: if upstream is Resize, use f32 path
-                // to avoid sRGB encode→decode roundtrip (~15% savings).
-                let (upstream, meta) =
-                    if matches!(self.peek_op(input_id), Some(NodeOp::Resize { .. }))
-                        && self.output_count(input_id) <= 1
-                    {
-                        let op = self.take_op(input_id)?;
-                        let NodeOp::Resize { w, h, .. } = op else {
-                            unreachable!()
-                        };
-                        let resize_input_id = self.find_input(input_id, EdgeKind::Input)?;
-                        let resize_upstream =
-                            self.compile_node(resize_input_id, sources, depth + 1)?;
-                        let meta = capture_meta!(resize_upstream);
-                        let resize_upstream =
-                            ensure_fmt!(resize_upstream, format::RGBAF32_LINEAR, "Filter+Resize")?;
-                        let config = zenresize::ResizeConfig::builder(
-                            resize_upstream.width(),
-                            resize_upstream.height(),
-                            w,
-                            h,
-                        )
-                        .format(zenresize::PixelFormat::RGBAF32_LINEAR)
-                        .build();
-                        let source = Box::new(crate::sources::ResizeF32Source::new(
-                            resize_upstream,
-                            &config,
-                            16,
-                        )?) as Box<dyn Source>;
-                        (source, meta)
+                    let trace_meta = if self.tracer.is_active() {
+                        self.peek_op(node_id).map(|op| {
+                            (
+                                crate::trace::node_op_name(op),
+                                crate::trace::node_op_description(op),
+                                crate::trace::node_op_materializes(op),
+                            )
+                        })
                     } else {
-                        let upstream = self.compile_node(input_id, sources, depth + 1)?;
-                        let meta = capture_meta!(upstream);
-                        let upstream = ensure_fmt!(upstream, format::RGBAF32_LINEAR, "Filter")?;
-                        (upstream, meta)
+                        None
                     };
 
-                let result: Box<dyn Source> = if pipeline.has_neighborhood_filter() {
-                    let overlap =
-                        pipeline.max_neighborhood_radius(upstream.width(), upstream.height());
-                    Box::new(crate::sources::WindowedFilterSource::new(
-                        upstream, pipeline, overlap,
-                    )?)
-                } else {
-                    Box::new(FilterSource::new(upstream, pipeline)?)
-                };
-                Ok((result, meta))
-            }
-
-            #[cfg(feature = "std")]
-            NodeOp::IccTransform { src_icc, dst_icc } => {
-                let input_id = self.find_input(node_id, EdgeKind::Input)?;
-                let upstream = self.compile_node(input_id, sources, depth + 1)?;
-                let meta = capture_meta!(upstream);
-                Ok((
-                    Box::new(crate::sources::IccTransformSource::new(
-                        upstream,
-                        &src_icc,
-                        &dst_icc,
-                        &zenpixels_convert::MoxCms,
-                    )?),
-                    meta,
-                ))
-            }
-
-            NodeOp::RemoveAlpha { matte } => {
-                let input_id = self.find_input(node_id, EdgeKind::Input)?;
-                let upstream = self.compile_node(input_id, sources, depth + 1)?;
-                let meta = capture_meta!(upstream);
-                // Short-circuit: if upstream has no alpha channel, matte
-                // compositing is a no-op — just ensure RGB8 output.
-                if !crate::format::format_has_alpha(&upstream.format()) {
-                    let upstream = ensure_fmt!(upstream, format::RGB8_SRGB, "RemoveAlpha")?;
-                    return Ok((upstream, meta));
-                }
-                let upstream = ensure_fmt!(upstream, format::RGBA8_SRGB, "RemoveAlpha")?;
-                let op = crate::ops::MatteFlattenOp::new(matte[0], matte[1], matte[2]);
-                Ok((Box::new(TransformSource::new(upstream).push(op)), meta))
-            }
-
-            NodeOp::AddAlpha => {
-                let input_id = self.find_input(node_id, EdgeKind::Input)?;
-                let upstream = self.compile_node(input_id, sources, depth + 1)?;
-                let meta = capture_meta!(upstream);
-                Ok((ensure_fmt!(upstream, format::RGBA8_SRGB, "AddAlpha")?, meta))
-            }
-
-            NodeOp::Overlay {
-                image_data,
-                width: ov_w,
-                height: ov_h,
-                format: ov_fmt,
-                x,
-                y,
-                opacity,
-                blend_mode,
-            } => {
-                let input_id = self.find_input(node_id, EdgeKind::Input)?;
-                let bg = self.compile_node(input_id, sources, depth + 1)?;
-                let meta = capture_meta!(bg);
-                let bg = ensure_fmt!(bg, format::RGBAF32_LINEAR_PREMUL, "Overlay")?;
-
-                let mut fg: Box<dyn Source> = Box::new(MaterializedSource::from_data(
-                    image_data, ov_w, ov_h, ov_fmt,
-                ));
-                fg = ensure_fmt!(fg, format::RGBAF32_LINEAR_PREMUL, "Overlay")?;
-
-                if opacity < 1.0 {
-                    fg = Box::new(
-                        TransformSource::new(fg).push(crate::ops::ScaleAlphaOp::new(opacity)),
-                    );
-                }
-
-                let fg_x = x.max(0) as u32;
-                let fg_y = y.max(0) as u32;
-                let mut comp = CompositeSource::over_at(bg, fg, fg_x, fg_y)?;
-                if let Some(mode) = blend_mode {
-                    comp = comp.with_blend_mode(mode);
-                }
-                Ok((Box::new(comp), meta))
-            }
-
-            NodeOp::Analyze(builder) => {
-                let input_id = self.find_input(node_id, EdgeKind::Input)?;
-                let upstream = self.compile_node(input_id, sources, depth + 1)?;
-                let meta = capture_meta!(upstream);
-                let mat = MaterializedSource::from_source(upstream)?;
-                #[cfg(feature = "std")]
-                {
-                    Ok((builder(mat, tracer.appender())?, meta))
-                }
-                #[cfg(not(feature = "std"))]
-                Ok((builder(mat)?, meta))
-            }
-
-            NodeOp::CropWhitespace {
-                threshold,
-                percent_padding,
-            } => {
-                let input_id = self.find_input(node_id, EdgeKind::Input)?;
-                let upstream = self.compile_node(input_id, sources, depth + 1)?;
-                let meta = capture_meta!(upstream);
-                let upstream = ensure_fmt!(upstream, format::RGBA8_SRGB, "CropWhitespace")?;
-                let mat = MaterializedSource::from_source(upstream)?;
-                let orig_w = mat.width();
-                let orig_h = mat.height();
-                let (x, y, w, h) = detect_content_bounds(&mat, threshold, percent_padding);
-
-                // Record detection result in trace — no-op when tracer is inactive.
-                #[cfg(feature = "std")]
-                {
-                    let desc = if w == orig_w && h == orig_h && x == 0 && y == 0 {
-                        alloc::format!(
-                            "no whitespace detected ({}x{}, threshold={})",
-                            orig_w,
-                            orig_h,
-                            threshold
-                        )
-                    } else {
-                        alloc::format!(
-                            "detected content at ({},{}) {}x{} from {}x{} (borders: L={} T={} R={} B={})",
-                            x,
-                            y,
-                            w,
-                            h,
-                            orig_w,
-                            orig_h,
-                            x,
-                            y,
-                            orig_w - w - x,
-                            orig_h - h - y
-                        )
-                    };
-                    tracer.note_implicit(
-                        "WhitespaceDetect",
-                        desc,
-                        "CropWhitespace detection result",
-                        format::RGBA8_SRGB,
-                        orig_w,
-                        orig_h,
-                        w,
-                        h,
-                        true,
-                    );
-                }
-
-                if w == orig_w && h == orig_h && x == 0 && y == 0 {
-                    return Ok((Box::new(mat), meta));
-                }
-                Ok((Box::new(CropSource::new(Box::new(mat), x, y, w, h)?), meta))
-            }
-
-            NodeOp::ExpandCanvas {
-                left,
-                top,
-                right,
-                bottom,
-                bg_color,
-            } => {
-                let input_id = self.find_input(node_id, EdgeKind::Input)?;
-                let upstream = self.compile_node(input_id, sources, depth + 1)?;
-                let meta = capture_meta!(upstream);
-                let source = extend_canvas_source(
-                    upstream,
-                    left,
-                    top,
-                    right,
-                    bottom,
-                    CanvasFill::Solid(bg_color),
-                )?;
-                Ok((source, meta))
-            }
-
-            NodeOp::ExtendCanvas {
-                left,
-                top,
-                right,
-                bottom,
-                fill,
-            } => {
-                let input_id = self.find_input(node_id, EdgeKind::Input)?;
-                let upstream = self.compile_node(input_id, sources, depth + 1)?;
-                let meta = capture_meta!(upstream);
-                let source = extend_canvas_source(upstream, left, top, right, bottom, fill)?;
-                Ok((source, meta))
-            }
-
-            NodeOp::FillRect {
-                x1,
-                y1,
-                x2,
-                y2,
-                color,
-            } => {
-                let input_id = self.find_input(node_id, EdgeKind::Input)?;
-                let upstream = self.compile_node(input_id, sources, depth + 1)?;
-                let meta = capture_meta!(upstream);
-                let mut mat = MaterializedSource::from_source(upstream)?;
-                let w = mat.width();
-                let h = mat.height();
-                let bpp = mat.format().layout().bytes_per_pixel();
-                let data = mat.data_mut();
-                let x1 = (x1 as usize).min(w as usize);
-                let x2 = (x2 as usize).min(w as usize);
-                let y1 = (y1 as usize).min(h as usize);
-                let y2 = (y2 as usize).min(h as usize);
-                let stride = w as usize * bpp;
-                for y in y1..y2 {
-                    for x in x1..x2 {
-                        let off = y * stride + x * bpp;
-                        if off + bpp <= data.len() {
-                            let n = bpp.min(4);
-                            data[off..off + n].copy_from_slice(&color[..n]);
+                    let op = self.take_op(node_id)?;
+                    match *op {
+                        NodeOp::Source => {
+                            let source = sources.remove(&node_id).ok_or_else(|| {
+                                PipeError::Op(alloc::format!(
+                                    "no source provided for node {node_id}"
+                                ))
+                            })?;
+                            #[cfg(feature = "std")]
+                            let source =
+                                wrap_traced_node(&self.tracer, node_id, source, trace_meta, None);
+                            values.push(source);
+                        }
+                        NodeOp::LayoutComposite { .. } => {
+                            let fg_id = self.find_input(node_id, EdgeKind::Input)?;
+                            let bg_id = self.find_input(node_id, EdgeKind::Canvas)?;
+                            stack.push(CompileTask::Finish2 {
+                                node_id,
+                                #[cfg(feature = "std")]
+                                trace_meta,
+                                action: BinaryCompileOp::Op(op),
+                            });
+                            stack.push(CompileTask::Enter {
+                                node_id: bg_id,
+                                depth: depth + 1,
+                            });
+                            stack.push(CompileTask::Enter {
+                                node_id: fg_id,
+                                depth: depth + 1,
+                            });
+                        }
+                        NodeOp::Composite { .. } => {
+                            let bg_id = self.find_input(node_id, EdgeKind::Canvas)?;
+                            let fg_id = self.find_input(node_id, EdgeKind::Input)?;
+                            stack.push(CompileTask::Finish2 {
+                                node_id,
+                                #[cfg(feature = "std")]
+                                trace_meta,
+                                action: BinaryCompileOp::Op(op),
+                            });
+                            stack.push(CompileTask::Enter {
+                                node_id: fg_id,
+                                depth: depth + 1,
+                            });
+                            stack.push(CompileTask::Enter {
+                                node_id: bg_id,
+                                depth: depth + 1,
+                            });
+                        }
+                        NodeOp::PixelTransform(pixel_op) => {
+                            let input_id = self.find_input(node_id, EdgeKind::Input)?;
+                            let (upstream_id, mut ops) = self.collect_pixel_op_chain(input_id);
+                            ops.push(pixel_op);
+                            stack.push(CompileTask::Finish1 {
+                                node_id,
+                                #[cfg(feature = "std")]
+                                trace_meta,
+                                action: UnaryCompileOp::PixelChain(ops),
+                            });
+                            stack.push(CompileTask::Enter {
+                                node_id: upstream_id,
+                                depth: depth + 1,
+                            });
+                        }
+                        #[cfg(feature = "std")]
+                        NodeOp::Filter(pipeline) => {
+                            let input_id = self.find_input(node_id, EdgeKind::Input)?;
+                            // Fuse resize→filter: if upstream is Resize, use f32 path
+                            // to avoid sRGB encode→decode roundtrip (~15% savings).
+                            if matches!(self.peek_op(input_id), Some(NodeOp::Resize { .. }))
+                                && self.output_count(input_id) <= 1
+                            {
+                                let resize_op = self.take_op(input_id)?;
+                                let NodeOp::Resize { w, h, .. } = *resize_op else {
+                                    unreachable!()
+                                };
+                                let resize_input_id = self.find_input(input_id, EdgeKind::Input)?;
+                                stack.push(CompileTask::Finish1 {
+                                    node_id,
+                                    trace_meta,
+                                    action: UnaryCompileOp::FusedResizeFilter {
+                                        w,
+                                        h,
+                                        pipeline: Box::new(pipeline),
+                                    },
+                                });
+                                stack.push(CompileTask::Enter {
+                                    node_id: resize_input_id,
+                                    depth: depth + 1,
+                                });
+                            } else {
+                                stack.push(CompileTask::Finish1 {
+                                    node_id,
+                                    trace_meta,
+                                    action: UnaryCompileOp::Filter(Box::new(pipeline)),
+                                });
+                                stack.push(CompileTask::Enter {
+                                    node_id: input_id,
+                                    depth: depth + 1,
+                                });
+                            }
+                        }
+                        _ => {
+                            let input_id = self.find_input(node_id, EdgeKind::Input)?;
+                            stack.push(CompileTask::Finish1 {
+                                node_id,
+                                #[cfg(feature = "std")]
+                                trace_meta,
+                                action: UnaryCompileOp::Op(op),
+                            });
+                            stack.push(CompileTask::Enter {
+                                node_id: input_id,
+                                depth: depth + 1,
+                            });
                         }
                     }
                 }
-                Ok((Box::new(mat), meta))
-            }
-
-            NodeOp::Materialize { transform, .. } => {
-                let input_id = self.find_input(node_id, EdgeKind::Input)?;
-                let upstream = self.compile_node(input_id, sources, depth + 1)?;
-                let meta = capture_meta!(upstream);
-                Ok((
-                    Box::new(MaterializedSource::from_source_with_transform(
-                        upstream, transform,
-                    )?),
-                    meta,
-                ))
+                CompileTask::Finish1 {
+                    node_id,
+                    #[cfg(feature = "std")]
+                    trace_meta,
+                    action,
+                } => {
+                    let upstream = values.pop().ok_or_else(|| {
+                        at!(PipeError::Op(alloc::format!(
+                            "missing upstream source for node {node_id}"
+                        )))
+                    })?;
+                    let (source, _meta) = apply_unary_op(
+                        action,
+                        upstream,
+                        #[cfg(feature = "std")]
+                        &self.tracer,
+                    )?;
+                    #[cfg(feature = "std")]
+                    let source =
+                        wrap_traced_node(&self.tracer, node_id, source, trace_meta, _meta.as_ref());
+                    values.push(source);
+                }
+                CompileTask::Finish2 {
+                    node_id,
+                    #[cfg(feature = "std")]
+                    trace_meta,
+                    action,
+                } => {
+                    let second = values.pop().ok_or_else(|| {
+                        at!(PipeError::Op(alloc::format!(
+                            "missing second source for node {node_id}"
+                        )))
+                    })?;
+                    let first = values.pop().ok_or_else(|| {
+                        at!(PipeError::Op(alloc::format!(
+                            "missing first source for node {node_id}"
+                        )))
+                    })?;
+                    let (source, _meta) = apply_binary_op(
+                        action,
+                        first,
+                        second,
+                        #[cfg(feature = "std")]
+                        &self.tracer,
+                    )?;
+                    #[cfg(feature = "std")]
+                    let source =
+                        wrap_traced_node(&self.tracer, node_id, source, trace_meta, _meta.as_ref());
+                    values.push(source);
+                }
             }
         }
+
+        values.pop().ok_or_else(|| {
+            at!(PipeError::Op(
+                "graph compilation produced no output".to_string()
+            ))
+        })
     }
 
     /// Walk backward through consecutive PixelTransform nodes with single outputs,
     /// collecting their ops in upstream-first order.
-    fn collect_pixel_op_chain(&mut self, node_id: NodeId) -> (NodeId, Vec<Box<dyn PixelOp>>) {
-        let is_pixel = matches!(self.peek_op(node_id), Some(NodeOp::PixelTransform(_)));
-        let single_output = self.output_count(node_id) <= 1;
-
-        if is_pixel && single_output {
+    fn collect_pixel_op_chain(&mut self, mut node_id: NodeId) -> (NodeId, Vec<Box<dyn PixelOp>>) {
+        let mut ops = Vec::new();
+        while matches!(self.peek_op(node_id), Some(NodeOp::PixelTransform(_)))
+            && self.output_count(node_id) <= 1
+        {
             let op = self.take_op(node_id).unwrap();
-            let NodeOp::PixelTransform(pixel_op) = op else {
+            let NodeOp::PixelTransform(pixel_op) = *op else {
                 unreachable!()
             };
-            let input_id = self.find_input(node_id, EdgeKind::Input).unwrap();
-            let (upstream_id, mut ops) = self.collect_pixel_op_chain(input_id);
             ops.push(pixel_op);
-            (upstream_id, ops)
-        } else {
-            (node_id, Vec::new())
+            node_id = self.find_input(node_id, EdgeKind::Input).unwrap();
         }
+        ops.reverse();
+        (node_id, ops)
     }
 }
 
@@ -2097,32 +1224,1060 @@ impl Default for PipelineGraph {
 }
 
 // =============================================================================
-// Format conversion helper — generic via RowConverterOp
+// Out-of-line estimation helpers (keep iterative estimator stack frame tiny)
 // =============================================================================
 
-/// Compile an orientation transform (shared by Orient and AutoOrient).
-fn compile_orient(
-    graph: &mut PipelineGraph,
+#[inline(never)]
+fn estimate_unary_op(
+    op: &NodeOp,
+    upstream: SourceInfo,
+    est: &mut ResourceEstimate,
+) -> crate::PipeResult<SourceInfo> {
+    match op {
+        NodeOp::Crop { w, h, .. } => {
+            est.streaming_bytes += strip_mem(*w, &upstream.format);
+            Ok(SourceInfo {
+                width: *w,
+                height: *h,
+                format: upstream.format,
+            })
+        }
+
+        NodeOp::Resize { w, h, .. } => {
+            // Cost-aware: f32 linear sources use ResizeF32Source (no u8 roundtrip).
+            let out_fmt = if upstream.format == format::RGBAF32_LINEAR {
+                format::RGBAF32_LINEAR
+            } else {
+                format::RGBA8_SRGB
+            };
+            let kernel_rows = 16u64;
+            est.streaming_bytes += kernel_rows
+                * upstream.width as u64
+                * upstream.format.layout().bytes_per_pixel() as u64;
+            est.streaming_bytes += strip_mem(*w, &out_fmt);
+            Ok(SourceInfo {
+                width: *w,
+                height: *h,
+                format: out_fmt,
+            })
+        }
+
+        NodeOp::Constrain {
+            w,
+            h,
+            mode,
+            orientation,
+            ..
+        } => estimate_constrain(*w, *h, *mode, *orientation, upstream, est),
+
+        NodeOp::Layout { plan, .. } => Ok(estimate_layout(plan, upstream, est)),
+
+        NodeOp::ResizeAdvanced(config) => {
+            let out_w = config.total_output_width();
+            let out_h = config.total_output_height();
+            let kernel_rows = 16u64;
+            est.streaming_bytes += kernel_rows
+                * upstream.width as u64
+                * upstream.format.layout().bytes_per_pixel() as u64;
+            est.streaming_bytes += strip_mem(out_w, &format::RGBA8_SRGB);
+            Ok(SourceInfo {
+                width: out_w,
+                height: out_h,
+                format: format::RGBA8_SRGB,
+            })
+        }
+
+        NodeOp::Orient(_) | NodeOp::AutoOrient(_) => {
+            let orientation = match op {
+                NodeOp::Orient(o) => *o,
+                NodeOp::AutoOrient(exif) => zenlayout::Orientation::from_exif(*exif)
+                    .unwrap_or(zenlayout::Orientation::Identity),
+                _ => unreachable!(),
+            };
+            let (out_w, out_h) = if orientation.swaps_axes() {
+                (upstream.height, upstream.width)
+            } else {
+                (upstream.width, upstream.height)
+            };
+            if !orientation.is_identity() {
+                est.materializes = true;
+                let mat = upstream.width as u64
+                    * upstream.height as u64
+                    * format::RGBA8_SRGB.layout().bytes_per_pixel() as u64;
+                est.materialization_bytes = est.materialization_bytes.max(mat);
+            }
+            Ok(SourceInfo {
+                width: out_w,
+                height: out_h,
+                format: format::RGBA8_SRGB,
+            })
+        }
+
+        NodeOp::PixelTransform(_) => {
+            est.streaming_bytes += strip_mem(upstream.width, &upstream.format);
+            Ok(upstream)
+        }
+
+        #[cfg(feature = "std")]
+        NodeOp::Filter(pipeline) => {
+            if pipeline.has_neighborhood_filter() {
+                let overlap = pipeline.max_neighborhood_radius(upstream.width, upstream.height);
+                let rows = 16u64 + 2 * overlap as u64;
+                est.streaming_bytes += rows
+                    * upstream.width as u64
+                    * format::RGBAF32_LINEAR.layout().bytes_per_pixel() as u64;
+            }
+            est.streaming_bytes += strip_mem(upstream.width, &format::RGBAF32_LINEAR);
+            Ok(SourceInfo {
+                width: upstream.width,
+                height: upstream.height,
+                format: format::RGBAF32_LINEAR,
+            })
+        }
+
+        #[cfg(feature = "std")]
+        NodeOp::IccTransform { .. } => {
+            est.streaming_bytes += strip_mem(upstream.width, &upstream.format);
+            Ok(upstream)
+        }
+
+        NodeOp::RemoveAlpha { .. } => {
+            let out_fmt = format::RGB8_SRGB;
+            if !crate::format::format_has_alpha(&upstream.format) {
+                return Ok(SourceInfo {
+                    width: upstream.width,
+                    height: upstream.height,
+                    format: out_fmt,
+                });
+            }
+            est.streaming_bytes += strip_mem(upstream.width, &out_fmt);
+            Ok(SourceInfo {
+                width: upstream.width,
+                height: upstream.height,
+                format: out_fmt,
+            })
+        }
+
+        NodeOp::AddAlpha => {
+            let out_fmt = format::RGBA8_SRGB;
+            est.streaming_bytes += strip_mem(upstream.width, &out_fmt);
+            Ok(SourceInfo {
+                width: upstream.width,
+                height: upstream.height,
+                format: out_fmt,
+            })
+        }
+
+        NodeOp::Overlay {
+            width: ov_w,
+            height: ov_h,
+            format: ov_fmt,
+            ..
+        } => {
+            let ov_mem = *ov_w as u64 * *ov_h as u64 * ov_fmt.layout().bytes_per_pixel() as u64;
+            est.streaming_bytes += ov_mem;
+            est.streaming_bytes += strip_mem(upstream.width, &format::RGBAF32_LINEAR_PREMUL);
+            Ok(SourceInfo {
+                width: upstream.width,
+                height: upstream.height,
+                format: format::RGBAF32_LINEAR_PREMUL,
+            })
+        }
+
+        NodeOp::ExpandCanvas {
+            left,
+            top,
+            right,
+            bottom,
+            ..
+        }
+        | NodeOp::ExtendCanvas {
+            left,
+            top,
+            right,
+            bottom,
+            ..
+        } => {
+            // Use checked_add so an estimate that would wrap u32 is rejected
+            // before downstream limit checks see an undercount (audit H7).
+            let new_w = upstream
+                .width
+                .checked_add(*left)
+                .and_then(|v| v.checked_add(*right))
+                .ok_or_else(|| {
+                    at!(PipeError::LimitExceeded(alloc::format!(
+                        "ExpandCanvas estimate width overflow: w={} left={left} right={right}",
+                        upstream.width
+                    )))
+                })?;
+            let new_h = upstream
+                .height
+                .checked_add(*top)
+                .and_then(|v| v.checked_add(*bottom))
+                .ok_or_else(|| {
+                    at!(PipeError::LimitExceeded(alloc::format!(
+                        "ExpandCanvas estimate height overflow: h={} top={top} bottom={bottom}",
+                        upstream.height
+                    )))
+                })?;
+            Ok(SourceInfo {
+                width: new_w,
+                height: new_h,
+                format: upstream.format,
+            })
+        }
+
+        NodeOp::FillRect { .. }
+        | NodeOp::CropWhitespace { .. }
+        | NodeOp::Analyze(_)
+        | NodeOp::Materialize { .. } => {
+            est.materializes = true;
+            let mat = upstream.width as u64
+                * upstream.height as u64
+                * upstream.format.layout().bytes_per_pixel() as u64;
+            est.materialization_bytes = est.materialization_bytes.max(mat);
+            Ok(upstream)
+        }
+
+        NodeOp::Source
+        | NodeOp::Output
+        | NodeOp::LayoutComposite { .. }
+        | NodeOp::Composite { .. } => {
+            unreachable!("handled directly in estimate_from_output")
+        }
+    }
+}
+
+#[inline(never)]
+fn estimate_constrain(
+    w: Option<u32>,
+    h: Option<u32>,
+    mode: zenlayout::ConstraintMode,
+    orientation: Option<u8>,
+    upstream: SourceInfo,
+    est: &mut ResourceEstimate,
+) -> crate::PipeResult<SourceInfo> {
+    let (in_w, in_h) = if let Some(exif) = orientation {
+        let o = zenlayout::Orientation::from_exif(exif).unwrap_or(zenlayout::Orientation::Identity);
+        if o.swaps_axes() {
+            (upstream.height, upstream.width)
+        } else {
+            (upstream.width, upstream.height)
+        }
+    } else {
+        (upstream.width, upstream.height)
+    };
+    let mut pipeline = zenlayout::Pipeline::new(in_w, in_h);
+    if let Some(exif) = orientation {
+        pipeline = pipeline.auto_orient(exif);
+    }
+    pipeline = pipeline.constrain(build_constraint(mode, w, h));
+    let (ideal, request) = pipeline
+        .plan()
+        .map_err(|e| PipeError::Op(alloc::format!("estimate layout plan failed: {e}")))?;
+    let offer = zenlayout::DecoderOffer::full_decode(in_w, in_h);
+    let plan = ideal.finalize(&request, &offer);
+    let out_w = plan.canvas.width;
+    let out_h = plan.canvas.height;
+    let kernel_rows = 16u64;
+    est.streaming_bytes +=
+        kernel_rows * upstream.width as u64 * upstream.format.layout().bytes_per_pixel() as u64;
+    est.streaming_bytes += strip_mem(out_w, &format::RGBA8_SRGB);
+    if let Some(exif) = orientation {
+        let o = zenlayout::Orientation::from_exif(exif).unwrap_or(zenlayout::Orientation::Identity);
+        if o.swaps_axes() {
+            est.materializes = true;
+            let mat = upstream.width as u64
+                * upstream.height as u64
+                * upstream.format.layout().bytes_per_pixel() as u64;
+            est.materialization_bytes = est.materialization_bytes.max(mat);
+        }
+    }
+    Ok(SourceInfo {
+        width: out_w,
+        height: out_h,
+        format: format::RGBA8_SRGB,
+    })
+}
+
+#[inline(never)]
+fn estimate_layout(
+    plan: &zenlayout::LayoutPlan,
+    upstream: SourceInfo,
+    est: &mut ResourceEstimate,
+) -> SourceInfo {
+    let out_w = plan.canvas.width;
+    let out_h = plan.canvas.height;
+    let kernel_rows = 16u64;
+    est.streaming_bytes +=
+        kernel_rows * upstream.width as u64 * upstream.format.layout().bytes_per_pixel() as u64;
+    est.streaming_bytes += strip_mem(out_w, &format::RGBA8_SRGB);
+    let o = plan.remaining_orientation;
+    if plan.resize_is_identity
+        && plan.effects.iter().all(|e| e.before_resize)
+        && !o.is_identity()
+        && o != zenlayout::Orientation::FlipH
+    {
+        let input = plan
+            .effects
+            .iter()
+            .rev()
+            .find(|e| e.before_resize)
+            .map_or((upstream.width, upstream.height), |e| {
+                (e.output_dims.width, e.output_dims.height)
+            });
+        let (tw, th) = plan.trim.map_or(input, |t| (t.width, t.height));
+        let frame = tw as u64 * th as u64 * format::RGBA8_SRGB.layout().bytes_per_pixel() as u64;
+        est.materializes = true;
+        est.materialization_bytes = est.materialization_bytes.max(frame.saturating_mul(2));
+    }
+    if !plan.effects.is_empty() {
+        let (mut mw, mut mh) = (upstream.width, upstream.height);
+        for e in &plan.effects {
+            mw = mw.max(e.output_dims.width).max(e.input_dims.width);
+            mh = mh.max(e.output_dims.height).max(e.input_dims.height);
+        }
+        let frame = mw as u64 * mh as u64 * format::RGBA8_SRGB.layout().bytes_per_pixel() as u64;
+        est.materializes = true;
+        est.materialization_bytes = est.materialization_bytes.max(frame.saturating_mul(2));
+    }
+    SourceInfo {
+        width: out_w,
+        height: out_h,
+        format: format::RGBA8_SRGB,
+    }
+}
+
+#[inline(never)]
+fn estimate_binary_op(
+    op: &NodeOp,
+    first: SourceInfo,
+    second: SourceInfo,
+    est: &mut ResourceEstimate,
+) -> SourceInfo {
+    match op {
+        NodeOp::LayoutComposite { plan, .. } => {
+            let (fg, bg) = (first, second);
+            let out_w = plan.canvas.width.max(bg.width);
+            let out_h = plan.canvas.height.max(bg.height);
+            let kernel_rows = 16u64;
+            est.streaming_bytes +=
+                kernel_rows * fg.width as u64 * fg.format.layout().bytes_per_pixel() as u64;
+            est.streaming_bytes += strip_mem(out_w, &format::RGBAF32_LINEAR_PREMUL);
+            SourceInfo {
+                width: out_w,
+                height: out_h,
+                format: format::RGBAF32_LINEAR_PREMUL,
+            }
+        }
+        NodeOp::Composite { .. } => {
+            let (bg, _fg) = (first, second);
+            est.streaming_bytes += strip_mem(bg.width, &format::RGBAF32_LINEAR_PREMUL);
+            SourceInfo {
+                width: bg.width,
+                height: bg.height,
+                format: format::RGBAF32_LINEAR_PREMUL,
+            }
+        }
+        _ => unreachable!("non-binary op in estimate_binary_op"),
+    }
+}
+
+// =============================================================================
+// Out-of-line compilation helpers (each leaf `#[inline(never)]` so debug stack
+// usage stays O(1) and never merges all NodeOp locals into one giant frame)
+// =============================================================================
+
+enum UnaryCompileOp {
+    Op(Box<NodeOp>),
+    PixelChain(Vec<Box<dyn PixelOp>>),
+    #[cfg(feature = "std")]
+    Filter(Box<zenfilters::Pipeline>),
+    #[cfg(feature = "std")]
+    FusedResizeFilter {
+        w: u32,
+        h: u32,
+        pipeline: Box<zenfilters::Pipeline>,
+    },
+}
+
+enum BinaryCompileOp {
+    Op(Box<NodeOp>),
+}
+
+#[cfg(feature = "std")]
+#[inline(never)]
+fn wrap_traced_node(
+    tracer: &crate::trace::Tracer,
     node_id: NodeId,
-    sources: &mut hashbrown::HashMap<NodeId, Box<dyn Source>>,
-    orientation: zenlayout::Orientation,
-    depth: usize,
+    source: Box<dyn Source>,
+    trace_meta: Option<(&'static str, alloc::string::String, bool)>,
+    upstream_meta: Option<&UpstreamMeta>,
+) -> Box<dyn Source> {
+    if let Some((name, description, materializes)) = trace_meta {
+        tracer.wrap_compiled_node(
+            source,
+            node_id,
+            name,
+            || description,
+            materializes,
+            upstream_meta,
+        )
+    } else {
+        source
+    }
+}
+
+fn capture_meta(source: &dyn Source) -> Option<UpstreamMeta> {
+    #[cfg(feature = "std")]
+    {
+        Some(UpstreamMeta::from_source(source))
+    }
+    #[cfg(not(feature = "std"))]
+    {
+        Some(UpstreamMeta {
+            format: source.format(),
+            width: source.width(),
+            height: source.height(),
+        })
+    }
+}
+
+fn ensure_fmt(
+    source: Box<dyn Source>,
+    target: PixelFormat,
+    _reason: &'static str,
+    #[cfg(feature = "std")] tracer: &crate::trace::Tracer,
+) -> crate::PipeResult<Box<dyn Source>> {
+    #[cfg(feature = "std")]
+    {
+        tracer.ensure_format(source, target, _reason)
+    }
+    #[cfg(not(feature = "std"))]
+    {
+        ensure_format(source, target)
+    }
+}
+
+#[inline(never)]
+fn apply_unary_op(
+    action: UnaryCompileOp,
+    upstream: Box<dyn Source>,
     #[cfg(feature = "std")] tracer: &crate::trace::Tracer,
 ) -> crate::PipeResult<(Box<dyn Source>, Option<UpstreamMeta>)> {
-    let input_id = graph.find_input(node_id, EdgeKind::Input)?;
-    let upstream = graph.compile_node(input_id, sources, depth + 1)?;
-    #[cfg(feature = "std")]
-    let meta = Some(crate::trace::UpstreamMeta::from_source(upstream.as_ref()));
-    #[cfg(not(feature = "std"))]
-    let meta = None;
+    match action {
+        UnaryCompileOp::PixelChain(ops) => {
+            let meta = capture_meta(upstream.as_ref());
+            let mut transform = TransformSource::new(upstream);
+            for op in ops {
+                transform = transform.push_boxed(op);
+            }
+            Ok((Box::new(transform), meta))
+        }
+        #[cfg(feature = "std")]
+        UnaryCompileOp::Filter(pipeline) => compile_filter_source(upstream, *pipeline, tracer),
+        #[cfg(feature = "std")]
+        UnaryCompileOp::FusedResizeFilter { w, h, pipeline } => {
+            compile_fused_resize_filter(upstream, w, h, *pipeline, tracer)
+        }
+        UnaryCompileOp::Op(op) => match *op {
+            NodeOp::Output => {
+                let meta = capture_meta(upstream.as_ref());
+                Ok((upstream, meta))
+            }
+            NodeOp::Layout { plan, filter } => compile_layout(
+                upstream,
+                plan,
+                filter,
+                #[cfg(feature = "std")]
+                tracer,
+            ),
+            NodeOp::Crop { x, y, w, h } => {
+                let meta = capture_meta(upstream.as_ref());
+                Ok((Box::new(CropSource::new(upstream, x, y, w, h)?), meta))
+            }
+            NodeOp::Resize {
+                w,
+                h,
+                filter,
+                sharpen_percent,
+            } => compile_resize(
+                upstream,
+                w,
+                h,
+                filter,
+                sharpen_percent,
+                #[cfg(feature = "std")]
+                tracer,
+            ),
+            NodeOp::Constrain { .. } => compile_constrain(
+                upstream,
+                op,
+                #[cfg(feature = "std")]
+                tracer,
+            ),
+            NodeOp::ResizeAdvanced(config) => compile_resize_advanced(
+                upstream,
+                config,
+                #[cfg(feature = "std")]
+                tracer,
+            ),
+            NodeOp::Orient(orientation) => compile_orient_source(
+                upstream,
+                orientation,
+                #[cfg(feature = "std")]
+                tracer,
+            ),
+            NodeOp::AutoOrient(exif) => {
+                let orientation = zenlayout::Orientation::from_exif(exif)
+                    .unwrap_or(zenlayout::Orientation::Identity);
+                compile_orient_source(
+                    upstream,
+                    orientation,
+                    #[cfg(feature = "std")]
+                    tracer,
+                )
+            }
+            #[cfg(feature = "std")]
+            NodeOp::IccTransform { src_icc, dst_icc } => {
+                let meta = capture_meta(upstream.as_ref());
+                Ok((
+                    Box::new(crate::sources::IccTransformSource::new(
+                        upstream,
+                        &src_icc,
+                        &dst_icc,
+                        &zenpixels_convert::Lcms,
+                    )?),
+                    meta,
+                ))
+            }
+            NodeOp::RemoveAlpha { matte } => compile_remove_alpha(
+                upstream,
+                matte,
+                #[cfg(feature = "std")]
+                tracer,
+            ),
+            NodeOp::AddAlpha => {
+                let meta = capture_meta(upstream.as_ref());
+                Ok((
+                    ensure_fmt(
+                        upstream,
+                        format::RGBA8_SRGB,
+                        "AddAlpha",
+                        #[cfg(feature = "std")]
+                        tracer,
+                    )?,
+                    meta,
+                ))
+            }
+            NodeOp::Overlay { .. } => compile_overlay(
+                upstream,
+                op,
+                #[cfg(feature = "std")]
+                tracer,
+            ),
+            NodeOp::Analyze(builder) => {
+                let meta = capture_meta(upstream.as_ref());
+                let mat = MaterializedSource::from_source(upstream)?;
+                #[cfg(feature = "std")]
+                {
+                    Ok((builder(mat, tracer.appender())?, meta))
+                }
+                #[cfg(not(feature = "std"))]
+                Ok((builder(mat)?, meta))
+            }
+            NodeOp::CropWhitespace {
+                threshold,
+                percent_padding,
+            } => compile_crop_whitespace(
+                upstream,
+                threshold,
+                percent_padding,
+                #[cfg(feature = "std")]
+                tracer,
+            ),
+            NodeOp::ExpandCanvas {
+                left,
+                top,
+                right,
+                bottom,
+                bg_color,
+            } => {
+                let meta = capture_meta(upstream.as_ref());
+                let source = extend_canvas_source(
+                    upstream,
+                    left,
+                    top,
+                    right,
+                    bottom,
+                    CanvasFill::Solid(bg_color),
+                )?;
+                Ok((source, meta))
+            }
+            NodeOp::ExtendCanvas {
+                left,
+                top,
+                right,
+                bottom,
+                fill,
+            } => {
+                let meta = capture_meta(upstream.as_ref());
+                let source = extend_canvas_source(upstream, left, top, right, bottom, fill)?;
+                Ok((source, meta))
+            }
+            NodeOp::FillRect {
+                x1,
+                y1,
+                x2,
+                y2,
+                color,
+            } => compile_fill_rect(upstream, x1, y1, x2, y2, color),
+            NodeOp::Materialize { transform, .. } => {
+                let meta = capture_meta(upstream.as_ref());
+                Ok((
+                    Box::new(MaterializedSource::from_source_with_transform(
+                        upstream, transform,
+                    )?),
+                    meta,
+                ))
+            }
+            NodeOp::Source
+            | NodeOp::LayoutComposite { .. }
+            | NodeOp::Composite { .. }
+            | NodeOp::PixelTransform(_) => {
+                unreachable!("handled directly in compile_from_output")
+            }
+            #[cfg(feature = "std")]
+            NodeOp::Filter(_) => unreachable!("handled directly in compile_from_output"),
+        },
+    }
+}
 
+#[inline(never)]
+fn apply_binary_op(
+    action: BinaryCompileOp,
+    first: Box<dyn Source>,
+    second: Box<dyn Source>,
+    #[cfg(feature = "std")] tracer: &crate::trace::Tracer,
+) -> crate::PipeResult<(Box<dyn Source>, Option<UpstreamMeta>)> {
+    let BinaryCompileOp::Op(op) = action;
+    match *op {
+        NodeOp::LayoutComposite { plan, filter } => compile_layout_composite(
+            first,
+            second,
+            plan,
+            filter,
+            #[cfg(feature = "std")]
+            tracer,
+        ),
+        NodeOp::Composite {
+            fg_x,
+            fg_y,
+            blend_mode,
+        } => compile_composite(
+            first,
+            second,
+            fg_x,
+            fg_y,
+            blend_mode,
+            #[cfg(feature = "std")]
+            tracer,
+        ),
+        _ => unreachable!("non-binary op in apply_binary_op"),
+    }
+}
+
+#[inline(never)]
+fn compile_layout(
+    mut source: Box<dyn Source>,
+    mut plan: zenlayout::LayoutPlan,
+    filter: zenresize::Filter,
+    #[cfg(feature = "std")] tracer: &crate::trace::Tracer,
+) -> crate::PipeResult<(Box<dyn Source>, Option<UpstreamMeta>)> {
+    let meta = capture_meta(source.as_ref());
+    // Eight-bit sources tagged TransferFunction::Linear, which means
+    // gain-map sidecars (zenpipe#41), are resampled in their own domain:
+    // the working format keeps the Linear transfer, which zenresize maps
+    // to raw u8↔f32 with no gamma round-trip. Everything else works in
+    // sRGB, including linear f32 from a filter: narrowing that to linear
+    // u8 would crush the shadows.
+    let source_format = source.format();
+    let working = if crate::format::format_transfer(&source_format) == crate::Transfer::Linear
+        && source_format.layout().sample() == crate::SampleType::U8
+    {
+        format::RGBA8_LINEAR
+    } else {
+        format::RGBA8_SRGB
+    };
+    source = ensure_fmt(
+        source,
+        working.clone(),
+        "Layout",
+        #[cfg(feature = "std")]
+        tracer,
+    )?;
+
+    // Split effects by where they run relative to the resize step.
+    let (before_resize, mut after_resize): (Vec<_>, Vec<_>) =
+        plan.effects.iter().cloned().partition(|e| e.before_resize);
+
+    // Apply pre-resize effects (e.g. deskew at native resolution).
+    if !before_resize.is_empty() {
+        let (src_w, src_h) = (source.width(), source.height());
+        let effected = crate::sources::EffectSource::new(
+            source,
+            &before_resize,
+            &crate::limits::Limits::default(),
+        )?;
+        if let Some(pipe) = plan.replan.as_ref()
+            && before_resize.iter().any(|e| {
+                e.effect
+                    .forward(e.input_dims.width, e.input_dims.height)
+                    .is_none()
+            })
+        {
+            let mut pipe = pipe.clone();
+            for r in effected.effects() {
+                pipe.resolve_effect(r.command_index, r.effect.clone());
+            }
+            let (ideal, request) = pipe.plan().map_err(|e| {
+                at!(PipeError::Op(alloc::format!(
+                    "re-plan after analysis barrier failed: {e}"
+                )))
+            })?;
+            let offer = zenlayout::DecoderOffer::full_decode(src_w, src_h);
+            let mut replanned = ideal.finalize(&request, &offer);
+            replanned.replan = None;
+            after_resize = replanned
+                .effects
+                .iter()
+                .filter(|e| !e.before_resize)
+                .cloned()
+                .collect();
+            plan = replanned;
+        }
+        source = Box::new(effected);
+    }
+    let content_size = plan.content_size;
+
+    if plan.resize_is_identity && after_resize.is_empty() {
+        source = exact_identity_layout(source, &plan, working)?;
+    } else {
+        let in_w = source.width();
+        let in_h = source.height();
+        let resizer = crate::execute_layout::streaming_from_plan_batched(
+            in_w, in_h, &plan, working, filter, 16,
+        );
+        source = Box::new(ResizeSource::from_streaming(source, resizer, 16)?);
+
+        if !after_resize.is_empty() {
+            source = Box::new(crate::sources::EffectSource::new(
+                source,
+                &after_resize,
+                &crate::limits::Limits::default(),
+            )?);
+        }
+    }
+
+    if let Some(cs) = content_size {
+        let out_w = source.width();
+        let out_h = source.height();
+        if cs.width < out_w || cs.height < out_h {
+            source = Box::new(EdgeReplicateSource::new(
+                source, cs.width, cs.height, out_w, out_h,
+            )?);
+        }
+    }
+
+    Ok((source, meta))
+}
+
+#[inline(never)]
+fn compile_layout_composite(
+    mut fg: Box<dyn Source>,
+    bg: Box<dyn Source>,
+    mut plan: zenlayout::LayoutPlan,
+    filter: zenresize::Filter,
+    #[cfg(feature = "std")] tracer: &crate::trace::Tracer,
+) -> crate::PipeResult<(Box<dyn Source>, Option<UpstreamMeta>)> {
+    plan.canvas_color = zenlayout::CanvasColor::Transparent;
+    let meta = capture_meta(fg.as_ref());
+    fg = ensure_fmt(
+        fg,
+        format::RGBA8_SRGB,
+        "LayoutComposite",
+        #[cfg(feature = "std")]
+        tracer,
+    )?;
+    let fg_w = fg.width();
+    let fg_h = fg.height();
+    let resizer = crate::execute_layout::streaming_from_plan_batched(
+        fg_w,
+        fg_h,
+        &plan,
+        zenresize::PixelFormat::RGBA8_SRGB,
+        filter,
+        16,
+    );
+    fg = Box::new(ResizeSource::from_streaming(fg, resizer, 16)?);
+
+    let fg = ensure_fmt(
+        fg,
+        format::RGBAF32_LINEAR_PREMUL,
+        "LayoutComposite",
+        #[cfg(feature = "std")]
+        tracer,
+    )?;
+    let bg = ensure_fmt(
+        bg,
+        format::RGBAF32_LINEAR_PREMUL,
+        "LayoutComposite",
+        #[cfg(feature = "std")]
+        tracer,
+    )?;
+
+    Ok((Box::new(CompositeSource::over_at(bg, fg, 0, 0)?), meta))
+}
+
+#[inline(never)]
+fn compile_resize(
+    upstream: Box<dyn Source>,
+    w: u32,
+    h: u32,
+    filter: Option<zenresize::Filter>,
+    sharpen_percent: Option<f32>,
+    #[cfg(feature = "std")] tracer: &crate::trace::Tracer,
+) -> crate::PipeResult<(Box<dyn Source>, Option<UpstreamMeta>)> {
+    let meta = capture_meta(upstream.as_ref());
+    let use_f32 = upstream.format() == format::RGBAF32_LINEAR;
+    let upstream = if use_f32 {
+        upstream
+    } else {
+        ensure_fmt(
+            upstream,
+            format::RGBA8_SRGB,
+            "Resize",
+            #[cfg(feature = "std")]
+            tracer,
+        )?
+    };
+
+    if upstream.width() == w && upstream.height() == h && sharpen_percent.is_none() {
+        return Ok((upstream, meta));
+    }
+
+    let mut builder = zenresize::ResizeConfig::builder(upstream.width(), upstream.height(), w, h);
+    if let Some(f) = filter {
+        builder = builder.filter(f);
+    }
+    if let Some(pct) = sharpen_percent {
+        builder = builder.resize_sharpen(pct);
+    }
+
+    if use_f32 {
+        let config = builder
+            .format(zenresize::PixelFormat::RGBAF32_LINEAR)
+            .build();
+        Ok((
+            Box::new(crate::sources::ResizeF32Source::new(upstream, &config, 16)?),
+            meta,
+        ))
+    } else {
+        let config = builder.build();
+        Ok((Box::new(ResizeSource::new(upstream, &config, 16)?), meta))
+    }
+}
+
+#[inline(never)]
+fn compile_constrain(
+    upstream: Box<dyn Source>,
+    op: Box<NodeOp>,
+    #[cfg(feature = "std")] tracer: &crate::trace::Tracer,
+) -> crate::PipeResult<(Box<dyn Source>, Option<UpstreamMeta>)> {
+    let NodeOp::Constrain {
+        mode,
+        w,
+        h,
+        orientation,
+        filter,
+        unsharp_percent,
+        gravity,
+        canvas_color,
+        matte_color: _,
+        scaling_linear,
+        kernel_width_scale,
+        kernel_lobe_ratio,
+        post_blur,
+        up_filter,
+        resample_when,
+        sharpen_when,
+    } = *op
+    else {
+        unreachable!()
+    };
+
+    let meta = capture_meta(upstream.as_ref());
+    let upstream = ensure_fmt(
+        upstream,
+        format::RGBA8_SRGB,
+        "Constrain",
+        #[cfg(feature = "std")]
+        tracer,
+    )?;
+    let in_w = upstream.width();
+    let in_h = upstream.height();
+
+    let mut pipeline = zenlayout::Pipeline::new(in_w, in_h);
+    if let Some(exif) = orientation {
+        pipeline = pipeline.auto_orient(exif);
+    }
+
+    if w.is_some() || h.is_some() {
+        let mut constraint = build_constraint(mode, w, h);
+        if let Some((gx, gy)) = gravity {
+            constraint = constraint.gravity(zenlayout::Gravity::Percentage(gx, gy));
+        }
+        if let Some(cc) = canvas_color {
+            constraint = constraint.canvas_color(cc);
+        }
+        pipeline = pipeline.constrain(constraint);
+    }
+
+    let (ideal, request) = pipeline
+        .plan()
+        .map_err(|e| at!(PipeError::Op(alloc::format!("layout plan failed: {e}"))))?;
+    let offer = zenlayout::DecoderOffer::full_decode(in_w, in_h);
+    let plan = ideal.finalize(&request, &offer);
+    let f = filter.unwrap_or(zenresize::Filter::Robidoux);
+
+    let plan_out_w = plan.canvas.width;
+    let plan_out_h = plan.canvas.height;
+    let size_differs = plan_out_w != in_w || plan_out_h != in_h;
+    let has_padding =
+        plan.content_size.is_some() || plan.placement != (0, 0) || plan.trim.is_some();
+    let should_resample = match resample_when.as_deref() {
+        Some("always") => true,
+        Some("size_differs_or_sharpening_requested") => {
+            size_differs || unsharp_percent.filter(|&v| v > 0.0).is_some()
+        }
+        _ => size_differs,
+    };
+
+    if !should_resample && !has_padding {
+        return Ok((upstream, meta));
+    }
+
+    let is_downscaling = (plan_out_w as u64 * plan_out_h as u64) < (in_w as u64 * in_h as u64);
+    let is_upscaling = (plan_out_w as u64 * plan_out_h as u64) > (in_w as u64 * in_h as u64);
+    let effective_sharpen = unsharp_percent.and_then(|pct| {
+        if pct <= 0.0 {
+            return None;
+        }
+        let should_sharpen = match sharpen_when.as_deref() {
+            Some("upscaling") => is_upscaling,
+            Some("size_differs") => size_differs,
+            Some("always") => true,
+            _ => is_downscaling,
+        };
+        if should_sharpen { Some(pct) } else { None }
+    });
+
+    let has_advanced = effective_sharpen.is_some()
+        || scaling_linear.is_some()
+        || kernel_width_scale.is_some()
+        || kernel_lobe_ratio.is_some()
+        || post_blur.is_some()
+        || up_filter.is_some();
+
+    let mut source: Box<dyn Source> = if has_advanced {
+        let mut config = crate::execute_layout::config_from_plan(
+            in_w,
+            in_h,
+            &plan,
+            zenresize::PixelFormat::RGBA8_SRGB,
+            f,
+        );
+        if let Some(pct) = effective_sharpen {
+            config.post_sharpen = pct;
+        }
+        if let Some(false) = scaling_linear {
+            config.linear = false;
+        }
+        if let Some(kws) = kernel_width_scale {
+            config.kernel_width_scale = Some(kws as f64);
+        }
+        if let Some(lr) = kernel_lobe_ratio {
+            config.lobe_ratio = zenresize::LobeRatio::Exact(lr);
+        }
+        if let Some(blur) = post_blur {
+            config.post_blur_sigma = blur;
+        }
+        if let Some(uf) = up_filter {
+            config.up_filter = Some(uf);
+        }
+        Box::new(ResizeSource::new(upstream, &config, 16)?)
+    } else {
+        let resizer = crate::execute_layout::streaming_from_plan_batched(
+            in_w,
+            in_h,
+            &plan,
+            zenresize::PixelFormat::RGBA8_SRGB,
+            f,
+            16,
+        );
+        Box::new(ResizeSource::from_streaming(upstream, resizer, 16)?)
+    };
+
+    if let Some(cs) = plan.content_size {
+        let out_w = source.width();
+        let out_h = source.height();
+        if cs.width < out_w || cs.height < out_h {
+            source = Box::new(EdgeReplicateSource::new(
+                source, cs.width, cs.height, out_w, out_h,
+            )?);
+        }
+    }
+
+    Ok((source, meta))
+}
+
+#[inline(never)]
+fn compile_resize_advanced(
+    upstream: Box<dyn Source>,
+    mut config: zenresize::ResizeConfig,
+    #[cfg(feature = "std")] tracer: &crate::trace::Tracer,
+) -> crate::PipeResult<(Box<dyn Source>, Option<UpstreamMeta>)> {
+    let meta = capture_meta(upstream.as_ref());
+    let upstream = ensure_fmt(
+        upstream,
+        format::RGBA8_SRGB,
+        "ResizeAdvanced",
+        #[cfg(feature = "std")]
+        tracer,
+    )?;
+    config.in_width = upstream.width();
+    config.in_height = upstream.height();
+    Ok((Box::new(ResizeSource::new(upstream, &config, 16)?), meta))
+}
+
+/// Compile an orientation transform (shared by Orient and AutoOrient).
+#[inline(never)]
+fn compile_orient_source(
+    upstream: Box<dyn Source>,
+    orientation: zenlayout::Orientation,
+    #[cfg(feature = "std")] tracer: &crate::trace::Tracer,
+) -> crate::PipeResult<(Box<dyn Source>, Option<UpstreamMeta>)> {
+    let meta = capture_meta(upstream.as_ref());
     if orientation.is_identity() {
         return Ok((upstream, meta));
     }
-    #[cfg(feature = "std")]
-    let upstream = tracer.ensure_format(upstream, format::RGBA8_SRGB, "Orient")?;
-    #[cfg(not(feature = "std"))]
-    let upstream = ensure_format(upstream, format::RGBA8_SRGB)?;
+    let upstream = ensure_fmt(
+        upstream,
+        format::RGBA8_SRGB,
+        "Orient",
+        #[cfg(feature = "std")]
+        tracer,
+    )?;
 
     let in_w = upstream.width();
     let in_h = upstream.height();
@@ -2139,6 +2294,269 @@ fn compile_orient(
         )?),
         meta,
     ))
+}
+
+#[inline(never)]
+fn compile_composite(
+    bg: Box<dyn Source>,
+    fg: Box<dyn Source>,
+    fg_x: u32,
+    fg_y: u32,
+    blend_mode: Option<zenblend::BlendMode>,
+    #[cfg(feature = "std")] tracer: &crate::trace::Tracer,
+) -> crate::PipeResult<(Box<dyn Source>, Option<UpstreamMeta>)> {
+    let meta = capture_meta(fg.as_ref());
+    let bg = ensure_fmt(
+        bg,
+        format::RGBAF32_LINEAR_PREMUL,
+        "Composite",
+        #[cfg(feature = "std")]
+        tracer,
+    )?;
+    let fg = ensure_fmt(
+        fg,
+        format::RGBAF32_LINEAR_PREMUL,
+        "Composite",
+        #[cfg(feature = "std")]
+        tracer,
+    )?;
+    let mut comp = CompositeSource::over_at(bg, fg, fg_x, fg_y)?;
+    if let Some(mode) = blend_mode {
+        comp = comp.with_blend_mode(mode);
+    }
+    Ok((Box::new(comp), meta))
+}
+
+#[cfg(feature = "std")]
+#[inline(never)]
+fn compile_filter_source(
+    upstream: Box<dyn Source>,
+    pipeline: zenfilters::Pipeline,
+    tracer: &crate::trace::Tracer,
+) -> crate::PipeResult<(Box<dyn Source>, Option<UpstreamMeta>)> {
+    let meta = capture_meta(upstream.as_ref());
+    let upstream = ensure_fmt(upstream, format::RGBAF32_LINEAR, "Filter", tracer)?;
+    let result: Box<dyn Source> = if pipeline.has_neighborhood_filter() {
+        let overlap = pipeline.max_neighborhood_radius(upstream.width(), upstream.height());
+        Box::new(crate::sources::WindowedFilterSource::new(
+            upstream, pipeline, overlap,
+        )?)
+    } else {
+        Box::new(FilterSource::new(upstream, pipeline)?)
+    };
+    Ok((result, meta))
+}
+
+#[cfg(feature = "std")]
+#[inline(never)]
+fn compile_fused_resize_filter(
+    resize_upstream: Box<dyn Source>,
+    w: u32,
+    h: u32,
+    pipeline: zenfilters::Pipeline,
+    tracer: &crate::trace::Tracer,
+) -> crate::PipeResult<(Box<dyn Source>, Option<UpstreamMeta>)> {
+    let meta = capture_meta(resize_upstream.as_ref());
+    let resize_upstream = ensure_fmt(
+        resize_upstream,
+        format::RGBAF32_LINEAR,
+        "Filter+Resize",
+        tracer,
+    )?;
+    let config =
+        zenresize::ResizeConfig::builder(resize_upstream.width(), resize_upstream.height(), w, h)
+            .format(zenresize::PixelFormat::RGBAF32_LINEAR)
+            .build();
+    let upstream: Box<dyn Source> = Box::new(crate::sources::ResizeF32Source::new(
+        resize_upstream,
+        &config,
+        16,
+    )?);
+    let result: Box<dyn Source> = if pipeline.has_neighborhood_filter() {
+        let overlap = pipeline.max_neighborhood_radius(upstream.width(), upstream.height());
+        Box::new(crate::sources::WindowedFilterSource::new(
+            upstream, pipeline, overlap,
+        )?)
+    } else {
+        Box::new(FilterSource::new(upstream, pipeline)?)
+    };
+    Ok((result, meta))
+}
+
+#[inline(never)]
+fn compile_remove_alpha(
+    upstream: Box<dyn Source>,
+    matte: [u8; 3],
+    #[cfg(feature = "std")] tracer: &crate::trace::Tracer,
+) -> crate::PipeResult<(Box<dyn Source>, Option<UpstreamMeta>)> {
+    let meta = capture_meta(upstream.as_ref());
+    if !crate::format::format_has_alpha(&upstream.format()) {
+        let upstream = ensure_fmt(
+            upstream,
+            format::RGB8_SRGB,
+            "RemoveAlpha",
+            #[cfg(feature = "std")]
+            tracer,
+        )?;
+        return Ok((upstream, meta));
+    }
+    let upstream = ensure_fmt(
+        upstream,
+        format::RGBA8_SRGB,
+        "RemoveAlpha",
+        #[cfg(feature = "std")]
+        tracer,
+    )?;
+    let op = crate::ops::MatteFlattenOp::new(matte[0], matte[1], matte[2]);
+    Ok((Box::new(TransformSource::new(upstream).push(op)), meta))
+}
+
+#[inline(never)]
+fn compile_overlay(
+    bg: Box<dyn Source>,
+    op: Box<NodeOp>,
+    #[cfg(feature = "std")] tracer: &crate::trace::Tracer,
+) -> crate::PipeResult<(Box<dyn Source>, Option<UpstreamMeta>)> {
+    let NodeOp::Overlay {
+        image_data,
+        width: ov_w,
+        height: ov_h,
+        format: ov_fmt,
+        x,
+        y,
+        opacity,
+        blend_mode,
+    } = *op
+    else {
+        unreachable!()
+    };
+
+    let meta = capture_meta(bg.as_ref());
+    let bg = ensure_fmt(
+        bg,
+        format::RGBAF32_LINEAR_PREMUL,
+        "Overlay",
+        #[cfg(feature = "std")]
+        tracer,
+    )?;
+
+    let mut fg: Box<dyn Source> = Box::new(MaterializedSource::from_data(
+        image_data, ov_w, ov_h, ov_fmt,
+    ));
+    fg = ensure_fmt(
+        fg,
+        format::RGBAF32_LINEAR_PREMUL,
+        "Overlay",
+        #[cfg(feature = "std")]
+        tracer,
+    )?;
+
+    if opacity < 1.0 {
+        fg = Box::new(TransformSource::new(fg).push(crate::ops::ScaleAlphaOp::new(opacity)));
+    }
+
+    let fg_x = x.max(0) as u32;
+    let fg_y = y.max(0) as u32;
+    let mut comp = CompositeSource::over_at(bg, fg, fg_x, fg_y)?;
+    if let Some(mode) = blend_mode {
+        comp = comp.with_blend_mode(mode);
+    }
+    Ok((Box::new(comp), meta))
+}
+
+#[inline(never)]
+fn compile_crop_whitespace(
+    upstream: Box<dyn Source>,
+    threshold: u8,
+    percent_padding: f32,
+    #[cfg(feature = "std")] tracer: &crate::trace::Tracer,
+) -> crate::PipeResult<(Box<dyn Source>, Option<UpstreamMeta>)> {
+    let meta = capture_meta(upstream.as_ref());
+    let upstream = ensure_fmt(
+        upstream,
+        format::RGBA8_SRGB,
+        "CropWhitespace",
+        #[cfg(feature = "std")]
+        tracer,
+    )?;
+    let mat = MaterializedSource::from_source(upstream)?;
+    let orig_w = mat.width();
+    let orig_h = mat.height();
+    let (x, y, w, h) = detect_content_bounds(&mat, threshold, percent_padding);
+
+    #[cfg(feature = "std")]
+    {
+        let desc = if w == orig_w && h == orig_h && x == 0 && y == 0 {
+            alloc::format!(
+                "no whitespace detected ({}x{}, threshold={})",
+                orig_w,
+                orig_h,
+                threshold
+            )
+        } else {
+            alloc::format!(
+                "detected content at ({},{}) {}x{} from {}x{} (borders: L={} T={} R={} B={})",
+                x,
+                y,
+                w,
+                h,
+                orig_w,
+                orig_h,
+                x,
+                y,
+                orig_w - w - x,
+                orig_h - h - y
+            )
+        };
+        tracer.note_implicit(
+            "WhitespaceDetect",
+            desc,
+            "CropWhitespace detection result",
+            format::RGBA8_SRGB,
+            orig_w,
+            orig_h,
+            w,
+            h,
+            true,
+        );
+    }
+
+    if w == orig_w && h == orig_h && x == 0 && y == 0 {
+        return Ok((Box::new(mat), meta));
+    }
+    Ok((Box::new(CropSource::new(Box::new(mat), x, y, w, h)?), meta))
+}
+
+#[inline(never)]
+fn compile_fill_rect(
+    upstream: Box<dyn Source>,
+    x1: u32,
+    y1: u32,
+    x2: u32,
+    y2: u32,
+    color: [u8; 4],
+) -> crate::PipeResult<(Box<dyn Source>, Option<UpstreamMeta>)> {
+    let meta = capture_meta(upstream.as_ref());
+    let mut mat = MaterializedSource::from_source(upstream)?;
+    let w = mat.width();
+    let h = mat.height();
+    let bpp = mat.format().layout().bytes_per_pixel();
+    let data = mat.data_mut();
+    let x1 = (x1 as usize).min(w as usize);
+    let x2 = (x2 as usize).min(w as usize);
+    let y1 = (y1 as usize).min(h as usize);
+    let y2 = (y2 as usize).min(h as usize);
+    let stride = w as usize * bpp;
+    for y in y1..y2 {
+        for x in x1..x2 {
+            let off = y * stride + x * bpp;
+            if off + bpp <= data.len() {
+                let n = bpp.min(4);
+                data[off..off + n].copy_from_slice(&color[..n]);
+            }
+        }
+    }
+    Ok((Box::new(mat), meta))
 }
 
 /// Run a layout plan that keeps the size exactly, in the order the plan
