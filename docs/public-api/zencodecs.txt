@@ -6,7 +6,7 @@
 # impls omitted; re-export duplicates annotated `[also: path]`.
 # DO NOT EDIT BY HAND — commit regenerated changes with the code.
 #
-# files: zencodecs.txt 1750 lines (supported surface) | zencodecs.features.txt 276 added (features: all,jp2-decode,metadata,tonemap,checked-transcode-async) | zencodecs.internal.txt 71 lines (71 hidden + 0 excluded-feature)
+# files: zencodecs.txt 1750 lines (supported surface) | zencodecs.features.txt 278 added (features: all,jp2-decode,metadata,tonemap,checked-transcode-async) | zencodecs.internal.txt 69 lines (69 hidden + 0 excluded-feature)
 
 ## summary
 #
@@ -89,7 +89,7 @@ pub mod bundles
 pub mod bundles::ids
 pub const bundles::ids::AV1_RAV1D: &str
 pub const bundles::ids::AV1_ZENRAV1E: &str
-pub const bundles::ids::MOXCMS: &str
+pub const bundles::ids::LCMS: &str
 pub const bundles::ids::MOZJPEG_RS: &str
 pub const bundles::ids::VP8_ZENVP8: &str
 pub const bundles::ids::VP9_RUSTY_VP9: &str

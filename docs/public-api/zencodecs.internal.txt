@@ -10,20 +10,18 @@
 ## summary
 #
 #   inherent methods                           22
-#   re-exports                                  2
 #   trait roster entries (type × trait)        47
 #
 # per-module pub lines:
 #   (root)                            1
 #   checked_transcode                 1
 #   codec_id                          1
-#   config                            2
 #   engine                           13
 #   intent                            1
 #   routing                           4
 #   transcode                         1
 
-## items (24 lines)
+## items (22 lines)
 
 pub fn FormatSet::assert_fields_are_eq(&self)
 pub fn checked_transcode::Refusal::assert_fields_are_eq(&self)
@@ -47,8 +45,6 @@ pub fn routing::RoutingError::assert_fields_are_eq(&self)
 pub fn routing::Rule::assert_fields_are_eq(&self)
 pub fn routing::RuleKey::assert_fields_are_eq(&self)
 pub fn transcode::SupplementSet::assert_fields_are_eq(&self)
-pub use config::jpeg::ultrahdr::RowDecoder
-pub use config::jpeg::ultrahdr::RowEncoder
 
 ## trait impls (47 types)
 

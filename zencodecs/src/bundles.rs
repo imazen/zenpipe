@@ -44,8 +44,8 @@ pub mod ids {
     pub const VP8_ZENVP8: &str = "org.imazen.vp8.zenvp8";
     /// VP9 video decoder/encoder (`zenvp9` / `rusty_vp9`).
     pub const VP9_RUSTY_VP9: &str = "org.imazen.vp9.rusty_vp9";
-    /// Pure-Rust ICC CMS backend (`moxcms`).
-    pub const MOXCMS: &str = "org.imazen.cms.moxcms";
+    /// Pure-Rust ICC CMS backend (`lcms`, bit-exact with Little CMS 2.20).
+    pub const LCMS: &str = "org.imazen.cms.lcms";
 }
 
 /// Register compiled-in zen still/animated image **decoders** (`jpeg`, `png`, `webp`,
@@ -420,20 +420,12 @@ pub fn register_all_enabled(mut set: CodecSet) -> Result<CodecSet, RegistrationE
     Ok(set)
 }
 
-/// Convenience: construct a [`zenpixels_convert::ColorServices`] using `moxcms` when enabled.
+/// Convenience: construct a [`zenpixels_convert::ColorServices`] bound to the
+/// pure-Rust Little CMS backend ([`zenpixels_convert::Lcms`]).
 #[cfg(feature = "cms")]
 #[must_use]
-pub fn moxcms_color_services() -> zenpixels_convert::ColorServices {
-    use alloc::sync::Arc;
-    use zenpixels_convert::{CmsBinding, CmsQuote, ColorServices, MoxCms};
-
-    let binding = CmsBinding::new(
-        ids::MOXCMS,
-        "moxcms-0.8",
-        Arc::new(MoxCms),
-        CmsQuote::default(),
-    );
-    ColorServices::with_cms_binding(binding)
+pub fn lcms_color_services() -> zenpixels_convert::ColorServices {
+    zenpixels_convert::ColorServices::with_cms_binding(zenpixels_convert::Lcms::binding())
 }
 
 #[cfg(all(test, feature = "media", feature = "webm", feature = "ivf"))]

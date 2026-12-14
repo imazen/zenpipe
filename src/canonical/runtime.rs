@@ -3364,8 +3364,11 @@ fn exec_filter<'io>(
                 .check()
                 .map_err(|r| at!(PipeError::Stopped(r)))?;
             prepared
-                .apply_with_pulse(src_f32, &mut dst_f32, &mut ctx, None)
-                .map_err(|e| at!(PipeError::Op(format!("filter execution failed: {e}"))))?;
+                .apply_with_pulse(src_f32, &mut dst_f32, &mut ctx, Some(run.pulse()))
+                .map_err(|e| match e.error() {
+                    zenfilters::PipelineError::Cancelled(r) => at!(PipeError::Stopped(*r)),
+                    _ => at!(PipeError::Op(format!("filter execution failed: {e}"))),
+                })?;
             run.pulse()
                 .check()
                 .map_err(|r| at!(PipeError::Stopped(r)))?;
@@ -3527,4 +3530,99 @@ fn exec_composite<'io>(
     drop(fg_lin);
     mem.release(fg_lin_sz);
     out_val
+}
+
+#[cfg(all(test, feature = "std"))]
+mod stop_reason_tests {
+    use super::*;
+    use crate::canonical::graph::{GraphBuilder, SlotName};
+    use core::sync::atomic::{AtomicUsize, Ordering};
+    use enough::StopReason;
+    use zenlayout::Size;
+
+    struct CountdownReasonStop {
+        allow_checks: usize,
+        checks: Arc<AtomicUsize>,
+        reason: StopReason,
+    }
+
+    impl enough::Stop for CountdownReasonStop {
+        fn check(&self) -> Result<(), StopReason> {
+            let n = self.checks.fetch_add(1, Ordering::SeqCst);
+            if n >= self.allow_checks {
+                Err(self.reason)
+            } else {
+                Ok(())
+            }
+        }
+    }
+
+    #[test]
+    fn canonical_filter_mid_execution_preserves_stop_reason() {
+        let mut builder = GraphBuilder::new();
+        let canvas = builder
+            .image(ImageOp::Canvas {
+                size: Size {
+                    width: 128,
+                    height: 128,
+                },
+                fill_rgba: [80, 140, 210, 255],
+            })
+            .unwrap();
+        let blurred = builder
+            .image(ImageOp::Filter(FilterNodeOp::Blur {
+                src: canvas,
+                sigma: 2.0,
+            }))
+            .unwrap();
+        builder
+            .output(OutputOp::Pixels {
+                src: blurred,
+                slot: SlotName::new("out").unwrap(),
+                format: None,
+            })
+            .unwrap();
+        let job = CanonicalJob::from_graph(builder.finish().unwrap());
+        let rt = PipelineRuntime::new(
+            Arc::new(Engine::new(zencodec::CodecSet::new()).unwrap()),
+            HostServices::new(),
+        );
+
+        for reason in [StopReason::TimedOut, StopReason::Cancelled] {
+            let baseline_checks = Arc::new(AtomicUsize::new(0));
+            let baseline_pulse =
+                SharedPulse::new(zencodec::how_far::StopOnly::new(CountdownReasonStop {
+                    allow_checks: usize::MAX,
+                    checks: Arc::clone(&baseline_checks),
+                    reason,
+                }));
+            let _ = rt
+                .prepare(&job, Bindings::new())
+                .unwrap()
+                .run_with_pulse(baseline_pulse)
+                .unwrap();
+            let total = baseline_checks.load(Ordering::SeqCst);
+            assert!(
+                total >= 6,
+                "expected filter pipeline to poll pulse inside apply_with_pulse, saw {total}"
+            );
+
+            let filter_checks = Arc::new(AtomicUsize::new(0));
+            let filter_pulse =
+                SharedPulse::new(zencodec::how_far::StopOnly::new(CountdownReasonStop {
+                    allow_checks: total / 2,
+                    checks: Arc::clone(&filter_checks),
+                    reason,
+                }));
+            let err = rt
+                .prepare(&job, Bindings::new())
+                .unwrap()
+                .run_with_pulse(filter_pulse)
+                .unwrap_err();
+            assert!(
+                matches!(err.error(), PipeError::Stopped(r) if *r == reason),
+                "expected PipeError::Stopped({reason:?}) mid-filter, got: {err:?}"
+            );
+        }
+    }
 }

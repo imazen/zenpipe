@@ -560,3 +560,47 @@ fn cancelled_identity_transform_does_not_return_success() {
         Err(zenpipe::PipeError::Stopped(enough::StopReason::Cancelled))
     ));
 }
+
+#[test]
+fn mid_transform_stop_preserves_reason_through_zenjpeg_lossless() {
+    use core::sync::atomic::{AtomicUsize, Ordering};
+    use enough::StopReason;
+
+    struct TripAfterFirst {
+        checks: AtomicUsize,
+        reason: StopReason,
+    }
+
+    impl enough::Stop for TripAfterFirst {
+        fn check(&self) -> Result<(), StopReason> {
+            // Check #1 is the entry guard in `try_lossless_jpeg_with_pulse`;
+            // subsequent checks occur inside `zenjpeg::lossless::transform`.
+            if self.checks.fetch_add(1, Ordering::SeqCst) == 0 {
+                Ok(())
+            } else {
+                Err(self.reason)
+            }
+        }
+    }
+
+    let jpeg = generate_test_jpeg(64, 48);
+    let nodes: Vec<Box<dyn zennode::NodeInstance>> = vec![MockRotate90Node::boxed()];
+
+    for reason in [StopReason::TimedOut, StopReason::Cancelled] {
+        let stop = TripAfterFirst {
+            checks: AtomicUsize::new(0),
+            reason,
+        };
+        let pulse = zencodec::how_far::StopOnly::borrowed(&stop);
+        let result =
+            try_lossless_jpeg_with_pulse(&jpeg, &nodes, &EncodeConfig::default(), 1, Some(&pulse));
+        assert!(
+            stop.checks.load(Ordering::SeqCst) >= 2,
+            "stop must trip inside zenjpeg::lossless::transform"
+        );
+        assert!(
+            matches!(result, Err(zenpipe::PipeError::Stopped(r)) if r == reason),
+            "expected PipeError::Stopped({reason:?}), got {result:?}"
+        );
+    }
+}

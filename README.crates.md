@@ -134,7 +134,7 @@ The Constrain node is the primary geometry entry point with 17 parameters:
 | zenpixels | Strip type, ColorContext (ICC/CICP), metadata propagation |
 | zenpixels-convert | Automatic row-level format conversion between nodes |
 | zennode | Bridge: declarative node instances → PipelineGraph; node definitions owned by zencodecs (16), zenfilters (61), and zenpipe (26); `full_registry()` aggregates all three |
-| moxcms | IccTransform node — row-by-row ICC profile conversion (optional) |
+| lcms | IccTransform node — row-by-row ICC profile conversion (optional, via `zenpixels-convert/cms-lcms`) |
 
 ## Bridge layer (zennode → PipelineGraph)
 
@@ -251,7 +251,7 @@ Manual focus rects work with zero additional dependencies — just zenlayout geo
 
 ## Features
 
-- `default = ["std", "lossless-jpeg"]` — `std` enables zenfilters + moxcms ICC CMS; `lossless-jpeg` is a fast orient-only JPEG path
+- `std` — enables zenfilters + lcms ICC CMS; `lossless-jpeg` is a fast orient-only JPEG path (`default = []`)
 - `job` — high-level bytes-in/bytes-out [`ImageJob`] API (implies `zennode` + `std`)
 - `zennode` — bridge from declarative node definitions into `PipelineGraph`
 - `nodes-all` — all codec node converters (jpeg, png, webp, gif, avif, jxl, tiff, bmp, resize, filters, quant)

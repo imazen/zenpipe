@@ -1253,7 +1253,7 @@ pub(crate) fn decision_hint_overrides(
 /// `control` is the operation's one control. The decoder and encoder jobs hold
 /// it, so they stop inside a frame; the route also checks it between frames and
 /// in each frame's pipeline. The same Pulse also reaches each native call. A stop anywhere is
-/// [`PipeError::Cancelled`], and nothing runs after it: not the next frame,
+/// [`PipeError::Stopped`], and nothing runs after it: not the next frame,
 /// not the static fallback.
 #[allow(clippy::too_many_arguments)] // crate-internal plumbing
 pub(crate) fn transcode_animated_nodes(
@@ -1465,50 +1465,54 @@ impl<'a> ImageJob<'a> {
         let source = crate::sources::MaterializedSource::from_pixel_buf(decoded.into_buffer())?;
 
         // Convert gain map to SidecarStream.
-        let sidecar = gain_map.map(|gm| {
-            let gm_w = gm.gain_map.width;
-            let gm_h = gm.gain_map.height;
-            let gm_channels = gm.gain_map.channels;
-            let params = gm.params(); // extract before moving data
+        let sidecar = gain_map
+            .map(
+                |gm| -> Result<crate::sidecar::SidecarStream, whereat::At<PipeError>> {
+                    let gm_w = gm.gain_map.width;
+                    let gm_h = gm.gain_map.height;
+                    let gm_channels = gm.gain_map.channels;
+                    let params = gm.params(); // extract before moving data
 
-            // Determine pixel format from channel count. The transfer is
-            // **Linear**, not Srgb (#41): gain-map bytes are log2-quantized
-            // gain, not color samples (ultrahdr-core's own GainMap doc), and
-            // the layout pipeline is transfer-aware — an Srgb tag would run
-            // the sidecar resize through the sRGB EOTF/OETF round-trip,
-            // resampling gain values in the wrong space and corrupting them
-            // on every resized Preserve job. Linear means the resampler
-            // interpolates the encoded values directly, matching how the
-            // reference implementations (Skia SkGainmapShader, libultrahdr)
-            // sample gain maps.
-            let gm_format = if gm_channels == 1 {
-                crate::format::PixelFormat::new(
-                    zenpixels::SampleLayout::GRAY8,
-                    zenpixels::ColorSpace::GRAY_LINEAR,
-                )
-                .map_err(|error| at!(PipeError::Op(error.to_string())))?
-            } else {
-                crate::format::PixelFormat::new(
-                    zenpixels::SampleLayout::RGB8,
-                    zenpixels::ColorSpace::LINEAR_SRGB,
-                )
-                .map_err(|error| at!(PipeError::Op(error.to_string())))?
-            };
+                    // Determine pixel format from channel count. The transfer is
+                    // **Linear**, not Srgb (#41): gain-map bytes are log2-quantized
+                    // gain, not color samples (ultrahdr-core's own GainMap doc), and
+                    // the layout pipeline is transfer-aware — an Srgb tag would run
+                    // the sidecar resize through the sRGB EOTF/OETF round-trip,
+                    // resampling gain values in the wrong space and corrupting them
+                    // on every resized Preserve job. Linear means the resampler
+                    // interpolates the encoded values directly, matching how the
+                    // reference implementations (Skia SkGainmapShader, libultrahdr)
+                    // sample gain maps.
+                    let gm_format = if gm_channels == 1 {
+                        crate::format::PixelFormat::new(
+                            zenpixels::SampleLayout::GRAY8,
+                            zenpixels::ColorSpace::GRAY_LINEAR,
+                        )
+                        .map_err(|error| at!(PipeError::Op(error.to_string())))?
+                    } else {
+                        crate::format::PixelFormat::new(
+                            zenpixels::SampleLayout::RGB8,
+                            zenpixels::ColorSpace::LINEAR_SRGB,
+                        )
+                        .map_err(|error| at!(PipeError::Op(error.to_string())))?
+                    };
 
-            let gm_source = crate::sources::MaterializedSource::from_data(
-                gm.gain_map.data,
-                gm_w,
-                gm_h,
-                gm_format,
-            );
+                    let gm_source = crate::sources::MaterializedSource::from_data(
+                        gm.gain_map.data,
+                        gm_w,
+                        gm_h,
+                        gm_format,
+                    );
 
-            crate::sidecar::SidecarStream {
-                source: Box::new(gm_source),
-                width: gm_w,
-                height: gm_h,
-                kind: crate::sidecar::SidecarKind::GainMap { params },
-            }
-        });
+                    Ok(crate::sidecar::SidecarStream {
+                        source: Box::new(gm_source),
+                        width: gm_w,
+                        height: gm_h,
+                        kind: crate::sidecar::SidecarKind::GainMap { params },
+                    })
+                },
+            )
+            .transpose()?;
 
         Ok((Box::new(source), sidecar))
     }
@@ -1594,7 +1598,7 @@ impl<'a> ImageJob<'a> {
 
         let transform = {
             use crate::CmsBackend as _;
-            crate::MoxCms.build_transform(&src_fmt, &dst_fmt, None)
+            crate::Lcms.build_transform(&src_fmt, &dst_fmt, None)
         };
 
         match transform {
@@ -1748,8 +1752,12 @@ impl<'a> ImageJob<'a> {
             // not pixel inspection; a resized sidecar comes out of the
             // layout pipeline expanded to RGBA with stride padding.
             let (width, height) = (sidecar.width(), sidecar.height());
-            let src_ch = sidecar.format().layout.channels();
-            let channels: u8 = if metadata.is_single_channel() { 1 } else { 3 };
+            let src_ch = sidecar.format().layout().channels();
+            let channels: u8 = if metadata.channels().is_multichannel() {
+                3
+            } else {
+                1
+            };
             let out_ch = channels as usize;
             let mut data =
                 alloc::vec::Vec::with_capacity(width as usize * height as usize * out_ch);

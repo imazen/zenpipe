@@ -30,6 +30,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "alloc-no-stdlib"
+version = "3.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c2fb6cfd47bf496ff64095c20eaba0c201404ee38714d4142fcfa1dc334fcc7a"
+
+[[package]]
+name = "alloc-stdlib"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0b5c1865780388bfa186411ab5f247819487fc4864c6e9c3106611fa347586e1"
+dependencies = [
+ "alloc-no-stdlib",
+]
+
+[[package]]
 name = "allocator-api2"
 version = "0.2.22"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -181,6 +196,27 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7eff00be299a18769011411c9def0d827e8f2d7bf0c3dbf53633147a8867fd1f"
 dependencies = [
  "no_std_io2",
+]
+
+[[package]]
+name = "brotli"
+version = "9.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8aa80dae1bf2461007e6b64308edc7c59b1aca84e5b0fc59dc0a22606d897a86"
+dependencies = [
+ "alloc-no-stdlib",
+ "alloc-stdlib",
+ "brotli-decompressor",
+]
+
+[[package]]
+name = "brotli-decompressor"
+version = "6.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "968e28b51837a735d00f25c8d10cca6ab376cec4813a65bb8eab1bbce97502c2"
+dependencies = [
+ "alloc-no-stdlib",
+ "alloc-stdlib",
 ]
 
 [[package]]
@@ -371,11 +407,11 @@ dependencies = [
 
 [[package]]
 name = "garb"
-version = "0.2.9"
-source = "git+https://github.com/imazen/garb?rev=457ff8b9153e9d675a39dc098052b2ffeb6206fa#457ff8b9153e9d675a39dc098052b2ffeb6206fa"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5ce29d5e0ef3d0073d8925ac410f010313e7a402436b0cbbf7e42eec95f751c1"
 dependencies = [
  "archmage",
- "magetypes",
 ]
 
 [[package]]
@@ -513,7 +549,7 @@ dependencies = [
 [[package]]
 name = "jxl-encoder"
 version = "0.5.0"
-source = "git+https://github.com/imazen/jxl-encoder?rev=21b586c18b8d1a63ef7e3d72a222c533862ba7a6#21b586c18b8d1a63ef7e3d72a222c533862ba7a6"
+source = "git+https://github.com/imazen/jxl-encoder?rev=7b806f0dd39cb1f9183e6ba25c7abda8a3db0c9a#7b806f0dd39cb1f9183e6ba25c7abda8a3db0c9a"
 dependencies = [
  "archmage",
  "bytemuck",
@@ -522,7 +558,7 @@ dependencies = [
  "imgref",
  "jxl-encoder-macros",
  "jxl-encoder-simd",
- "moxcms 0.9.0",
+ "lcms",
  "once_cell",
  "rgb",
  "thiserror",
@@ -533,7 +569,7 @@ dependencies = [
 [[package]]
 name = "jxl-encoder-macros"
 version = "0.5.0"
-source = "git+https://github.com/imazen/jxl-encoder?rev=21b586c18b8d1a63ef7e3d72a222c533862ba7a6#21b586c18b8d1a63ef7e3d72a222c533862ba7a6"
+source = "git+https://github.com/imazen/jxl-encoder?rev=7b806f0dd39cb1f9183e6ba25c7abda8a3db0c9a#7b806f0dd39cb1f9183e6ba25c7abda8a3db0c9a"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -543,7 +579,7 @@ dependencies = [
 [[package]]
 name = "jxl-encoder-simd"
 version = "0.5.0"
-source = "git+https://github.com/imazen/jxl-encoder?rev=21b586c18b8d1a63ef7e3d72a222c533862ba7a6#21b586c18b8d1a63ef7e3d72a222c533862ba7a6"
+source = "git+https://github.com/imazen/jxl-encoder?rev=7b806f0dd39cb1f9183e6ba25c7abda8a3db0c9a#7b806f0dd39cb1f9183e6ba25c7abda8a3db0c9a"
 dependencies = [
  "archmage",
  "libm",
@@ -555,6 +591,20 @@ name = "lazy_static"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
+
+[[package]]
+name = "lcms"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c2252c0bcb7c3cee058bc64a6f795920a5fa922acbb69d15edb309eabe45622d"
+dependencies = [
+ "archmage",
+ "bytemuck",
+ "how-far",
+ "libm",
+ "magetypes",
+ "whereat",
+]
 
 [[package]]
 name = "leb128"
@@ -607,8 +657,9 @@ dependencies = [
 
 [[package]]
 name = "linear-srgb"
-version = "0.6.14"
-source = "git+https://github.com/imazen/linear-srgb?rev=1a1c94ed925dc6634368b293929ca6c03d43dbb8#1a1c94ed925dc6634368b293929ca6c03d43dbb8"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3f0875925502bc058e2420f09a1bf5ec90f27f73837e8ba8f485c999f3933729"
 dependencies = [
  "archmage",
  "magemath",
@@ -705,18 +756,9 @@ dependencies = [
 
 [[package]]
 name = "memchr"
-version = "2.8.3"
+version = "2.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
-
-[[package]]
-name = "moxcms"
-version = "0.9.0"
-source = "git+https://github.com/imazen/moxcms?rev=0425eb09570496c439462a334f116666cb9f39c9#0425eb09570496c439462a334f116666cb9f39c9"
-dependencies = [
- "num-traits",
- "pxfm",
-]
+checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 
 [[package]]
 name = "moxcms"
@@ -949,7 +991,8 @@ dependencies = [
 [[package]]
 name = "rav1d-disjoint-mut"
 version = "0.4.0"
-source = "git+https://github.com/imazen/rav1d-safe?rev=1c1377c44136770483af55770088a68f54bc87cd#1c1377c44136770483af55770088a68f54bc87cd"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3cbd2760c57ac46ac60694819d029ab8c909698b8b3a43905e77f366680339a7"
 dependencies = [
  "aligned",
  "loom",
@@ -960,7 +1003,8 @@ dependencies = [
 [[package]]
 name = "rav1d-safe"
 version = "0.7.0"
-source = "git+https://github.com/imazen/rav1d-safe?rev=1c1377c44136770483af55770088a68f54bc87cd#1c1377c44136770483af55770088a68f54bc87cd"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b43cdfd13a50bd907cc346a1d619cc7c17f8e213ed4c34c69626611837e00c60"
 dependencies = [
  "aligned",
  "archmage",
@@ -1338,22 +1382,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ultrahdr-core"
-version = "0.6.0"
-source = "git+https://github.com/imazen/ultrahdr?rev=e2d892a099a0ba43c9274924ddf403e335d62a18#e2d892a099a0ba43c9274924ddf403e335d62a18"
-dependencies = [
- "bytemuck",
- "enough",
- "linear-srgb 0.6.14 (registry+https://github.com/rust-lang/crates.io-index)",
- "num-traits",
- "thiserror",
- "whereat",
- "zencodec",
- "zenmeta",
- "zenpixels",
-]
-
-[[package]]
 name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1564,10 +1592,12 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 [[package]]
 name = "zenav1-svt"
 version = "0.1.0"
-source = "git+https://github.com/imazen/zenav1-svt?rev=87ae1849e5f1ff76c0af73b3f062c355dd454e71#87ae1849e5f1ff76c0af73b3f062c355dd454e71"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "815f8b8801a1b8790d49d16ed06806ffd9a68244350240f063eac2797ddec2f8"
 dependencies = [
  "almost-enough",
  "enough",
+ "whereat",
  "zenav1-svt-dsp",
  "zenav1-svt-encoder",
  "zenav1-svt-types",
@@ -1577,7 +1607,8 @@ dependencies = [
 [[package]]
 name = "zenav1-svt-dsp"
 version = "0.1.0"
-source = "git+https://github.com/imazen/zenav1-svt?rev=87ae1849e5f1ff76c0af73b3f062c355dd454e71#87ae1849e5f1ff76c0af73b3f062c355dd454e71"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bd893a0d3bca6eeb518b4569426706d3ad13dbd035df9097b53640c018ee38af"
 dependencies = [
  "archmage",
  "magetypes",
@@ -1587,7 +1618,8 @@ dependencies = [
 [[package]]
 name = "zenav1-svt-encoder"
 version = "0.1.0"
-source = "git+https://github.com/imazen/zenav1-svt?rev=87ae1849e5f1ff76c0af73b3f062c355dd454e71#87ae1849e5f1ff76c0af73b3f062c355dd454e71"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a93439431272100836451df6cceba523c1b7cd2a83747c4286486ff54bf674bf"
 dependencies = [
  "almost-enough",
  "archmage",
@@ -1604,7 +1636,8 @@ dependencies = [
 [[package]]
 name = "zenav1-svt-types"
 version = "0.1.0"
-source = "git+https://github.com/imazen/zenav1-svt?rev=87ae1849e5f1ff76c0af73b3f062c355dd454e71#87ae1849e5f1ff76c0af73b3f062c355dd454e71"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bf3284bc8037ebaa3b968bca7eda9155e0653911b071878a5bcb7d49d5c89c23"
 dependencies = [
  "enough",
  "whereat",
@@ -1614,26 +1647,26 @@ dependencies = [
 [[package]]
 name = "zenavif"
 version = "0.2.0"
-source = "git+https://github.com/imazen/zenavif?rev=b19c38b9ff3c41c291cdee8fd4ed11a38c0917fc#b19c38b9ff3c41c291cdee8fd4ed11a38c0917fc"
+source = "git+https://github.com/imazen/zenavif?rev=50effa4625a152e54be626497ec336b47fabeaf6#50effa4625a152e54be626497ec336b47fabeaf6"
 dependencies = [
  "almost-enough",
  "archmage",
  "bytemuck",
  "enough",
  "imgref",
- "linear-srgb 0.6.14 (registry+https://github.com/rust-lang/crates.io-index)",
+ "linear-srgb 0.7.1",
  "log",
  "magetypes",
  "rav1d-safe",
  "rgb",
  "safe_unaligned_simd",
  "thiserror",
- "ultrahdr-core",
  "whereat",
  "zenav1-svt",
  "zenavif-parse",
  "zenavif-serialize",
  "zencodec",
+ "zencodec-coroutine",
  "zenmeta",
  "zenpixels",
  "zenpixels-convert",
@@ -1643,7 +1676,7 @@ dependencies = [
 [[package]]
 name = "zenavif-parse"
 version = "0.7.0"
-source = "git+https://github.com/imazen/zenavif?rev=b19c38b9ff3c41c291cdee8fd4ed11a38c0917fc#b19c38b9ff3c41c291cdee8fd4ed11a38c0917fc"
+source = "git+https://github.com/imazen/zenavif?rev=50effa4625a152e54be626497ec336b47fabeaf6#50effa4625a152e54be626497ec336b47fabeaf6"
 dependencies = [
  "arrayvec",
  "bitreader",
@@ -1659,7 +1692,7 @@ dependencies = [
 [[package]]
 name = "zenavif-serialize"
 version = "0.2.0"
-source = "git+https://github.com/imazen/zenavif?rev=b19c38b9ff3c41c291cdee8fd4ed11a38c0917fc#b19c38b9ff3c41c291cdee8fd4ed11a38c0917fc"
+source = "git+https://github.com/imazen/zenavif?rev=50effa4625a152e54be626497ec336b47fabeaf6#50effa4625a152e54be626497ec336b47fabeaf6"
 dependencies = [
  "arrayvec",
  "whereat",
@@ -1668,7 +1701,8 @@ dependencies = [
 [[package]]
 name = "zenbitmaps"
 version = "0.2.0"
-source = "git+https://github.com/imazen/zenbitmaps?rev=b37102692999003baba1a072ad2eb5f8cc4f97c2#b37102692999003baba1a072ad2eb5f8cc4f97c2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "60bcb4af6a714ce4c2cd383beb28c3695110ae3dddf9962aa026ed4a3ee5e810"
 dependencies = [
  "bytemuck",
  "enough",
@@ -1695,13 +1729,26 @@ dependencies = [
 [[package]]
 name = "zencodec"
 version = "0.2.0"
-source = "git+https://github.com/imazen/zencodec?rev=008dc990a5e8fe20e425755c0fb26a2db0d1d944#008dc990a5e8fe20e425755c0fb26a2db0d1d944"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dab4e272f3da44a1570399832108007da33b25651b5ede25f52aaeb0cd4b8848"
 dependencies = [
  "bytemuck",
  "enough",
  "how-far",
  "spin",
  "whereat",
+ "zenpixels",
+]
+
+[[package]]
+name = "zencodec-coroutine"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7bcbf9ff2659ff4fef4867952c4471ef1c6b0e6580b88d99353df3b627feb01f"
+dependencies = [
+ "enough",
+ "spin",
+ "zencodec",
  "zenpixels",
 ]
 
@@ -1713,7 +1760,7 @@ dependencies = [
  "bytemuck",
  "enough",
  "imgref",
- "linear-srgb 0.6.14 (registry+https://github.com/rust-lang/crates.io-index)",
+ "linear-srgb 0.6.14",
  "rgb",
  "thiserror",
  "whereat",
@@ -1755,7 +1802,7 @@ dependencies = [
  "bytemuck",
  "enough",
  "how-far",
- "linear-srgb 0.6.14 (registry+https://github.com/rust-lang/crates.io-index)",
+ "linear-srgb 0.6.14",
  "magetypes",
  "whereat",
  "zennode",
@@ -1765,24 +1812,27 @@ dependencies = [
 
 [[package]]
 name = "zenflate"
-version = "0.5.0"
+version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0009f72be513a6c97ad44ed5f5090715922700aae9bfebf4c2934a0a773e2cf0"
+checksum = "b278ba8a05527fde5f5c161777f2cfef172fc461b6840268558a447cb6df6168"
 dependencies = [
  "archmage",
  "enough",
+ "how-far",
+ "magetypes",
 ]
 
 [[package]]
 name = "zengif"
 version = "0.8.0"
-source = "git+https://github.com/imazen/zengif?rev=669a0bfd8052e2cba99fc031dbb5bacfab8b0053#669a0bfd8052e2cba99fc031dbb5bacfab8b0053"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e8f0da66888cfcd1a5c6558851c66c08222271c757076b9058ef057eeb8b540e"
 dependencies = [
  "bytemuck",
  "enough",
  "garb",
  "gif",
- "linear-srgb 0.6.14 (registry+https://github.com/rust-lang/crates.io-index)",
+ "linear-srgb 0.7.1",
  "quantizr",
  "rgb",
  "thiserror",
@@ -1790,13 +1840,24 @@ dependencies = [
  "zencodec",
  "zenmeta",
  "zenpixels",
- "zenquant 0.1.4",
+ "zenquant",
+]
+
+[[package]]
+name = "zenhash"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7bea930ffe448288370027407f7e996a9c478c7101b6b802f7c72bc5761b2902"
+dependencies = [
+ "archmage",
+ "whereat",
 ]
 
 [[package]]
 name = "zenjpeg"
 version = "0.9.0"
-source = "git+https://github.com/imazen/zenjpeg?rev=9cba8e86279b7dd4dfb9396aca22230720296b4d#9cba8e86279b7dd4dfb9396aca22230720296b4d"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d5e13712f24781ac1dd42792ac31364b5c8e4fe337a2a36ccd116f5624b5470b"
 dependencies = [
  "aligned-vec",
  "archmage",
@@ -1805,7 +1866,7 @@ dependencies = [
  "garb",
  "how-far",
  "imgref",
- "linear-srgb 0.6.14 (registry+https://github.com/rust-lang/crates.io-index)",
+ "linear-srgb 0.7.1",
  "magetypes",
  "memchr",
  "rgb",
@@ -1817,19 +1878,19 @@ dependencies = [
  "zenmeta",
  "zenpixels",
  "zenpixels-convert",
- "zenyuv 0.1.3 (git+https://github.com/imazen/zenjpeg?rev=9cba8e86279b7dd4dfb9396aca22230720296b4d)",
+ "zenyuv 0.2.0",
 ]
 
 [[package]]
 name = "zenjxl"
 version = "0.3.0"
-source = "git+https://github.com/imazen/zenjxl?rev=1e9618ec87ac134edea2c8eea681e8dcc968300d#1e9618ec87ac134edea2c8eea681e8dcc968300d"
+source = "git+https://github.com/imazen/zenjxl?rev=2787aad8cba777bc1be853398fab8f51155e30b9#2787aad8cba777bc1be853398fab8f51155e30b9"
 dependencies = [
  "bytemuck",
  "enough",
  "imgref",
  "jxl-encoder",
- "linear-srgb 0.6.14 (registry+https://github.com/rust-lang/crates.io-index)",
+ "linear-srgb 0.6.14",
  "rgb",
  "thiserror",
  "whereat",
@@ -1843,15 +1904,17 @@ dependencies = [
 [[package]]
 name = "zenjxl-decoder"
 version = "0.4.0"
-source = "git+https://github.com/imazen/zenjxl-decoder?rev=e2700cdecf47cf1b98259f99c7303ca429dc8d59#e2700cdecf47cf1b98259f99c7303ca429dc8d59"
+source = "git+https://github.com/imazen/zenjxl-decoder?rev=2d858b5f2bfeebfd2c4b5ba8a27b119dc14ef528#2d858b5f2bfeebfd2c4b5ba8a27b119dc14ef528"
 dependencies = [
  "aligned-vec",
  "archmage",
  "array-init",
  "atomic_refcell",
+ "brotli",
  "bytemuck",
  "byteorder",
  "enough",
+ "how-far",
  "magetypes",
  "num-derive 0.5.1",
  "num-traits",
@@ -1865,8 +1928,8 @@ dependencies = [
 
 [[package]]
 name = "zenjxl-decoder-macros"
-version = "0.3.9"
-source = "git+https://github.com/imazen/zenjxl-decoder?rev=e2700cdecf47cf1b98259f99c7303ca429dc8d59#e2700cdecf47cf1b98259f99c7303ca429dc8d59"
+version = "0.4.0"
+source = "git+https://github.com/imazen/zenjxl-decoder?rev=2d858b5f2bfeebfd2c4b5ba8a27b119dc14ef528#2d858b5f2bfeebfd2c4b5ba8a27b119dc14ef528"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1875,8 +1938,8 @@ dependencies = [
 
 [[package]]
 name = "zenjxl-decoder-simd"
-version = "0.3.9"
-source = "git+https://github.com/imazen/zenjxl-decoder?rev=e2700cdecf47cf1b98259f99c7303ca429dc8d59#e2700cdecf47cf1b98259f99c7303ca429dc8d59"
+version = "0.4.0"
+source = "git+https://github.com/imazen/zenjxl-decoder?rev=2d858b5f2bfeebfd2c4b5ba8a27b119dc14ef528#2d858b5f2bfeebfd2c4b5ba8a27b119dc14ef528"
 dependencies = [
  "archmage",
  "pastey 0.2.3",
@@ -1894,7 +1957,8 @@ dependencies = [
 [[package]]
 name = "zenmeta"
 version = "0.1.0"
-source = "git+https://github.com/imazen/zencodec?rev=008dc990a5e8fe20e425755c0fb26a2db0d1d944#008dc990a5e8fe20e425755c0fb26a2db0d1d944"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f48f9eb3cc5b843c3fdb6186e3fb06b4f08f602c94a7d6d5d1fff0c971afe0f7"
 dependencies = [
  "roxmltree",
  "zencodec",
@@ -1904,7 +1968,8 @@ dependencies = [
 [[package]]
 name = "zennode"
 version = "0.1.1"
-source = "git+https://github.com/imazen/zennode#3c0330b881ea47c04acfd7679dc5f157760b759e"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5dcc424bffae73ddd8028e6814b460dd0093237612ef4f5600cf361102d894e1"
 dependencies = [
  "serde",
  "serde_json",
@@ -1914,11 +1979,12 @@ dependencies = [
 [[package]]
 name = "zennode-derive"
 version = "0.1.1"
-source = "git+https://github.com/imazen/zennode#3c0330b881ea47c04acfd7679dc5f157760b759e"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "03368510f85d61fc1a43e158c04137b7156e65a54bde8db9bf5b3b2e87241341"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.10",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -1928,8 +1994,7 @@ dependencies = [
  "bytemuck",
  "enough",
  "hashbrown 0.16.1",
- "linear-srgb 0.6.14 (registry+https://github.com/rust-lang/crates.io-index)",
- "moxcms 0.9.2",
+ "linear-srgb 0.6.14",
  "serde_json",
  "whereat",
  "zenblend",
@@ -1960,30 +2025,32 @@ dependencies = [
 [[package]]
 name = "zenpixels"
 version = "0.6.0"
-source = "git+https://github.com/imazen/zenpixels?rev=e7de5fd72f3e7c71799a92b413422f8f6e5eeb76#e7de5fd72f3e7c71799a92b413422f8f6e5eeb76"
+source = "git+https://github.com/imazen/zenpixels?rev=9aee3cd440dfad007a4645d220fd53f6b29a460b#9aee3cd440dfad007a4645d220fd53f6b29a460b"
 dependencies = [
  "bytemuck",
  "imgref",
  "rgb",
  "whereat",
+ "zenhash",
 ]
 
 [[package]]
 name = "zenpixels-convert"
-version = "0.6.0"
-source = "git+https://github.com/imazen/zenpixels?rev=e7de5fd72f3e7c71799a92b413422f8f6e5eeb76#e7de5fd72f3e7c71799a92b413422f8f6e5eeb76"
+version = "0.6.1"
+source = "git+https://github.com/imazen/zenpixels?rev=9aee3cd440dfad007a4645d220fd53f6b29a460b#9aee3cd440dfad007a4645d220fd53f6b29a460b"
 dependencies = [
  "archmage",
  "bytemuck",
  "enough",
  "garb",
  "how-far",
+ "lcms",
  "libm",
- "linear-srgb 0.6.14 (registry+https://github.com/rust-lang/crates.io-index)",
+ "linear-srgb 0.7.1",
  "lz4_flex",
  "magemath",
  "magetypes",
- "moxcms 0.9.2",
+ "moxcms",
  "once_cell",
  "whereat",
  "zenpixels",
@@ -1992,15 +2059,16 @@ dependencies = [
 [[package]]
 name = "zenpng"
 version = "0.2.0"
-source = "git+https://github.com/imazen/zenpng?rev=5abbf4a873c3b1a6c6463e92d35be234e3ce876f#5abbf4a873c3b1a6c6463e92d35be234e3ce876f"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c53d123d0efbdef224c7fe377e7057263037b2892933afb10b97d29abfd51b4b"
 dependencies = [
- "almost-enough",
  "archmage",
  "bytemuck",
  "enough",
  "garb",
+ "how-far",
  "imgref",
- "linear-srgb 0.6.14 (registry+https://github.com/rust-lang/crates.io-index)",
+ "linear-srgb 0.7.1",
  "magetypes",
  "memchr",
  "rgb",
@@ -2013,33 +2081,19 @@ dependencies = [
  "zenmeta",
  "zenpixels",
  "zenpixels-convert",
- "zenquant 0.1.3",
-]
-
-[[package]]
-name = "zenquant"
-version = "0.1.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "440257260e03abacc233712332cd164f59afb98e8385e49ca5a0581ef0c7269d"
-dependencies = [
- "archmage",
- "imgref",
- "linear-srgb 0.6.14 (registry+https://github.com/rust-lang/crates.io-index)",
- "magetypes",
- "num-traits",
- "rgb",
- "thiserror",
+ "zenquant",
 ]
 
 [[package]]
 name = "zenquant"
 version = "0.1.4"
-source = "git+https://github.com/imazen/zenquant?rev=54da0ca519690672a545e05ffbbcd808bc0fd8cf#54da0ca519690672a545e05ffbbcd808bc0fd8cf"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "84f60c9265b4f496e3009a6287a250f6aabc3f0eea97626e9395d46cde7aba3e"
 dependencies = [
  "archmage",
  "enough",
  "imgref",
- "linear-srgb 0.6.14 (registry+https://github.com/rust-lang/crates.io-index)",
+ "linear-srgb 0.7.1",
  "magetypes",
  "num-traits",
  "rgb",
@@ -2049,7 +2103,7 @@ dependencies = [
 [[package]]
 name = "zenrav1e"
 version = "0.2.0"
-source = "git+https://github.com/imazen/zenrav1e?rev=1ac9ab56#1ac9ab56f664d88b133df7ee1aa75387116c2eb7"
+source = "git+https://github.com/imazen/zenrav1e?rev=203b6fc5f68032f272f08e496804d4c1e9c450ba#203b6fc5f68032f272f08e496804d4c1e9c450ba"
 dependencies = [
  "aligned-vec",
  "arbitrary",
@@ -2082,7 +2136,7 @@ dependencies = [
 [[package]]
 name = "zenravif"
 version = "0.2.0"
-source = "git+https://github.com/imazen/cavif-rs?rev=214e484#214e484d218e3be0b84ef014f5e327ade5629f56"
+source = "git+https://github.com/imazen/zenavif?rev=50effa4625a152e54be626497ec336b47fabeaf6#50effa4625a152e54be626497ec336b47fabeaf6"
 dependencies = [
  "almost-enough",
  "imgref",
@@ -2096,13 +2150,14 @@ dependencies = [
 
 [[package]]
 name = "zenresize"
-version = "0.3.1"
-source = "git+https://github.com/imazen/zenresize?rev=26103a4e06593f7ec0c3b05485b35fb7c1bd9e83#26103a4e06593f7ec0c3b05485b35fb7c1bd9e83"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1616964de229f5d245eada97011b09097baf0e6245c956167f53f19359a8d63d"
 dependencies = [
  "archmage",
  "imgref",
  "libm",
- "linear-srgb 0.6.14 (git+https://github.com/imazen/linear-srgb?rev=1a1c94ed925dc6634368b293929ca6c03d43dbb8)",
+ "linear-srgb 0.7.1",
  "magetypes",
  "rgb",
  "safe_unaligned_simd",
@@ -2114,7 +2169,8 @@ dependencies = [
 [[package]]
 name = "zenwebp"
 version = "0.5.0"
-source = "git+https://github.com/imazen/zenwebp?rev=357fff7ed0bb1f1818b19aec2944f723ffd3a129#357fff7ed0bb1f1818b19aec2944f723ffd3a129"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "733b8c8435d67c7624f6c1397a49ddd80804b7fbe504432242bdd1a033014915"
 dependencies = [
  "archmage",
  "bytemuck",
@@ -2124,16 +2180,17 @@ dependencies = [
  "hashbrown 0.17.2",
  "how-far",
  "libm",
- "linear-srgb 0.6.14 (registry+https://github.com/rust-lang/crates.io-index)",
+ "linear-srgb 0.7.1",
  "magetypes",
  "rgb",
  "self_cell",
  "thiserror",
  "whereat",
  "zencodec",
+ "zenmeta",
  "zenpixels",
  "zenpixels-convert",
- "zenyuv 0.1.3 (registry+https://github.com/rust-lang/crates.io-index)",
+ "zenyuv 0.1.3",
 ]
 
 [[package]]
@@ -2144,15 +2201,16 @@ checksum = "6eca8f745696b57918b5529772fa7d0c112a07c86269277928bae2fd1d7aabae"
 dependencies = [
  "archmage",
  "libm",
- "linear-srgb 0.6.14 (registry+https://github.com/rust-lang/crates.io-index)",
+ "linear-srgb 0.6.14",
  "magetypes",
  "safe_unaligned_simd",
 ]
 
 [[package]]
 name = "zenyuv"
-version = "0.1.3"
-source = "git+https://github.com/imazen/zenjpeg?rev=9cba8e86279b7dd4dfb9396aca22230720296b4d#9cba8e86279b7dd4dfb9396aca22230720296b4d"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d223db1feb17c16d643934dbfc920af37ba226778c1442f3e333a2424198502a"
 dependencies = [
  "archmage",
  "imgref",
@@ -2189,29 +2247,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
 
 [[patch.unused]]
-name = "fast-ssim2"
-version = "0.9.1"
-source = "git+https://github.com/imazen/fast-ssim2?rev=838f9b51ca28a7c1877ae887f04b783e300b0e38#838f9b51ca28a7c1877ae887f04b783e300b0e38"
-
-[[patch.unused]]
 name = "hayro-syntax"
 version = "0.8.0"
 source = "git+https://github.com/lilith/hayro?rev=2ce50d0164878b8505e118f81dcb1d0367b26957#2ce50d0164878b8505e118f81dcb1d0367b26957"
 
 [[patch.unused]]
-name = "heic"
-version = "0.2.1"
-source = "git+https://github.com/imazen/heic?rev=2eb6d863280db1b0f5ce5d62123f918be421fa18#2eb6d863280db1b0f5ce5d62123f918be421fa18"
-
-[[patch.unused]]
 name = "imageflow_riapi"
 version = "0.1.0"
-source = "git+https://github.com/imazen/imageflow#aac50d5191988a48393c77c1938a67486cb8a01a"
+source = "git+https://github.com/imazen/imageflow?rev=b23ff5f3fbdbd39d232148d8eddad85c8d922fa3#b23ff5f3fbdbd39d232148d8eddad85c8d922fa3"
 
 [[patch.unused]]
 name = "imageflow_types"
 version = "0.1.0"
-source = "git+https://github.com/imazen/imageflow#aac50d5191988a48393c77c1938a67486cb8a01a"
+source = "git+https://github.com/imazen/imageflow?rev=b23ff5f3fbdbd39d232148d8eddad85c8d922fa3#b23ff5f3fbdbd39d232148d8eddad85c8d922fa3"
 
 [[patch.unused]]
 name = "tiff"
@@ -2219,81 +2267,41 @@ version = "0.11.3"
 source = "git+https://github.com/lilith/image-tiff?rev=10a3b6b2fa88eb5943525066a989ea9e64e644d5#10a3b6b2fa88eb5943525066a989ea9e64e644d5"
 
 [[patch.unused]]
-name = "zenanalyze"
-version = "0.2.0"
-source = "git+https://github.com/imazen/zenanalyze?rev=d21abbdd718ca7c9624eec32af57998bce28b91b#d21abbdd718ca7c9624eec32af57998bce28b91b"
-
-[[patch.unused]]
 name = "zenanalyze-api"
 version = "0.1.1"
-source = "git+https://github.com/imazen/zenanalyze?rev=d21abbdd718ca7c9624eec32af57998bce28b91b#d21abbdd718ca7c9624eec32af57998bce28b91b"
-
-[[patch.unused]]
-name = "zencodec-coroutine"
-version = "0.1.0"
-source = "git+https://github.com/imazen/zencodec?rev=008dc990a5e8fe20e425755c0fb26a2db0d1d944#008dc990a5e8fe20e425755c0fb26a2db0d1d944"
-
-[[patch.unused]]
-name = "zencodec-io"
-version = "0.1.0"
-source = "git+https://github.com/imazen/zencodec?rev=008dc990a5e8fe20e425755c0fb26a2db0d1d944#008dc990a5e8fe20e425755c0fb26a2db0d1d944"
-
-[[patch.unused]]
-name = "zencodec-media"
-version = "0.1.0"
-source = "git+https://github.com/imazen/zencodec?rev=008dc990a5e8fe20e425755c0fb26a2db0d1d944#008dc990a5e8fe20e425755c0fb26a2db0d1d944"
-
-[[patch.unused]]
-name = "zencodec-render"
-version = "0.1.0"
-source = "git+https://github.com/imazen/zencodec?rev=008dc990a5e8fe20e425755c0fb26a2db0d1d944#008dc990a5e8fe20e425755c0fb26a2db0d1d944"
-
-[[patch.unused]]
-name = "zencodec-testkit"
-version = "0.2.0"
-source = "git+https://github.com/imazen/zencodec?rev=008dc990a5e8fe20e425755c0fb26a2db0d1d944#008dc990a5e8fe20e425755c0fb26a2db0d1d944"
-
-[[patch.unused]]
-name = "zenflate"
-version = "0.4.1"
-source = "git+https://github.com/imazen/zenflate?rev=7270e38faca9cdbae793938fa229d40ac4fe4c39#7270e38faca9cdbae793938fa229d40ac4fe4c39"
+source = "git+https://github.com/imazen/zenanalyze?rev=659e1b23156f5a19d3cc6aa244a680271a82c59b#659e1b23156f5a19d3cc6aa244a680271a82c59b"
 
 [[patch.unused]]
 name = "zenpdf"
 version = "0.2.0"
-source = "git+https://github.com/imazen/zenextras?rev=f4764dfe7ef1502c70ef74b6d89e320e33e06d26#f4764dfe7ef1502c70ef74b6d89e320e33e06d26"
+source = "git+https://github.com/imazen/zenextras?rev=97c76231b6e5f0427e428ff611e749b98ab291a7#97c76231b6e5f0427e428ff611e749b98ab291a7"
 
 [[patch.unused]]
 name = "zenpredict"
-version = "0.2.0"
-source = "git+https://github.com/imazen/zenanalyze?rev=6bbcacb11313923ded6e5eeebb725878c5736453#6bbcacb11313923ded6e5eeebb725878c5736453"
-
-[[patch.unused]]
-name = "zenraw"
-version = "0.2.0"
-source = "git+https://github.com/imazen/zenraw?rev=5a56c9483e0435216aed241b2e84d29be5227d4c#5a56c9483e0435216aed241b2e84d29be5227d4c"
+version = "0.3.0"
+source = "git+https://github.com/imazen/zenanalyze?rev=659e1b23156f5a19d3cc6aa244a680271a82c59b#659e1b23156f5a19d3cc6aa244a680271a82c59b"
 
 [[patch.unused]]
 name = "zensally"
 version = "0.2.0"
-source = "git+https://github.com/imazen/zensally#f9d139081969f5b456567d63e5fa4f1f716eb2c5"
+source = "git+https://github.com/imazen/zensally?rev=e99d537593d180ef78434afc1cfcb5e34a0af924#e99d537593d180ef78434afc1cfcb5e34a0af924"
 
 [[patch.unused]]
 name = "zensally-zentract"
 version = "0.2.0"
-source = "git+https://github.com/imazen/zensally#f9d139081969f5b456567d63e5fa4f1f716eb2c5"
+source = "git+https://github.com/imazen/zensally?rev=e99d537593d180ef78434afc1cfcb5e34a0af924#e99d537593d180ef78434afc1cfcb5e34a0af924"
 
 [[patch.unused]]
 name = "zensim"
 version = "0.3.0"
-source = "git+https://github.com/imazen/zensim?rev=f6ce89fd6d2675fc124eea7a124417235701c58e#f6ce89fd6d2675fc124eea7a124417235701c58e"
+source = "git+https://github.com/imazen/zensim?rev=1740a243f9787e6a93fb89c9469d1fed610e2b1f#1740a243f9787e6a93fb89c9469d1fed610e2b1f"
 
 [[patch.unused]]
 name = "zensim-regress"
 version = "0.4.0"
-source = "git+https://github.com/imazen/zensim?rev=f6ce89fd6d2675fc124eea7a124417235701c58e#f6ce89fd6d2675fc124eea7a124417235701c58e"
+source = "git+https://github.com/imazen/zensim?rev=1740a243f9787e6a93fb89c9469d1fed610e2b1f#1740a243f9787e6a93fb89c9469d1fed610e2b1f"
 
 [[patch.unused]]
 name = "zentiff"
 version = "0.1.2"
-source = "git+https://github.com/imazen/zenextras?rev=f4764dfe7ef1502c70ef74b6d89e320e33e06d26#f4764dfe7ef1502c70ef74b6d89e320e33e06d26"
+source = "git+https://github.com/imazen/zenextras?rev=97c76231b6e5f0427e428ff611e749b98ab291a7#97c76231b6e5f0427e428ff611e749b98ab291a7"

@@ -524,7 +524,7 @@ fn icc_byte_equal_for_verbatim_embedders() {
 
 /// ICC for re-encoding codecs (JXL): a *valid* profile must survive as
 /// *present* after decode, even though the bytes are not preserved. Gated on
-/// `cms` because it needs a real sRGB profile from moxcms.
+/// `cms` because it needs a real sRGB profile from lcms.
 #[cfg(feature = "cms")]
 #[test]
 fn icc_present_for_reencoding_codecs() {
@@ -796,7 +796,7 @@ fn clean_baseline_emits_no_exif_or_xmp() {
 /// the encode succeeds there too.
 ///
 /// A valid ICC profile is included only under `cms` (it needs a real sRGB
-/// profile from moxcms). The synthetic ICC used elsewhere is intentionally
+/// profile from lcms). The synthetic ICC used elsewhere is intentionally
 /// malformed — JXL correctly rejects malformed ICC streams at decode, so it is
 /// *not* "valid metadata" and is out of scope for this robustness contract.
 #[test]

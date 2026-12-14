@@ -381,11 +381,11 @@ pub enum NodeOp {
     #[cfg(feature = "std")]
     Filter(zenfilters::Pipeline),
 
-    // === ICC color management (requires std for moxcms) ===
+    // === ICC color management (requires std for the CMS) ===
     /// Apply an ICC profile transform to the pixel data.
     ///
     /// Converts pixels from the source ICC profile's color space to the
-    /// destination ICC profile's color space, row-by-row via moxcms.
+    /// destination ICC profile's color space, row-by-row via lcms.
     /// The pixel format (layout, depth) is preserved — only color values change.
     ///
     /// Provide the raw ICC profile bytes for source and destination.
@@ -1746,7 +1746,7 @@ fn apply_unary_op(
                         upstream,
                         &src_icc,
                         &dst_icc,
-                        &zenpixels_convert::MoxCms,
+                        &zenpixels_convert::Lcms,
                     )?),
                     meta,
                 ))

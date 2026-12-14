@@ -15,7 +15,7 @@
 #   inherent methods                           63
 #   struct fields                              30
 #   enum variants                              42
-#   re-exports                                102
+#   re-exports                                104
 #   trait roster entries (type × trait)        29
 #   auto-trait-complete types                   6
 #   auto-trait exceptions                       5
@@ -23,12 +23,12 @@
 # per-module pub lines:
 #   (root)                           68
 #   checked_transcode                69
-#   config                           90
+#   config                           92
 #   gainmap                          16
 #   metadata                         18
 #   transcode                         3
 
-## items (261 lines)
+## items (263 lines)
 
 pub use BmpDecodeJob
 pub use BmpDecoderConfig
@@ -177,19 +177,21 @@ pub use config::jpeg::Quality
 pub use config::jpeg::SegmentType
 pub use config::jpeg::Strictness
 pub mod config::jpeg::ultrahdr
-pub use config::jpeg::ultrahdr::AdaptiveTonemapper
 pub use config::jpeg::ultrahdr::GainMap
 pub use config::jpeg::ultrahdr::GainMapConfig
 pub use config::jpeg::ultrahdr::GainMapMetadata
-pub use config::jpeg::ultrahdr::ToneMapConfig
+pub use config::jpeg::ultrahdr::HdrReconstructor
 pub use config::jpeg::ultrahdr::UhdrColorGamut
 pub use config::jpeg::ultrahdr::UhdrColorTransfer
 pub use config::jpeg::ultrahdr::UhdrPixelFormat
 pub use config::jpeg::ultrahdr::UhdrRawImage
 pub use config::jpeg::ultrahdr::UltraHdrExtras
+pub use config::jpeg::ultrahdr::apply_gainmap
 pub use config::jpeg::ultrahdr::create_hdr_reconstructor
+pub use config::jpeg::ultrahdr::decode_ultrahdr
+pub use config::jpeg::ultrahdr::decode_ultrahdr_hdr
 pub use config::jpeg::ultrahdr::encode_ultrahdr
-pub use config::jpeg::ultrahdr::encode_ultrahdr_with_tonemapper
+pub use config::jpeg::ultrahdr::encode_ultrahdr_with_curve
 pub use config::jpeg::ultrahdr::encode_with_gainmap
 pub mod config::png_codec
 pub use config::png_codec::Compression
@@ -235,11 +237,11 @@ pub fn config::CodecConfig::with_webp_lossy(self, zenwebp::encoder::config::Loss
 pub use gainmap::GainMap
 pub use gainmap::GainMapMetadata
 pub gainmap::GainMapSource::Precomputed
-pub gainmap::GainMapSource::Precomputed::gain_map: &'a ultrahdr_core::types::GainMap
-pub gainmap::GainMapSource::Precomputed::metadata: &'a ultrahdr_core::types::GainMapMetadata
+pub gainmap::GainMapSource::Precomputed::gain_map: &'a zenjpeg::ultrahdr::GainMap
+pub gainmap::GainMapSource::Precomputed::metadata: &'a zenpixels::color::GainMapMetadata
 pub gainmap::DecodedGainMap::base_is_hdr: bool
-pub gainmap::DecodedGainMap::gain_map: ultrahdr_core::types::GainMap
-pub gainmap::DecodedGainMap::metadata: ultrahdr_core::types::GainMapMetadata
+pub gainmap::DecodedGainMap::gain_map: zenjpeg::ultrahdr::GainMap
+pub gainmap::DecodedGainMap::metadata: zenpixels::color::GainMapMetadata
 pub gainmap::DecodedGainMap::source_format: zencodec::format::ImageFormat
 pub fn gainmap::DecodedGainMap::params(&self) -> zenpixels::color::GainMapMetadata
 pub fn gainmap::DecodedGainMap::to_gain_map_info(&self) -> zencodec::gainmap::GainMapInfo
@@ -266,8 +268,8 @@ pub transcode::TranscodeOptions::tone_map: core::option::Option<ToneMapPolicy>
 pub fn transcode::TranscodeOptions::with_tone_map_policy(self, ToneMapPolicy) -> Self
 pub enum GainMapSource<'a> [also: gainmap]
 pub GainMapSource::Precomputed
-pub GainMapSource::Precomputed::gain_map: &'a ultrahdr_core::types::GainMap
-pub GainMapSource::Precomputed::metadata: &'a ultrahdr_core::types::GainMapMetadata
+pub GainMapSource::Precomputed::gain_map: &'a zenjpeg::ultrahdr::GainMap
+pub GainMapSource::Precomputed::metadata: &'a zenpixels::color::GainMapMetadata
 #[non_exhaustive] pub enum ToneMapPolicy
 pub ToneMapPolicy::Bt2408
 pub ToneMapPolicy::Preserve
@@ -276,8 +278,8 @@ pub fn DecodeRequest<'a>::extract_raw_preview(&self) -> core::option::Option<all
 pub fn DecodeRequest<'a>::read_raw_metadata(&self) -> core::option::Option<zenraw::exif::ExifMetadata>
 pub struct DecodedGainMap [also: gainmap]
 pub DecodedGainMap::base_is_hdr: bool
-pub DecodedGainMap::gain_map: ultrahdr_core::types::GainMap
-pub DecodedGainMap::metadata: ultrahdr_core::types::GainMapMetadata
+pub DecodedGainMap::gain_map: zenjpeg::ultrahdr::GainMap
+pub DecodedGainMap::metadata: zenpixels::color::GainMapMetadata
 pub DecodedGainMap::source_format: zencodec::format::ImageFormat
 pub fn gainmap::DecodedGainMap::params(&self) -> zenpixels::color::GainMapMetadata
 pub fn gainmap::DecodedGainMap::to_gain_map_info(&self) -> zencodec::gainmap::GainMapInfo

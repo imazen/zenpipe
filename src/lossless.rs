@@ -108,7 +108,11 @@ pub fn try_lossless_jpeg_with_pulse(
     };
 
     let result = zenjpeg::lossless::transform(source_data, &config, control).map_err(|e| {
-        if let Some(reason) = crate::error::codec_stop_reason(&e) {
+        if let zencodec::ErrorCategory::Stopped(reason) =
+            zencodec::errors::CategorizedError::category(&e)
+        {
+            PipeError::Stopped(reason)
+        } else if let Some(reason) = crate::error::codec_stop_reason(&e) {
             PipeError::Stopped(reason)
         } else {
             PipeError::Op(alloc::format!("lossless JPEG transform failed: {e}"))

@@ -35,16 +35,12 @@ pub mod jpeg {
     #[cfg(feature = "jpeg-ultrahdr")]
     pub mod ultrahdr {
         pub use zenjpeg::ultrahdr::{
-            // Tonemapping
-            AdaptiveTonemapper,
             // Gain map types
             GainMap,
             GainMapConfig,
             GainMapMetadata,
             // Streaming
-            RowDecoder,
-            RowEncoder,
-            ToneMapConfig,
+            HdrReconstructor,
             // Color types
             UhdrColorGamut,
             UhdrColorTransfer,
@@ -52,9 +48,12 @@ pub mod jpeg {
             UhdrRawImage,
             // Core workflow functions
             UltraHdrExtras,
+            apply_gainmap,
             create_hdr_reconstructor,
+            decode_ultrahdr,
+            decode_ultrahdr_hdr,
             encode_ultrahdr,
-            encode_ultrahdr_with_tonemapper,
+            encode_ultrahdr_with_curve,
             encode_with_gainmap,
         };
     }
