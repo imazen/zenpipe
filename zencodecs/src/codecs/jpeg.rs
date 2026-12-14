@@ -17,6 +17,17 @@ use rgb::{Rgb, Rgba};
 use whereat::at;
 use zencodec::decode::{Decode, DecodeJob as _, DecoderConfig as _};
 
+/// Map a native `zenjpeg` error to [`CodecError`], preserving cooperative stop
+/// reasons (`Cancelled` / `TimedOut`) via [`zencodec::errors::CategorizedError`].
+fn map_zenjpeg_error(error: zenjpeg::decoder::Error) -> CodecError {
+    if let zencodec::ErrorCategory::Stopped(reason) =
+        zencodec::errors::CategorizedError::category(&error)
+    {
+        return CodecError::Stopped(reason);
+    }
+    CodecError::from_codec(ImageFormat::Jpeg, error)
+}
+
 /// Probe JPEG metadata without decoding pixels.
 ///
 /// Uses `Permissive` strictness so we can extract dimensions and metadata from
@@ -28,7 +39,7 @@ pub(crate) fn probe_with_limits(data: &[u8], limits: Option<&Limits>) -> Result<
     }
     let info = config
         .read_info(data)
-        .map_err(|e| at!(CodecError::from_codec(ImageFormat::Jpeg, e)))?;
+        .map_err(|e| at!(map_zenjpeg_error(e)))?;
     Ok(jpeg_info_to_image_info(&info))
 }
 
@@ -310,7 +321,7 @@ pub(crate) fn encode_ultrahdr_rgb_f32(
         gm_quality,
         stop_token,
     )
-    .map_err(|e| at!(CodecError::from_codec(ImageFormat::Jpeg, e)))?;
+    .map_err(|e| at!(map_zenjpeg_error(e)))?;
 
     Ok(EncodeOutput::new(jpeg_data, ImageFormat::Jpeg))
 }
@@ -365,7 +376,7 @@ pub(crate) fn encode_ultrahdr_rgba_f32(
         gm_quality,
         stop_token,
     )
-    .map_err(|e| at!(CodecError::from_codec(ImageFormat::Jpeg, e)))?;
+    .map_err(|e| at!(map_zenjpeg_error(e)))?;
 
     Ok(EncodeOutput::new(jpeg_data, ImageFormat::Jpeg))
 }
@@ -422,7 +433,7 @@ pub(crate) fn encode_with_precomputed_gainmap(
         &zencodec::MetadataPolicy::PreserveExact,
         stop_token,
     )
-    .map_err(|e| at!(CodecError::from_codec(ImageFormat::Jpeg, e)))?;
+    .map_err(|e| at!(map_zenjpeg_error(e)))?;
 
     Ok(EncodeOutput::new(out, ImageFormat::Jpeg))
 }
@@ -591,6 +602,90 @@ mod metadata_retention_tests {
                 .decode_gain_map()
                 .unwrap();
             assert!(gm.is_some());
+        }
+    }
+
+    #[cfg(feature = "jpeg-ultrahdr")]
+    #[test]
+    fn ultrahdr_encode_preserves_stop_reason() {
+        use enough::StopReason;
+
+        struct FixedStop(StopReason);
+        impl enough::Stop for FixedStop {
+            fn check(&self) -> core::result::Result<(), StopReason> {
+                Err(self.0)
+            }
+        }
+
+        let hdr_rgb = alloc::vec![rgb::Rgb { r: 1.0f32, g: 0.5, b: 0.25 }; 16 * 16];
+        let hdr_rgba = alloc::vec![
+            rgb::Rgba {
+                r: 1.0f32,
+                g: 0.5,
+                b: 0.25,
+                a: 1.0
+            };
+            16 * 16
+        ];
+        let sdr = alloc::vec![128u8; 16 * 16 * 3];
+        let gain_map = crate::gainmap::GainMap {
+            width: 4,
+            height: 4,
+            channels: 1,
+            data: alloc::vec![128; 16],
+        };
+        let params = crate::gainmap::GainMapMetadata::sdr_to_hdr_stops(2.0).unwrap();
+
+        for reason in [StopReason::TimedOut, StopReason::Cancelled] {
+            let pulse = SharedPulse::new(zencodec::how_far::StopOnly::new(FixedStop(reason)));
+
+            let err = encode_ultrahdr_rgb_f32(
+                imgref::Img::new(&hdr_rgb, 16, 16),
+                Some(85.0),
+                Some(75.0),
+                None,
+                None,
+                None,
+                pulse.clone(),
+            )
+            .unwrap_err();
+            assert!(
+                matches!(err.error(), CodecError::Stopped(r) if *r == reason),
+                "encode_ultrahdr_rgb_f32 expected Stopped({reason:?}), got {err:?}"
+            );
+
+            let err = encode_ultrahdr_rgba_f32(
+                imgref::Img::new(&hdr_rgba, 16, 16),
+                Some(85.0),
+                Some(75.0),
+                None,
+                None,
+                None,
+                pulse.clone(),
+            )
+            .unwrap_err();
+            assert!(
+                matches!(err.error(), CodecError::Stopped(r) if *r == reason),
+                "encode_ultrahdr_rgba_f32 expected Stopped({reason:?}), got {err:?}"
+            );
+
+            let err = encode_with_precomputed_gainmap(
+                &sdr,
+                16,
+                16,
+                3,
+                Some(85.0),
+                None,
+                &gain_map,
+                &params,
+                &Metadata::none(),
+                pulse,
+            )
+            .unwrap_err();
+            assert!(
+                matches!(err.error(), CodecError::Stopped(r) if *r == reason),
+                "encode_with_precomputed_gainmap expected Stopped({reason:?}), got {err:?}"
+            );
         }
     }
 }

@@ -1253,7 +1253,7 @@ pub(crate) fn decision_hint_overrides(
 /// `control` is the operation's one control. The decoder and encoder jobs hold
 /// it, so they stop inside a frame; the route also checks it between frames and
 /// in each frame's pipeline. The same Pulse also reaches each native call. A stop anywhere is
-/// [`PipeError::Cancelled`], and nothing runs after it: not the next frame,
+/// [`PipeError::Stopped`], and nothing runs after it: not the next frame,
 /// not the static fallback.
 #[allow(clippy::too_many_arguments)] // crate-internal plumbing
 pub(crate) fn transcode_animated_nodes(
