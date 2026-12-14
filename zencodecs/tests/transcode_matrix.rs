@@ -320,11 +320,19 @@ fn transcode_output_pixels(
     target: ImageFormat,
 ) -> Result<Pixels, String> {
     #[cfg(feature = "jxl-decode")]
-    if source == ImageFormat::Farbfeld && target == ImageFormat::Jxl {
+    if target == ImageFormat::Jxl
+        && let Some(limit) = match source {
+            // Farbfeld's 16-bit samples use 32-bit Modular buffers.
+            ImageFormat::Farbfeld => Some("modular buffer bits"),
+            // RGBE decodes to linear float, which JXL stores at 32 bits.
+            ImageFormat::Hdr => Some("bits_per_sample"),
+            _ => None,
+        }
+    {
         use zencodecs::config::CodecConfig;
         use zencodecs::{JxlCodestreamLevel, JxlDecoderConfig};
-        // Farbfeld supplies 16-bit samples. These JXL outputs declare 32-bit
-        // Modular buffers, so the readback explicitly opts into Level 10.
+        // These outputs require Level 10. Check that default admission still
+        // refuses them before opting in for the pixel comparison.
         let error = DecodeRequest::new(bytes).decode_full_frame().unwrap_err();
         let Some(zenjxl::JxlError::Decode(native)) =
             zencodec::find_cause::<zenjxl::JxlError>(&error)
@@ -333,7 +341,7 @@ fn transcode_output_pixels(
         };
         assert_eq!(
             native.to_string(),
-            "Security limit exceeded: modular buffer bits is 32, limit is 16"
+            format!("Security limit exceeded: {limit} is 32, limit is 16")
         );
         let config = CodecConfig::default().with_jxl_decoder(
             JxlDecoderConfig::new().with_max_still_codestream_level(JxlCodestreamLevel::Level10),
