@@ -158,7 +158,7 @@ fn prepared_job_metadata_claim_still_needs_successful_postconditions() {
         .require_metadata(MetadataTransfer::PreserveReported)
         .require_output_schedule(OutputSchedule::FinishFirst);
     let error = TranscodeRequest::new(ImageFormat::Jpeg)
-        .with_cms(Arc::new(MoxCms))
+        .with_cms(Arc::new(Lcms))
         .transcode_for_publication(&codecs, &fixture(false), &mut policy)
         .unwrap_err();
     assert_eq!(error.error().stage(), Stage::Verify);

@@ -7,9 +7,9 @@
 //!
 //! ## Capabilities
 //!
-//! - **Structural sRGB detection**: Parse ICC profiles via moxcms and compare
-//!   primaries + TRC curves against sRGB. Catches vendor sRGB variants (Canon,
-//!   Sony, etc.) that have different bytes but identical color behavior.
+//! - **Structural sRGB detection**: Transform probe colors through an ICC
+//!   profile with lcms and compare against sRGB. Catches vendor sRGB variants
+//!   (Canon, Sony, etc.) that have different bytes but identical color behavior.
 //! - **PNG chunk parsing**: Extract gAMA, cHRM, sRGB, and cICP chunks from raw
 //!   PNG bytes for color management decisions.
 //! - **ICC profile synthesis**: Generate ICC profiles from gAMA+cHRM metadata
@@ -18,7 +18,8 @@
 //!
 //! ## Feature gate
 //!
-//! Requires the `cms` feature (which pulls in `moxcms`).
+//! Requires the `cms` feature, which pulls in `lcms` (pure-Rust Little CMS,
+//! bit-exact with lcms2 2.20).
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -43,108 +44,89 @@ pub enum CmsMode {
     SceneReferred,
 }
 
+// ─── Default CMS backend ───
+
+/// The CMS backend zencodecs uses wherever a caller has not supplied one:
+/// pure-Rust Little CMS ([`zenpixels_convert::Lcms`]).
+///
+/// Every internal transform site takes its backend from here, so changing the
+/// default is a one-line edit.
+#[must_use]
+pub fn default_backend() -> alloc::sync::Arc<dyn zenpixels_convert::CmsBackend> {
+    alloc::sync::Arc::new(zenpixels_convert::Lcms)
+}
+
 // ─── Cached sRGB ICC profile ───
 
-/// Get the sRGB ICC profile bytes (without CICP to avoid moxcms TRC override).
+fn build_srgb_icc() -> Vec<u8> {
+    lcms::api::Profile::srgb().save().unwrap_or_default()
+}
+
+/// Get the sRGB ICC profile bytes, as Little CMS builds them.
 ///
-/// Cached after first call. The CICP field is cleared because moxcms issue #154
-/// causes CICP transfer characteristics to override the curv/para TRC, which
-/// gives wrong results for profiles with non-sRGB transfer functions.
+/// Cached after first call.
 #[cfg(feature = "std")]
 pub fn srgb_icc_profile() -> Vec<u8> {
     use std::sync::OnceLock;
     static SRGB: OnceLock<Vec<u8>> = OnceLock::new();
-    SRGB.get_or_init(|| {
-        let mut profile = moxcms::ColorProfile::new_srgb();
-        profile.cicp = None;
-        profile.encode().unwrap_or_default()
-    })
-    .clone()
+    SRGB.get_or_init(build_srgb_icc).clone()
 }
 
 /// Get the sRGB ICC profile bytes (non-cached, no_std version).
 #[cfg(not(feature = "std"))]
 pub fn srgb_icc_profile() -> Vec<u8> {
-    let mut profile = moxcms::ColorProfile::new_srgb();
-    profile.cicp = None;
-    profile.encode().unwrap_or_default()
+    build_srgb_icc()
 }
 
 // ─── Structural sRGB detection ───
 
-/// Check if an ICC profile is sRGB-equivalent by comparing primaries AND TRC curves.
+/// Largest per-channel difference, in 16-bit code values, for an RGB profile
+/// to count as sRGB-equivalent: 0.002 of full scale (131 of 65535). Vendor
+/// sRGB variants round their colorants and curves well inside this.
+const SRGB_EQUIVALENCE_TOLERANCE: u16 = 131;
+
+/// Check if an ICC profile is sRGB-equivalent by transforming probe colors.
 ///
-/// Uses moxcms to parse the profile and compares colorants (with 0.0001 tolerance
-/// via `Xyzd::PartialEq`) and TRC parametric parameters (with tolerance for vendor
-/// rounding). Catches vendor sRGB variants (Canon, Sony, etc.) that have different
-/// bytes but identical color behavior.
+/// Parses the profile with Little CMS, builds a transform to sRGB, and runs a
+/// 6×6×6 grid of RGB colors through it. The profile is sRGB-equivalent when
+/// every channel of every probe lands within 0.002 of full scale of its input,
+/// which tests primaries and tone curves together. Catches vendor sRGB
+/// variants (Canon, Sony, etc.) that have different bytes but identical color
+/// behavior. Non-RGB and unparseable profiles return `false`.
 pub fn is_srgb_icc_structural(icc_bytes: &[u8]) -> bool {
-    let Ok(src) = moxcms::ColorProfile::new_from_slice(icc_bytes) else {
+    use lcms::api::{ColorSpace, Format, Plan, Profile};
+    let Ok(src) = Profile::open(icc_bytes) else {
         return false;
     };
-    let srgb = moxcms::ColorProfile::new_srgb();
-
-    // 1. Primaries must match (Xyzd::PartialEq has 0.0001 tolerance).
-    if src.red_colorant != srgb.red_colorant
-        || src.green_colorant != srgb.green_colorant
-        || src.blue_colorant != srgb.blue_colorant
-    {
+    if src.color_space() != ColorSpace::Rgb {
         return false;
     }
-
-    // 2. TRC: must be sRGB-equivalent (parametric or LUT).
-    trc_matches_srgb(&src.red_trc)
-        && trc_matches_srgb(&src.green_trc)
-        && trc_matches_srgb(&src.blue_trc)
-}
-
-/// Check if a TRC curve matches the sRGB parametric curve within tolerance.
-///
-/// sRGB TRC is parametric type 4: `[2.4, 1/1.055, 0.055/1.055, 1/12.92, 0.04045]`.
-/// Vendor profiles may round these differently (e.g., 0.947867 vs 0.9479).
-fn trc_matches_srgb(trc: &Option<moxcms::ToneReprCurve>) -> bool {
-    let Some(trc) = trc else { return false };
-
-    match trc {
-        moxcms::ToneReprCurve::Parametric(params) => {
-            const SRGB_PARAMS: [f32; 5] = [
-                2.4,
-                1.0 / 1.055,   // 0.947867...
-                0.055 / 1.055, // 0.052132...
-                1.0 / 12.92,   // 0.077399...
-                0.04045,
-            ];
-            const TOL: f32 = 0.001;
-
-            if params.len() < 5 {
-                return false;
-            }
-            params[..5]
-                .iter()
-                .zip(SRGB_PARAMS.iter())
-                .all(|(a, b)| (a - b).abs() < TOL)
-        }
-        moxcms::ToneReprCurve::Lut(lut) => {
-            if lut.is_empty() {
-                return false;
-            }
-            let n = lut.len();
-            let check_points = [n / 4, n / 2, 3 * n / 4];
-            for &idx in &check_points {
-                let input = idx as f64 / (n - 1) as f64;
-                let expected = if input <= 0.04045 {
-                    input / 12.92
-                } else {
-                    ((input + 0.055) / 1.055).powf(2.4)
-                };
-                let actual = lut[idx] as f64 / 65535.0;
-                if (actual - expected).abs() > 0.002 {
-                    return false;
+    let Ok(plan) = Plan::new(&src, &Profile::srgb(), Format::RGB_16, Format::RGB_16) else {
+        return false;
+    };
+    const STEPS: [u16; 6] = [0, 13107, 26214, 39321, 52428, 65535];
+    let mut input = Vec::with_capacity(STEPS.len().pow(3) * 6);
+    for &r in &STEPS {
+        for &g in &STEPS {
+            for &b in &STEPS {
+                for v in [r, g, b] {
+                    input.extend_from_slice(&v.to_ne_bytes());
                 }
             }
-            true
         }
     }
+    let mut output = vec![0u8; input.len()];
+    plan.transform(&input, &mut output);
+    input
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .zip(output.as_chunks::<2>().0.iter())
+        .all(|(&a, &b)| {
+            let a = u16::from_ne_bytes(a);
+            let b = u16::from_ne_bytes(b);
+            a.abs_diff(b) <= SRGB_EQUIVALENCE_TOLERANCE
+        })
 }
 
 /// Determine whether an ICC profile should be treated as sRGB based on CMS mode.
@@ -263,46 +245,39 @@ pub fn synthesize_icc_from_gama(
         return None;
     }
 
+    use lcms::api::{CiexyY, CiexyYTriple, D65, Profile, REC709_PRIMARIES, ToneCurve};
+
     let display_gamma = 1.0 / gamma_f;
-    let mut profile = moxcms::ColorProfile::new_srgb();
-
-    if let Some(c) = chromaticities
-        && !chrm_is_srgb
-    {
-        let white = moxcms::XyY::new(c[0] as f64 / 100000.0, c[1] as f64 / 100000.0, 1.0);
-        let primaries = moxcms::ColorPrimaries {
-            red: moxcms::Chromaticity {
-                x: c[2] as f32 / 100000.0,
-                y: c[3] as f32 / 100000.0,
-            },
-            green: moxcms::Chromaticity {
-                x: c[4] as f32 / 100000.0,
-                y: c[5] as f32 / 100000.0,
-            },
-            blue: moxcms::Chromaticity {
-                x: c[6] as f32 / 100000.0,
-                y: c[7] as f32 / 100000.0,
-            },
-        };
-        profile.update_rgb_colorimetry(white, primaries);
-    }
-
-    let trc = moxcms::ToneReprCurve::Parametric(vec![display_gamma as f32]);
-    profile.red_trc = Some(trc.clone());
-    profile.green_trc = Some(trc.clone());
-    profile.blue_trc = Some(trc);
-
-    // Clear CICP to prevent it from overriding our TRC (moxcms issue #154).
-    profile.cicp = None;
-
-    profile.encode().ok()
+    let (white, primaries) = match chromaticities {
+        Some(c) if !chrm_is_srgb => {
+            let xy = |x: u32, y: u32| CiexyY {
+                x: x as f64 / 100000.0,
+                y: y as f64 / 100000.0,
+                Y: 1.0,
+            };
+            (
+                xy(c[0], c[1]),
+                CiexyYTriple {
+                    Red: xy(c[2], c[3]),
+                    Green: xy(c[4], c[5]),
+                    Blue: xy(c[6], c[7]),
+                },
+            )
+        }
+        _ => (D65, REC709_PRIMARIES),
+    };
+    let trc = ToneCurve::gamma(display_gamma).ok()?;
+    Profile::rgb(&white, &primaries, [&trc, &trc, &trc])
+        .ok()?
+        .save()
+        .ok()
 }
 
 /// Synthesize an ICC profile for CICP code points.
 ///
 /// Delegates to [`zenpixels_convert::icc_profiles::SynthesizedIcc::for_cicp`] —
 /// the bundled, transfer-aware profile set covering the full assigned H.273
-/// grid with no CMS (byte-equality-tested against moxcms synthesis).
+/// grid with no CMS.
 ///
 /// Returns `None` when no source profile should be used for an ICC→sRGB
 /// transform:
@@ -487,9 +462,9 @@ mod tests {
     fn srgb_icc_profile_is_valid() {
         let profile = srgb_icc_profile();
         assert!(!profile.is_empty());
-        // Should parse successfully with moxcms.
-        let parsed = moxcms::ColorProfile::new_from_slice(&profile);
-        assert!(parsed.is_ok());
+        // Should parse back as an RGB profile.
+        let parsed = lcms::api::Profile::open(&profile).unwrap();
+        assert_eq!(parsed.color_space(), lcms::api::ColorSpace::Rgb);
     }
 
     #[test]

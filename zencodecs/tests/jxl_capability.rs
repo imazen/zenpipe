@@ -278,7 +278,7 @@ fn jxl_rejects_malformed_icc_at_encode_or_decode() {
 }
 
 /// Round-tripping a *valid* ICC profile requires constructing one. The
-/// `cms` feature pulls in moxcms which can synthesize an sRGB profile
+/// `cms` feature pulls in lcms, which can synthesize an sRGB profile
 /// (see `cms.rs::srgb_icc_profile`). Without that feature, we don't have
 /// a way to manufacture a valid profile in tests, so this is gated.
 ///

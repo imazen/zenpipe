@@ -13,7 +13,7 @@ use zenpixels::{
     SampleLayout, Transfer,
 };
 use zenpixels_convert::{
-    cms::{CmsBackend, MoxCms},
+    cms::{CmsBackend, Lcms},
     icc_profiles::ADOBE_RGB,
 };
 
@@ -52,7 +52,7 @@ fn explicit_srgb_transcode_converts_adobe_rgb_before_png_and_gif() {
         ),
     )
     .unwrap();
-    let transform = MoxCms
+    let transform = Lcms
         .build_transform(&src_fmt, &zenpixels::formats::RGBA8_SRGB, None)
         .unwrap();
     let mut expected = [0; 4];

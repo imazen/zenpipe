@@ -89,7 +89,7 @@ pub mod bundles
 pub mod bundles::ids
 pub const bundles::ids::AV1_RAV1D: &str
 pub const bundles::ids::AV1_ZENRAV1E: &str
-pub const bundles::ids::MOXCMS: &str
+pub const bundles::ids::LCMS: &str
 pub const bundles::ids::MOZJPEG_RS: &str
 pub const bundles::ids::VP8_ZENVP8: &str
 pub const bundles::ids::VP9_RUSTY_VP9: &str

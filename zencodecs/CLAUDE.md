@@ -1,7 +1,7 @@
 # zencodecs
 
 Unified image codec abstraction over zenjpeg, zenwebp, zengif, zenavif, png, and ravif.
-Optional color management via moxcms.
+Optional color management via lcms (pure-Rust Little CMS).
 
 See `/home/lilith/work/codec-design/README.md` for API design guidelines.
 See `/home/lilith/work/zendiff/API_COMPARISON.md` for per-codec convergence status.
@@ -76,7 +76,7 @@ multiple formats. Provides:
 - **Format detection** and codec dispatch
 - **Typed pixel buffers** via `ImgVec<Rgb<u8>>`, `ImgVec<Rgba<u8>>`, etc. (rgb + imgref crates)
 - **Runtime codec registry** — callers control which codecs are available at runtime
-- **Color management** via moxcms (feature-gated)
+- **Color management** via lcms (feature-gated)
 - **Streaming decode/encode** — delegates to codec when supported, buffers when not
 - **Animation** — frame iteration for animated formats (GIF, animated WebP)
 - **Auto-selection** — pick optimal encoder based on image stats and allowed formats

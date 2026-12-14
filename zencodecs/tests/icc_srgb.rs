@@ -1,28 +1,37 @@
 //! Verification of `icc_profile_is_srgb` against real ICC profile files.
 //!
-//! These tests read actual ICC profiles from the skcms and Compact-ICC-Profiles
-//! directories shipped in the jpegli-cpp third-party tree. They verify that:
+//! These tests read actual ICC profiles from skcms and Compact-ICC-Profiles,
+//! fetched once (and cached) by `codec-corpus` from the immutable
+//! `fixtures/zenpipe-icc-v1.tar.gz` bundle on the public codec-corpus R2
+//! bucket, so they run on any machine. They verify that:
 //! - All known sRGB profiles are detected
 //! - Non-sRGB profiles with confusingly similar names are rejected
 //! - The hash function produces correct, deterministic results
 
 use zencodecs::{SourceColorExt, icc_profile_is_srgb};
 
-/// Path to the skcms profiles directory (from jpegli-cpp third-party).
-const SKCMS: &str = concat!(
-    env!("HOME"),
-    "/work/zen/zenjpeg/internal/jpegli-cpp/third_party/skcms/profiles"
-);
+/// Immutable fixture bundle (skcms + Compact-ICC-Profiles, with licences).
+/// Changes ship as a new `-vN` key, never by overwriting this one.
+const FIXTURES_URL: &str = "https://codec-corpus.r2.imazen.org/fixtures/zenpipe-icc-v1.tar.gz";
 
-/// Path to Compact-ICC-Profiles (from jpegli-cpp testdata).
-const COMPACT: &str = concat!(
-    env!("HOME"),
-    "/work/zen/zenjpeg/internal/jpegli-cpp/testdata/external/Compact-ICC-Profiles/profiles"
-);
+/// skcms profiles subdirectory of the bundle.
+const SKCMS: &str = "skcms";
+
+/// Compact-ICC-Profiles subdirectory of the bundle.
+const COMPACT: &str = "compact";
+
+fn fixtures_root() -> &'static std::path::Path {
+    static ROOT: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+    ROOT.get_or_init(|| {
+        codec_corpus::Corpus::new()
+            .and_then(|c| c.tar_url("zenpipe-icc-v1", FIXTURES_URL))
+            .unwrap_or_else(|e| panic!("cannot fetch ICC fixtures from {FIXTURES_URL}: {e}"))
+    })
+}
 
 fn read_profile(base: &str, name: &str) -> Vec<u8> {
-    let path = format!("{base}/{name}");
-    std::fs::read(&path).unwrap_or_else(|e| panic!("cannot read {path}: {e}"))
+    let path = fixtures_root().join(base).join(name);
+    std::fs::read(&path).unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()))
 }
 
 fn check(base: &str, name: &str, expected: bool) {
@@ -107,9 +116,29 @@ fn compact_srgb_v2_nano() {
     check(COMPACT, "sRGB-v2-nano.icc", true);
 }
 
+/// `compact/sRGB-v4.icc` (480 B, SHA-256 `c56e1685...`, normalized hash
+/// `0x6a669bf1e1bf97d6`) was intentionally demoted in `zenpixels`
+/// (`docs/icc-retention-audit.md`) from `Safe::AnyIntent` to `Safe::IdOnly`
+/// (`IdentificationUse::MetadataOnly`) because its canonical transform error
+/// measured 298 u16 codes (max moxcms/lcms diff 247), exceeding the 256-code
+/// substitution gate. `icc_profile_is_srgb` must return `false` so the full
+/// CMS runs, while `IccIdentification::from_icc` still identifies it as sRGB
+/// for metadata/negotiation (`MetadataOnly`).
 #[test]
 fn compact_srgb_v4() {
-    check(COMPACT, "sRGB-v4.icc", true);
+    let data = read_profile(COMPACT, "sRGB-v4.icc");
+    assert!(
+        !icc_profile_is_srgb(&data),
+        "compact/sRGB-v4.icc exceeds the 256-u16 substitution gate (MetadataOnly)"
+    );
+    let id = zenpixels::icc::IccIdentification::from_icc(&data)
+        .expect("compact/sRGB-v4.icc must still be identified as sRGB metadata");
+    assert_eq!(id.primaries(), zenpixels::Primaries::Bt709);
+    assert_eq!(id.transfer(), zenpixels::Transfer::Srgb);
+    assert_eq!(
+        id.valid_use(),
+        zenpixels::icc::IdentificationUse::MetadataOnly
+    );
 }
 
 // ── ICC.org v4/v5 variants ─────────────────────────────────────────────

@@ -29,16 +29,15 @@ exclude = [
 # Core pipeline is `no_std + alloc` with zero default codecs or CMS backends (Decision 6).
 # Opt in explicitly to `std`, `canonical-json`, still codecs (`nodes-*`), or video media (`all-media`).
 default = []
-# Enables zenfilters, moxcms ICC CMS, and std on all deps.
+# Enables zenfilters, the lcms ICC CMS, and std on all deps.
 # Without this feature, the core pipeline still works (resize, blend, codec,
 # animation, format conversion) in a no_std + alloc environment.
 std = [
     "zenresize/std",
     "zenpixels-convert/std",
-    "zenpixels-convert/cms-moxcms",
+    "zenpixels-convert/cms-lcms",
     "enough/std",
     "dep:zenfilters",
-    "dep:moxcms",
 ]
 # Strict canonical JSON v1 wire contract (`P` + `OutputV2`) shared with imageflow.
 canonical-json = ["zennode", "dep:serde", "dep:serde_json"]
@@ -159,8 +158,6 @@ bytemuck = { workspace = true, features = ["derive"] }
 hashbrown = "0.16.1"
 # Photo filters on planar Oklab f32 (SIMD-accelerated) — requires std
 zenfilters = { workspace = true, optional = true }
-# ICC color management (SIMD-accelerated, pure Rust) — requires std
-moxcms = { version = ">=0.8.1, <0.10", optional = true }
 # Self-documenting node definitions — bridges zennode types into PipelineGraph
 zennode = { workspace = true, optional = true }
 # Unified codec dispatch — node definitions for codec/quantize/quality-intent
@@ -216,6 +213,7 @@ zensally = { version = "0.1.0", default-features = false, features = ["zenlayout
 zensally-zentract = { version = "0.1.0", default-features = false, features = ["analyzer"], optional = true }
 
 [dev-dependencies]
+lcms = "0.1.2"
 # The dispatch/filter benchmark exercises these four codecs even when the
 # library itself is built without optional node features.
 zencodecs = { workspace = true, features = ["std", "jpeg", "png", "webp", "bitmaps-bmp"] }

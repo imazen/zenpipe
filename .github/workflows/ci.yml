@@ -186,7 +186,7 @@ jobs:
   # the workspace. Mount the sibling directory for cross too: even disabled
   # path dependencies must have readable manifests inside the container.
   # `--no-default-features` keeps the graph to the pure-Rust core (default
-  # pulls zenfilters + moxcms); the per-package runs below add the two crates
+  # pulls zenfilters + lcms); the per-package runs below add the two crates
   # whose arithmetic is most pointer-width-sensitive.
   i686:
     name: Test (i686 cross)
