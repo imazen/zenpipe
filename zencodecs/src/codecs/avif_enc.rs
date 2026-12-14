@@ -71,7 +71,20 @@ pub(crate) fn build_encoding(
         }
     }
     // After quality: a generic quality below 100 would otherwise win.
+    // Generic lossless selects RGB identity + 4:4:4 + unassociated-dirty alpha
+    // unless the caller supplied a full native `avif_encoder` config, so
+    // `Av1Backend::Zenav1Svt` and `Zenav1Aom` produce bit-exact RGB lossless
+    // instead of rejecting default YCbCr 4:2:0.
     if lossless {
+        if !has_native_encoder {
+            let updated = enc
+                .inner()
+                .clone()
+                .color_model(zenavif::EncodeColorModel::Rgb)
+                .chroma_subsampling(zenavif::EncodeChromaSubsampling::Yuv444)
+                .alpha_color_mode(zenavif::EncodeAlphaMode::UnassociatedDirty);
+            *enc.inner_mut() = updated;
+        }
         enc = enc.with_lossless(true);
     }
 

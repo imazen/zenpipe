@@ -65,6 +65,26 @@ fn avif_backend_selection_and_native_encoder_config() {
         assert_eq!((decoded.width(), decoded.height()), (w, h));
     }
 
+    // Generic with_lossless(true) + Zenav1Svt must produce bit-exact RGB8 lossless AVIF
+    let svt_cfg = CodecConfig::default().with_avif_backend(Av1Backend::Zenav1Svt);
+    let lossless_enc = EncodeRequest::new(ImageFormat::Avif)
+        .with_lossless(true)
+        .with_codec_config(&svt_cfg)
+        .encode(view.clone())
+        .expect("AVIF SVT generic lossless encode failed");
+    let lossless_dec = DecodeRequest::new(lossless_enc.data())
+        .decode_full_frame()
+        .expect("AVIF SVT generic lossless decode failed");
+    let got_rgb = lossless_dec
+        .pixels()
+        .to_contiguous_bytes()
+        .expect("contiguous");
+    assert_eq!(
+        got_rgb.as_ref(),
+        pixels.as_slice(),
+        "SVT lossless AVIF must roundtrip RGB8 bit-exact"
+    );
+
     // Full native EncoderConfig (4:4:4 RGB lossless) preserved through dispatch
     let native = EncoderConfig::new()
         .color_model(EncodeColorModel::Rgb)
