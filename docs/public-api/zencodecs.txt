@@ -6,7 +6,7 @@
 # impls omitted; re-export duplicates annotated `[also: path]`.
 # DO NOT EDIT BY HAND — commit regenerated changes with the code.
 #
-# files: zencodecs.txt 1750 lines (supported surface) | zencodecs.features.txt 276 added (features: all,jp2-decode,metadata,tonemap,checked-transcode-async) | zencodecs.internal.txt 71 lines (71 hidden + 0 excluded-feature)
+# files: zencodecs.txt 1752 lines (supported surface) | zencodecs.features.txt 276 added (features: all,jp2-decode,metadata,tonemap,checked-transcode-async) | zencodecs.internal.txt 71 lines (71 hidden + 0 excluded-feature)
 
 ## summary
 #
@@ -15,7 +15,7 @@
 #   pub consts/statics                        110
 #   free functions                             48
 #   inherent methods                          543
-#   struct fields                             366
+#   struct fields                             368
 #   enum variants                             423
 #   re-exports                                 60
 #   trait roster entries (type × trait)       414
@@ -24,7 +24,7 @@
 #   auto-trait exceptions                      20
 #
 # per-module pub lines:
-#   (root)                          757
+#   (root)                          758
 #   bundles                          19
 #   codec_id                         34
 #   color                             3
@@ -42,9 +42,9 @@
 #   select                           38
 #   speed                            17
 #   trace                            48
-#   transcode                        80
+#   transcode                        81
 
-## items (1635 lines)
+## items (1637 lines)
 
 pub mod zencodecs
 pub use AnimationFrame
@@ -840,6 +840,7 @@ pub fn transcode::TranscodeOptions::with_supplements(self, transcode::Supplement
 pub transcode::TranscodeOutput::data: alloc::vec::Vec<u8>
 pub transcode::TranscodeOutput::format: zencodec::format::ImageFormat
 pub transcode::TranscodeOutput::mime_type: &'static str
+pub transcode::TranscodeOutput::source_sequence: zencodec::info::ImageSequence
 pub fn transcode::TranscodeSink<'a>::consume_output(&mut self, usize)
 pub fn transcode::TranscodeSink<'a>::finish_encode(self) -> core::result::Result<zencodec::output::EncodeOutput, alloc::boxed::Box<(dyn core::error::Error + core::marker::Send + core::marker::Sync)>>
 pub fn transcode::TranscodeSink<'a>::new(alloc::boxed::Box<(dyn DynStreamingEncoder + 'a)>, &'static [zenpixels::color::PixelFormat]) -> Self
@@ -1613,6 +1614,7 @@ pub fn transcode::TranscodeOptions::with_supplements(self, transcode::Supplement
 pub TranscodeOutput::data: alloc::vec::Vec<u8>
 pub TranscodeOutput::format: zencodec::format::ImageFormat
 pub TranscodeOutput::mime_type: &'static str
+pub TranscodeOutput::source_sequence: zencodec::info::ImageSequence
 pub struct TranscodeSink<'a> [also: transcode]
 pub fn transcode::TranscodeSink<'a>::consume_output(&mut self, usize)
 pub fn transcode::TranscodeSink<'a>::finish_encode(self) -> core::result::Result<zencodec::output::EncodeOutput, alloc::boxed::Box<(dyn core::error::Error + core::marker::Send + core::marker::Sync)>>
