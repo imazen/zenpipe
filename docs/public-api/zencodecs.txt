@@ -6,25 +6,25 @@
 # impls omitted; re-export duplicates annotated `[also: path]`.
 # DO NOT EDIT BY HAND — commit regenerated changes with the code.
 #
-# files: zencodecs.txt 1788 lines (supported surface) | zencodecs.features.txt 296 added (features: all,jp2-decode,metadata,tonemap,checked-transcode-async) | zencodecs.internal.txt 71 lines (71 hidden + 0 excluded-feature)
+# files: zencodecs.txt 1796 lines (supported surface) | zencodecs.features.txt 296 added (features: all,jp2-decode,metadata,tonemap,checked-transcode-async) | zencodecs.internal.txt 71 lines (71 hidden + 0 excluded-feature)
 
 ## summary
 #
 #   pub modules                                20
-#   pub types (struct/enum/trait/alias)       203
+#   pub types (struct/enum/trait/alias)       205
 #   pub consts/statics                        110
-#   free functions                             50
-#   inherent methods                          543
+#   free functions                             54
+#   inherent methods                          545
 #   struct fields                             382
-#   enum variants                             442
+#   enum variants                             444
 #   re-exports                                 60
 #   trait roster entries (type × trait)       421
 #   conditional trait impls (verbatim)          1
 #   auto-trait-complete types                  80
-#   auto-trait exceptions                      20
+#   auto-trait exceptions                      21
 #
 # per-module pub lines:
-#   (root)                          778
+#   (root)                          784
 #   bundles                          19
 #   codec_id                         34
 #   color                             3
@@ -42,9 +42,9 @@
 #   select                           38
 #   speed                            17
 #   trace                            48
-#   transcode                        98
+#   transcode                       102
 
-## items (1672 lines)
+## items (1679 lines)
 
 pub mod zencodecs
 pub use AnimationFrame
@@ -819,6 +819,8 @@ pub transcode::AnimationRefusal::Sequence
 pub transcode::AnimationRefusal::Timing
 pub transcode::AnimationRefusal::Timing::duration: zencodec::animation::FrameDuration
 pub transcode::AnimationRefusal::Timing::frame: u32
+pub transcode::CollectionTarget::Still(alloc::boxed::Box<EncodeRequest<'a>>)
+pub fn CollectionTarget<'a>::still(EncodeRequest<'a>) -> Self
 pub transcode::QualityTarget::Absolute(f32)
 pub transcode::QualityTarget::Relative(f32)
 pub fn transcode::QualityTarget::score(self) -> f32
@@ -960,6 +962,9 @@ pub Coding::QualityProfile
 pub Coding::QualityProfile::dpr: f32
 pub Coding::QualityProfile::level: engine::QualityLevel
 pub Coding::Verify(engine::MetricTarget)
+#[non_exhaustive] pub enum CollectionTarget<'a> [also: transcode]
+pub CollectionTarget::Still(alloc::boxed::Box<EncodeRequest<'a>>)
+pub fn CollectionTarget<'a>::still(EncodeRequest<'a>) -> Self
 #[non_exhaustive] pub enum ColorTarget [also: engine]
 pub ColorTarget::ConvertTo(zenpixels::color::PixelFormat)
 pub ColorTarget::Preserve
@@ -1689,6 +1694,7 @@ pub fn PreparedMetricScorer::score_candidate_f64(&mut self, zenpixels::pixel::vi
 pub trait SourceColorExt [also: color]
 pub fn SourceColorExt::is_srgb(&self) -> bool
 pub fn check_estimate_against_limits(&zencodec::estimate::ResourceEstimate, &zencodec::estimate::ImageCharacteristics, &zencodec::limits::ResourceLimits) -> Result<()> [also: estimate]
+pub fn collection_codecs(&AllowedFormats) -> zencodec::set::CodecSet [also: transcode]
 pub fn decode_full_frame(&[u8], &AllowedFormats) -> Result<zencodec::output::DecodeOutput>
 pub fn decode_gain_map_source(&zencodec::gainmap::GainMapSource, core::option::Option<&zencodec::limits::ResourceLimits>, how_far::pulse::SharedPulse, &AllowedFormats) -> Result<zencodec::gainmap::DecodedGainMap> [also: gainmap]
 pub fn decode_info(&[u8]) -> Result<zencodec::info::ImageInfo>
@@ -1713,6 +1719,7 @@ pub fn to_gray8_if_opaque<S: zenpixels::pixel::traits::PixelSource + ?core::mark
 pub fn to_rgb8_if_opaque<S: zenpixels::pixel::traits::PixelSource + ?core::marker::Sized>(&S) -> core::result::Result<zenpixels::pixel::buf::PixelBuf, whereat::at::At<zenpixels_convert::error::ConvertError>>
 pub fn to_rgba8<S: zenpixels::pixel::traits::PixelSource + ?core::marker::Sized>(&S) -> core::result::Result<zenpixels::pixel::buf::PixelBuf, whereat::at::At<zenpixels_convert::error::ConvertError>>
 pub fn transcode(&[u8], &decision::FormatDecision, &transcode::TranscodeOptions, &AllowedFormats) -> Result<transcode::TranscodeOutput> [also: transcode]
+pub fn transcode_collection<C: zencodec::collection::Collection, R: zencodec::operation::binding::OperationPolicy>(zencodec::format::ImageFormat, &mut zencodec::operation::collection::CheckedCollection<C, R>, &[zencodec::collection::ImageId], CollectionTarget<'_>) -> Result<zencodec::output::EncodeOutput> [also: transcode]
 pub fn transcode_to_quality(&[u8], zencodec::format::ImageFormat, transcode::QualityTarget, &transcode::TranscodeOptions, &AllowedFormats) -> Result<transcode::TranscodeOutput> [also: transcode]
 pub type EngineResult<T> = core::result::Result<T, whereat::at::At<engine::EngineError>> [also: engine]
 pub type PrepareResult<T, L> = core::result::Result<T, engine::PrepareError<L>> [also: engine]
@@ -1821,6 +1828,7 @@ impl<C> AnyEncoder for C where C: zencodec::traits::encoding::EncoderConfig, <<C
 
 80 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
 CodecError: !RefUnwindSafe !UnwindSafe
+CollectionTarget<'a>: !RefUnwindSafe !UnwindSafe
 ConfiguredJob: !RefUnwindSafe !Send !Sync !UnwindSafe
 DecodeRequest<'a>: !RefUnwindSafe !UnwindSafe
 EncodeRequest<'a>: !RefUnwindSafe !UnwindSafe

@@ -37,6 +37,8 @@ use crate::decision::FormatDecision;
 use crate::error::Result;
 use crate::{AllowedFormats, CodecError, ImageFormat};
 use whereat::at;
+mod collection;
+pub use collection::{CollectionTarget, collection_codecs, transcode_collection};
 
 // ═══════════════════════════════════════════════════════════════════════
 // TranscodeOptions, SupplementPolicy, SupplementSet

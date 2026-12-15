@@ -972,6 +972,11 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "70ed8646f3993cad0585c6669ffba6f7e5440a0bfb0a1f16600cae33ce7cf307"
 
 [[package]]
+name = "fax"
+version = "0.3.0"
+source = "git+https://github.com/pdf-rs/fax?rev=b05f0d3b347592233099dcd73519a2d3fe551841#b05f0d3b347592233099dcd73519a2d3fe551841"
+
+[[package]]
 name = "fd-lock"
 version = "4.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1387,8 +1392,7 @@ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 [[package]]
 name = "heic"
 version = "0.2.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4af649d678aa1271e88ad72e56dd42f9f4bce04365d95340ecba0a2f1a153294"
+source = "git+https://github.com/imazen/heic?rev=530ccff1d82774e8c0a0614fe1493e747281200d#530ccff1d82774e8c0a0614fe1493e747281200d"
 dependencies = [
  "archmage",
  "bytemuck",
@@ -1411,8 +1415,7 @@ dependencies = [
 [[package]]
 name = "heic-core"
 version = "0.2.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1c6392f806fe5a6f19971de40d42117a4f43f514e764263af68c49d79603d89b"
+source = "git+https://github.com/imazen/heic?rev=530ccff1d82774e8c0a0614fe1493e747281200d#530ccff1d82774e8c0a0614fe1493e747281200d"
 dependencies = [
  "archmage",
  "bytemuck",
@@ -3888,7 +3891,7 @@ name = "tiff"
 version = "0.11.3"
 source = "git+https://github.com/lilith/image-tiff?rev=10a3b6b2fa88eb5943525066a989ea9e64e644d5#10a3b6b2fa88eb5943525066a989ea9e64e644d5"
 dependencies = [
- "fax 0.3.0",
+ "fax 0.3.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "flate2",
  "half",
  "lerc-rs",
@@ -5473,7 +5476,7 @@ dependencies = [
 [[package]]
 name = "zenpdf"
 version = "0.2.0"
-source = "git+https://github.com/imazen/zenextras?rev=97c76231b6e5f0427e428ff611e749b98ab291a7#97c76231b6e5f0427e428ff611e749b98ab291a7"
+source = "git+https://github.com/imazen/zenextras?rev=93be545ea342db98f6902441bd303d0792fef37d#93be545ea342db98f6902441bd303d0792fef37d"
 dependencies = [
  "bytemuck",
  "flate2",
@@ -5860,10 +5863,11 @@ dependencies = [
 [[package]]
 name = "zentiff"
 version = "0.1.2"
-source = "git+https://github.com/imazen/zenextras?rev=97c76231b6e5f0427e428ff611e749b98ab291a7#97c76231b6e5f0427e428ff611e749b98ab291a7"
+source = "git+https://github.com/imazen/zenextras?rev=2c73c32b168e9ade393bfe22825985e87ebcee91#2c73c32b168e9ade393bfe22825985e87ebcee91"
 dependencies = [
  "bytemuck",
  "enough",
+ "fax 0.3.0 (git+https://github.com/pdf-rs/fax?rev=b05f0d3b347592233099dcd73519a2d3fe551841)",
  "thiserror 2.0.21",
  "tiff 0.11.3",
  "whereat",
