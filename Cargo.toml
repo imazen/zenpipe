@@ -319,7 +319,7 @@ zennode = { version = "0.1.1", default-features = false, features = ["derive"] }
 [patch.crates-io]
 # Every git patch carries an explicit revision. Keep zenpixels and zenpsy-api
 # on the same revision so the workspace resolves a single pixel type.
-zenraw = { git = "https://github.com/imazen/zenraw", rev = "5af67702e71c8524daf7cb7e232a2b418c6aa0cd" }
+zenraw = { git = "https://github.com/imazen/zenraw", rev = "560b81e9f1465b4c9d43e5ce30d98251d75e85ca" }
 zenpixels = { git = "https://github.com/imazen/zenpixels", rev = "2576d5eddd59ce44c05923493ba21475421288f9" }
 zenpsy-api = { git = "https://github.com/imazen/zenpixels", rev = "2576d5eddd59ce44c05923493ba21475421288f9" }
 zenwebp = { git = "https://github.com/imazen/zenwebp", rev = "8b53c49075b2ec6bc6018354349232fe41928d40" }
