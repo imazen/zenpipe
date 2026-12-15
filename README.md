@@ -366,9 +366,9 @@ Build the [complete example](zencodecs/examples/jxl_level10.rs) with
 On `ImageJob`, pass the same configuration by value to
 `ImageJob::with_codec_config(config)`.
 
-The table gives native codestream limits before the adapter and request
-caps. `P` is the relevant image or frame area in pixels.
-[Native limits](https://github.com/imazen/zenjxl-decoder/blob/2d858b5f2bfeebfd2c4b5ba8a27b119dc14ef528/zenjxl-decoder/src/api/options.rs)
+Decoder, adapter and request budgets can impose tighter caps than the native
+codestream limits. `P` is the relevant image or frame area in pixels.
+[Native limits](https://github.com/imazen/zenjxl-decoder/blob/f5dcf69d59b80fe185d58d0eab72319f47c3ddd2/zenjxl-decoder/src/api/options.rs#L59-L174)
 
 | Native limit | Level 5 | Level 10 |
 |---|---:|---:|
@@ -388,9 +388,10 @@ caps. `P` is the relevant image or frame area in pixels.
 | Coded pixels in consecutive zero-duration frames | 2²⁸ | No level cap |
 
 - Both levels allow up to four stored reference frames and 11 passes per
-  frame. Neither level has a fixed count of parsed frame headers. The coded
-  dimensions determine the group counts, using 256-pixel sides for VarDCT
-  and 128, 256, 512 or 1,024-pixel sides for Modular. Both use node caps of
+  frame. The native decoder has an optional frame-header budget independent
+  of the level. The coded dimensions determine the group counts, using
+  256-pixel sides for VarDCT and 128, 256, 512 or 1,024-pixel sides for Modular.
+  Both levels use node caps of
   `min(1024 + coded_samples/16, 2^22)` per global Modular tree and
   `min(1024 + local_samples, 2^20)` per local tree. The global sample count
   is coded width × height × channel count. Modular entropy contexts follow
@@ -405,7 +406,7 @@ caps. `P` is the relevant image or frame area in pixels.
   handling, and deeper trees and larger transform, spline and patch workloads.
   Animation has a separate opt-in with a finite frame-header count.
   Recursive auxiliary streams use Level 5.
-  [Adapter limits](https://github.com/imazen/zenjxl/blob/2787aad8cba777bc1be853398fab8f51155e30b9/src/decode.rs)
+  [Adapter limits](https://github.com/imazen/zenjxl/blob/ab788bac3b026a8bf884ba0ebe6ee3047b8b88d7/src/decode/mod.rs#L394-L466)
 - `DecodeRequest` defaults to 16,384 px per side, 120 MP per frame, 4 GiB of
   memory, 10,000 reported frames and 1 Gpixel across reported frames. An
   explicit `with_limits` replaces the request defaults. The tighter applicable
@@ -421,12 +422,13 @@ caps. `P` is the relevant image or frame area in pixels.
   model reaches 4 GiB at 106,954,752 RGBA32F pixels and estimates 1.783 s.
   These are admission estimates. Data-dependent work and allocations can
   differ, and allocation accounting is narrower than process RSS.
-  [Estimate model](https://github.com/imazen/zenjxl/blob/2787aad8cba777bc1be853398fab8f51155e30b9/src/codec.rs#L3098)
+  [Estimate model](https://github.com/imazen/zenjxl/blob/ab788bac3b026a8bf884ba0ebe6ee3047b8b88d7/src/codec/decoding/mod.rs#L243-L278)
 - For the same 4,096 × 3,072 RGB image encoded at 16-bit integer Level 5 and
   32-bit float Level 10, the highest peak RSS over three single-threaded
   decodes was 91,100 KiB and 165,280 KiB, respectively. Elapsed times were
   0.24–0.26 s and 0.29–0.31 s on a Ryzen 9 7950X. The runs used `run-heavy`
-  and a dev build with optimized dependencies. Encoding ran separately.
+  and a dev build with optimized dependencies (`zenjxl` `2787aad8`,
+  `zenjxl-decoder` `2d858b5f`). Encoding ran separately.
 
 ## Incremental re-render (`Session`)
 
