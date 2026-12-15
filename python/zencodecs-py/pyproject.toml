@@ -1,0 +1,17 @@
+[build-system]
+requires = ["maturin>=1.10,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "zencodecs"
+version = "0.1.0"
+description = "Fast, color-honest multi-format image decoder, encoder, and transcoder for Python powered by pure-Rust zen codecs"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "AGPL-3.0-only OR LicenseRef-Imazen-Commercial" }
+dependencies = ["numpy"]
+
+[tool.maturin]
+python-source = "python"
+module-name = "zencodecs._zencodecs"
+features = ["pyo3/extension-module"]
