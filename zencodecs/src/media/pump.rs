@@ -1790,7 +1790,10 @@ impl MediaPump {
             0,
             out_cfg.codec.clone(),
             out_cfg.time_base,
-            out_cfg.video.unwrap_or_else(|| VideoTrackInfo::new(64, 64)),
+            out_cfg
+                .video
+                .clone()
+                .unwrap_or_else(|| VideoTrackInfo::new(64, 64)),
         );
         if let Some(priv_bytes) = &out_cfg.private {
             tb = tb.with_codec_private(Arc::clone(priv_bytes));

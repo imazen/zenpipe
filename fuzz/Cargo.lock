@@ -578,7 +578,7 @@ dependencies = [
  "enough",
  "imgref",
  "lcms",
- "linear-srgb 0.6.14",
+ "linear-srgb 0.7.1",
  "rgb",
  "thiserror",
  "whereat",
@@ -602,7 +602,7 @@ dependencies = [
  "bytemuck",
  "enough",
  "how-far",
- "linear-srgb 0.6.14",
+ "linear-srgb 0.7.1",
  "magetypes",
  "whereat",
  "zenpixels",
@@ -726,7 +726,7 @@ dependencies = [
  "bytemuck",
  "enough",
  "hashbrown 0.16.1",
- "linear-srgb 0.6.14",
+ "linear-srgb 0.7.1",
  "whereat",
  "zenblend",
  "zencodec",
@@ -767,8 +767,9 @@ dependencies = [
 
 [[package]]
 name = "zenpixels-convert"
-version = "0.6.1"
-source = "git+https://github.com/imazen/zenpixels?rev=2576d5eddd59ce44c05923493ba21475421288f9#2576d5eddd59ce44c05923493ba21475421288f9"
+version = "0.6.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9826ecf998abea685c9a6a7d75eb25d23704bbc54ea6ca7745c7239569ece06f"
 dependencies = [
  "archmage",
  "bytemuck",

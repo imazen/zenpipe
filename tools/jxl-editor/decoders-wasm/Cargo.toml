@@ -17,14 +17,14 @@ simd128 = ["jxl/simd128", "zenjxl-decoder/wasm128"]
 
 [dependencies]
 jxl = { version = "0.8.0", default-features = false, features = ["brotli"] }
-jxl-oxide = { version = "0.12.6", default-features = false, features = ["moxcms"] }
-moxcms = "0.8.1"
+jxl-oxide = { version = "0.12.6", default-features = false }
+lcms = "0.1.2"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-zenjxl-decoder = { git = "https://github.com/imazen/zenjxl-decoder", rev = "927c70a656aba18a2be1a3eba2eff70e89e3e6ca", default-features = false, features = ["cms", "jpeg"] }
+zenjxl-decoder = { version = "0.4.0", default-features = false, features = ["cms", "jpeg"] }
 
 [dev-dependencies]
-jxl-encoder = { git = "https://github.com/imazen/jxl-encoder", rev = "8f373cfd2342e7e6bd4af97567be0fd067949c3d", default-features = false, features = ["std"] }
+jxl-encoder = { git = "https://github.com/imazen/jxl-encoder", rev = "7b806f0dd39cb1f9183e6ba25c7abda8a3db0c9a", default-features = false, features = ["std"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "=0.2.129"

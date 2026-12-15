@@ -1,0 +1,8 @@
+Cargo.lock
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+__pycache__/
+*.so
+*.pyd

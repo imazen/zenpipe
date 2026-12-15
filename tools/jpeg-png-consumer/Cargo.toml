@@ -17,9 +17,8 @@ zencodec = { version = ">=0.2.0, <0.4.0", features = ["std"] }
 zencodec-io = { version = "0.1.0", features = ["std", "tokio"] }
 zencodecs = { path = "../../zencodecs", default-features = false, features = ["std", "cms", "jpeg", "png", "checked-transcode-async"] }
 zenpixels = ">=0.6.0, <0.7.0"
-zenpixels-convert = { version = ">=0.6.0, <0.7.0", features = ["cms-lcms"] }
+zenpixels-convert = { version = ">=0.6.2, <0.7.0", features = ["cms-lcms"] }
 
 [patch.crates-io]
 zenpixels = { git = "https://github.com/imazen/zenpixels", rev = "2576d5eddd59ce44c05923493ba21475421288f9" }
-zenpixels-convert = { git = "https://github.com/imazen/zenpixels", rev = "2576d5eddd59ce44c05923493ba21475421288f9" }
 zenpng = { git = "https://github.com/imazen/zenpng", rev = "960968da412633ebf7e5786e1a504983b9ca6c00" }

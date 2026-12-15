@@ -11,11 +11,25 @@ All notable changes to the zenpipe workspace are documented here, per crate.
 
 #### Added
 
+- Add Python bindings for image probing, decoding, encoding, transcoding and animation through `zencodecs` (#155).
+
 - JPEG XL Photo Studio in `tools/jxl-editor` saves editable raster and SVG layers in skippable boxes alongside a standard presentation. Its WebAssembly codec backend (`755b7a67`) supports relaxed SIMD and baseline workers.
 
 - JPEG XL Photo Studio exposes layer import in the toolbar, renders photo adjustments through ZenFilters (`ceb35051`), and inspects and extracts source-local JPEG XL frames (`aa6819ee`).
 
 #### Fixes
+
+- Preserve stored AVIF orientation and enable the lossless AVIF backend (#149).
+- Restore AVIF EXIF round trips and use the enabled CMS for ICC-tagged RGBA8 conversion (#152).
+- Use pure-Rust Little CMS for ICC transforms in the JPEG XL Photo Studio, including CMYK preview on native and WebAssembly (#154).
+- Restore strict Clippy and zenpixels 0.6 compatibility in the Imageflow bridge (#141).
+- Run the PNG cancellation and resource-limit tests as part of the PNG profile (#142).
+- Preserve typed stop reasons through pipeline and codec errors (#143).
+- Refuse non-single sequences by default in `zencodecs::transcode()` and report the source sequence when first-frame output is requested (#144).
+- Gate AVIF decoding, HDR fixtures and Display P3 CICP in CI. Exercise TIFF float input in the transcode matrix (#145).
+- Compile and estimate pipeline graphs iteratively, eliminating the Windows session-cache benchmark stack overflow (#146).
+- Use pure-Rust Little CMS for color transforms and enable the R2 ICC sRGB fixtures (#147).
+- Use registry releases for the zencodec family and pin remaining floating git dependencies (#148).
 
 - chore(deps): upgrade `zenfilters` and all 6 workspace lockfiles (`zenpipe`, `fuzz`, `demo/crate`, `tools/metadata-services`, `zencodecs/fuzz`, `wasm-size-shim`) onto `archmage` / `archmage-macros` / `magetypes 0.9.33` (`magemath 0.1.1`), migrate `zenfilters` SIMD helpers (`MulAddCompat` -> `mul_add_relaxed` with bit-exact polynomial compatibility wrappers), and advance the pinned `zenavif` (`4221a7c0`, `rav1d-safe` `1c1377c4` with wasm32/aarch64 `incant` import fix) and sibling `0.9.33` codec revisions across all manifests.
 - ci: set `CARGO_NET_GIT_FETCH_WITH_CLI=true` in CI/Fuzz/WASM workflows and `[net] git-fetch-with-cli = true` in `.cargo/config.toml` so macOS runners fetch nested git submodules with system Git instead of Cargo's libgit2 (`SecureTransport`).
@@ -59,6 +73,10 @@ All notable changes to the zenpipe workspace are documented here, per crate.
   auxiliary encodes instead of replacing it with an unstoppable control.
 
 #### Dependency integration
+
+- Resolve `zenpixels-convert` 0.6.2 from crates.io for consumers on the zenpixels 0.6 API (#157).
+
+- Update native codec pins, expose AVIF, GIF, JXL and TIFF encoder controls, and support AVIF and JXL HDR gain-map reconstruction (#149).
 
 - Align all six consumer graphs with the repaired WebP, TGA and JXL row
   declarations. Focused native byte, protocol, budget and timeout-cause checks
