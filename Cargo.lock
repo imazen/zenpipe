@@ -5244,7 +5244,7 @@ dependencies = [
 [[package]]
 name = "zenraw"
 version = "0.4.0"
-source = "git+https://github.com/imazen/zenraw?rev=05821d764287ffc800590f14095379a9b7d6fac0#05821d764287ffc800590f14095379a9b7d6fac0"
+source = "git+https://github.com/imazen/zenraw?rev=6b300235641281e60fd8d94a3c66d7098a9ad936#6b300235641281e60fd8d94a3c66d7098a9ad936"
 dependencies = [
  "enough",
  "how-far",
@@ -5261,7 +5261,7 @@ dependencies = [
 [[package]]
 name = "zenraw-cameras"
 version = "0.4.0"
-source = "git+https://github.com/imazen/zenraw?rev=05821d764287ffc800590f14095379a9b7d6fac0#05821d764287ffc800590f14095379a9b7d6fac0"
+source = "git+https://github.com/imazen/zenraw?rev=6b300235641281e60fd8d94a3c66d7098a9ad936#6b300235641281e60fd8d94a3c66d7098a9ad936"
 dependencies = [
  "whereat",
  "zenraw-parse",
@@ -5270,7 +5270,7 @@ dependencies = [
 [[package]]
 name = "zenraw-develop"
 version = "0.4.0"
-source = "git+https://github.com/imazen/zenraw?rev=05821d764287ffc800590f14095379a9b7d6fac0#05821d764287ffc800590f14095379a9b7d6fac0"
+source = "git+https://github.com/imazen/zenraw?rev=6b300235641281e60fd8d94a3c66d7098a9ad936#6b300235641281e60fd8d94a3c66d7098a9ad936"
 dependencies = [
  "archmage",
  "bytemuck",
@@ -5289,7 +5289,7 @@ dependencies = [
 [[package]]
 name = "zenraw-parse"
 version = "0.4.0"
-source = "git+https://github.com/imazen/zenraw?rev=05821d764287ffc800590f14095379a9b7d6fac0#05821d764287ffc800590f14095379a9b7d6fac0"
+source = "git+https://github.com/imazen/zenraw?rev=6b300235641281e60fd8d94a3c66d7098a9ad936#6b300235641281e60fd8d94a3c66d7098a9ad936"
 dependencies = [
  "bytemuck",
  "enough",
