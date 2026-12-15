@@ -35,10 +35,10 @@ sources`.
 
 ## Known Bugs
 
-- `zencodecs::transcode()` handles still images. By default it refuses
-  non-single sequences. `AnimationPolicy::FirstFrame` opts into primary-image
-  output and reports the source sequence. Animated transcode awaits review of
-  [the proposal](docs/animated-transcode-proposal.md) (#111).
+- Animated `ImageJob` runs with a memory limit need a bound on the frame count.
+  For sources such as animated JPEG XL that discover the count during decode,
+  set `Limits::with_max_frames`. Without a known count or a caller cap, the job
+  returns `LimitExceeded` before rendering frames.
 - ImageJob resize and filter paths can narrow 16-bit input before lossless
   encoding (#118). The ignored placeholders in
   `tests/wide_gamut_pipeline_gap.rs` leave HDR and wide-gamut routing
