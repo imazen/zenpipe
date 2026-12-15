@@ -83,3 +83,68 @@ fn resizing_a_filtered_image_keeps_its_transfer() {
         );
     }
 }
+
+#[test]
+fn memory_limit_covers_decoder_filter_resize_and_encoder_together() {
+    let input = solid_png();
+    let nodes = zenpipe::full_registry()
+        .from_querystring("w=8&s.saturation=0.2")
+        .instances;
+    let converters: [&dyn NodeConverter; 1] = [&ZenFiltersConverter];
+    let graph = zenpipe::bridge::compile_nodes(&nodes, &converters, 16, 16, None)
+        .unwrap()
+        .graph;
+    let graph = graph
+        .estimate(&hashbrown::HashMap::from([(
+            0,
+            zenpipe::graph::SourceInfo {
+                width: 16,
+                height: 16,
+                format: D::RGBA8_SRGB,
+            },
+        )]))
+        .unwrap();
+    let decode = DecodeRequest::new(&input).estimate().unwrap();
+    let encode = EncodeRequest::new(ImageFormat::Png)
+        .with_lossless(true)
+        .estimate(
+            graph.output_width,
+            graph.output_height,
+            graph.output_format.clone(),
+        )
+        .unwrap();
+    let peak = |estimate: zencodecs::ResourceEstimate| {
+        estimate
+            .peak_memory_bytes_max()
+            .unwrap_or(0)
+            .max(estimate.peak_memory_bytes_est().unwrap_or(0))
+    };
+    let decode = peak(decode);
+    let encode = peak(encode);
+    let separate = decode.max(encode).max(graph.peak_memory_bytes());
+    let run = |limit| {
+        ImageJob::new()
+            .add_input(0, input.clone())
+            .add_output(1)
+            .with_cms(CmsMode::None)
+            .with_nodes(&nodes)
+            .with_converters(&converters)
+            .with_intent(
+                CodecIntent::new()
+                    .with_format(FormatChoice::Specific(ImageFormat::Png))
+                    .with_lossless(BoolKeep::True),
+            )
+            .with_limits(zenpipe::Limits::NONE.with_max_memory_bytes(limit))
+            .run()
+    };
+    let error = run(separate).unwrap_err();
+    assert!(matches!(
+        error.error(),
+        zenpipe::PipeError::LimitExceeded(_)
+    ));
+    assert!(error.to_string().contains("estimated peak memory"));
+    assert_eq!(
+        run(separate + (8 << 20)).unwrap().encode_results[0].width,
+        8
+    );
+}
