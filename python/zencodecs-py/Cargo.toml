@@ -30,11 +30,10 @@ zencodecs = { path = "../../zencodecs", default-features = false, features = [
 ] }
 zencodec = { version = ">=0.2.0, <0.4.0", default-features = false, features = ["std"] }
 zenpixels = { version = ">=0.6.0, <0.7.0", default-features = false, features = ["std", "icc"] }
-zenpixels-convert = { version = ">=0.6.0, <0.7.0", default-features = false, features = ["std", "cms-lcms", "hdr-transfers", "gainmap"] }
+zenpixels-convert = { version = ">=0.6.2, <0.7.0", default-features = false, features = ["std", "cms-lcms", "hdr-transfers", "gainmap"] }
 
 [patch.crates-io]
 zenpixels = { git = "https://github.com/imazen/zenpixels", rev = "2576d5eddd59ce44c05923493ba21475421288f9" }
-zenpixels-convert = { git = "https://github.com/imazen/zenpixels", rev = "2576d5eddd59ce44c05923493ba21475421288f9" }
 zenpsy-api = { git = "https://github.com/imazen/zenpixels", rev = "2576d5eddd59ce44c05923493ba21475421288f9" }
 zenwebp = { git = "https://github.com/imazen/zenwebp", rev = "8b53c49075b2ec6bc6018354349232fe41928d40" }
 zenpng = { git = "https://github.com/imazen/zenpng", rev = "960968da412633ebf7e5786e1a504983b9ca6c00" }
