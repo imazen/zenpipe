@@ -965,7 +965,33 @@ impl<'a> ImageJob<'a> {
             limits: self.limits.as_ref(),
         };
 
-        let mut output = crate::orchestrate::stream(source, &config, gain_map_sidecar)?;
+        let mut output =
+            crate::orchestrate::stream_with_memory(source, &config, gain_map_sidecar, |graph| {
+                let decode = at_crate!(self.decode_request(input_bytes).estimate())
+                    .map_err_at(codec_err_to_pipe)?;
+                let encode = at_crate!(self.encode_request(&decision).estimate(
+                    graph.output_width,
+                    graph.output_height,
+                    graph.output_format.clone(),
+                ))
+                .map_err_at(codec_err_to_pipe)?;
+                // The job retains its encoded input and a streaming decoder
+                // can keep its own copy until the last strip is consumed.
+                Ok((input_bytes.len() as u64)
+                    .saturating_mul(2)
+                    .saturating_add(codec_peak_floor(
+                        &decode,
+                        source_info.width,
+                        source_info.height,
+                        &source_info.format,
+                    ))
+                    .saturating_add(codec_peak_floor(
+                        &encode,
+                        graph.output_width,
+                        graph.output_height,
+                        &graph.output_format,
+                    )))
+            })?;
         // The trace's NodeTiming / memory handles are shared with the live
         // pipeline; finalize after the encode has drained it.
         let trace = output.trace.take();
@@ -986,7 +1012,10 @@ impl<'a> ImageJob<'a> {
         })
     }
 
-    fn probe_input(&self, input: &[u8]) -> crate::PipeResult<zencodec::ImageInfo> {
+    fn decode_request<'input>(
+        &'input self,
+        input: &'input [u8],
+    ) -> zencodecs::DecodeRequest<'input> {
         let mut request = zencodecs::DecodeRequest::new(input)
             .with_registry(self.registry)
             .with_pulse(self.control());
@@ -996,7 +1025,31 @@ impl<'a> ImageJob<'a> {
         if let Some(limits) = self.limits.as_ref() {
             request = request.with_limits(limits.to_codec_limits());
         }
-        at_crate!(request.probe()).map_err_at(codec_err_to_pipe)
+        request
+    }
+
+    fn probe_input(&self, input: &[u8]) -> crate::PipeResult<zencodec::ImageInfo> {
+        at_crate!(self.decode_request(input).probe()).map_err_at(codec_err_to_pipe)
+    }
+
+    fn encode_request(&self, decision: &zencodecs::FormatDecision) -> zencodecs::EncodeRequest<'_> {
+        let (hint_q, hint_e) = decision_hint_overrides(decision);
+        let mut request = zencodecs::EncodeRequest::new(decision.format)
+            .with_quality(hint_q.unwrap_or(decision.quality.quality))
+            .with_lossless(decision.lossless)
+            .with_metadata_policy(self.metadata_policy)
+            .with_registry(self.registry)
+            .with_pulse(self.control());
+        if let Some(effort) = hint_e.or(decision.quality.effort) {
+            request = request.with_effort(effort);
+        }
+        if let Some(config) = &self.codec_config {
+            request = request.with_codec_config(config);
+        }
+        if let Some(limits) = &self.limits {
+            request = request.with_limits(limits.to_codec_limits());
+        }
+        request
     }
 
     /// The job's one shared operation control (composing any caller-provided
@@ -1240,6 +1293,20 @@ pub(crate) fn decision_hint_overrides(
     (q, e)
 }
 
+fn codec_peak_floor(
+    estimate: &zencodecs::ResourceEstimate,
+    width: u32,
+    height: u32,
+    format: &crate::format::PixelFormat,
+) -> u64 {
+    let frame = (width as u64)
+        .saturating_mul(height as u64)
+        .saturating_mul(format.layout().bytes_per_pixel().max(4) as u64);
+    frame
+        .max(estimate.peak_memory_bytes_est().unwrap_or(0))
+        .max(estimate.peak_memory_bytes_max().unwrap_or(0))
+}
+
 /// Transcode an animated input through a per-frame node pipeline.
 ///
 /// Every frame is decoded (composited to full canvas by the decoder),
@@ -1362,25 +1429,8 @@ impl<'a> ImageJob<'a> {
     ) -> crate::PipeResult<Box<dyn Source>> {
         let _ = info; // may use for format negotiation later
 
-        // Codec-layer limits: decoders enforce the same budget the pipeline
-        // checks (dimension caps, memory, frame counts).
-        let codec_limits = self.limits.as_ref().map(Limits::to_codec_limits);
-
         // Try streaming decode first, fall back to full-frame.
-        let mut request = zencodecs::DecodeRequest::new(data).with_registry(self.registry);
-
-        if let Some(ref config) = self.codec_config {
-            request = request.with_codec_config(config);
-        }
-        if let Some(cl) = codec_limits {
-            request = request.with_limits(cl);
-        }
-        // The job deadline must reach the codec, not just the strip loop:
-        // a single decode call (e.g. a multi-second AV1/JXL frame) runs
-        // uncancellable between `source.next()` polls without it.
-        request = request.with_pulse(self.control());
-
-        match request.build_streaming_decoder() {
+        match self.decode_request(data).build_streaming_decoder() {
             Ok(decoder) => {
                 let decoder_source = crate::codec::DecoderSource::new(decoder)?;
                 Ok(Box::new(decoder_source))
@@ -1389,18 +1439,8 @@ impl<'a> ImageJob<'a> {
                 if let Some(reason) = crate::error::codec_stop_reason(e.error()) {
                     return Err(at!(PipeError::Stopped(reason)));
                 }
-                // Fall back to full-frame decode, preserving codec_config,
-                // limits, and control.
-                let mut fallback = zencodecs::DecodeRequest::new(data).with_registry(self.registry);
-                if let Some(ref config) = self.codec_config {
-                    fallback = fallback.with_codec_config(config);
-                }
-                if let Some(cl) = codec_limits {
-                    fallback = fallback.with_limits(cl);
-                }
-                fallback = fallback.with_pulse(self.control());
-                let decoded =
-                    at_crate!(fallback.decode_full_frame()).map_err_at(codec_err_to_pipe)?;
+                let decoded = at_crate!(self.decode_request(data).decode_full_frame())
+                    .map_err_at(codec_err_to_pipe)?;
 
                 let source =
                     crate::sources::MaterializedSource::from_pixel_buf(decoded.into_buffer())?;
@@ -1686,38 +1726,11 @@ impl<'a> ImageJob<'a> {
         }
 
         let src_format = source.format();
-
-        // Codec-layer limits: encoders enforce output-byte caps and memory
-        // budgets (zencodec ResourceLimits::max_output_bytes et al.).
-        let codec_limits = self.limits.as_ref().map(Limits::to_codec_limits);
         let control = self.control();
 
-        // Per-codec hint overrides (?jpeg.quality=, ?webp.effort=, …).
-        let (hint_q, hint_e) = decision_hint_overrides(decision);
-        let effective_quality = hint_q.unwrap_or(decision.quality.quality);
-        let effective_effort = hint_e.or(decision.quality.effort);
-
-        // Build streaming encoder via zencodecs.
-        let mut encode_request = zencodecs::EncodeRequest::new(target_format)
-            .with_quality(effective_quality)
-            .with_metadata_policy(self.metadata_policy)
-            .with_registry(self.registry)
-            .with_pulse(control.clone());
-
-        if decision.lossless {
-            encode_request = encode_request.with_lossless(true);
-        }
-        if let Some(effort) = effective_effort {
-            encode_request = encode_request.with_effort(effort);
-        }
-        if let Some(ref config) = self.codec_config {
-            encode_request = encode_request.with_codec_config(config);
-        }
+        let mut encode_request = self.encode_request(decision);
         if let Some(meta) = output.metadata.clone() {
             encode_request = encode_request.with_metadata(meta);
-        }
-        if let Some(cl) = codec_limits {
-            encode_request = encode_request.with_limits(cl);
         }
 
         #[cfg(feature = "io")]
@@ -1892,25 +1905,9 @@ impl<'a> ImageJob<'a> {
                 ))
                 .map_err_at(|e| PipeError::Codec(Box::new(e)))?;
 
-                let mut oneshot_request = zencodecs::EncodeRequest::new(target_format)
-                    .with_quality(effective_quality)
-                    .with_metadata_policy(self.metadata_policy)
-                    .with_registry(self.registry)
-                    .with_pulse(control);
-                if decision.lossless {
-                    oneshot_request = oneshot_request.with_lossless(true);
-                }
-                if let Some(e) = effective_effort {
-                    oneshot_request = oneshot_request.with_effort(e);
-                }
-                if let Some(ref config) = self.codec_config {
-                    oneshot_request = oneshot_request.with_codec_config(config);
-                }
+                let mut oneshot_request = self.encode_request(decision);
                 if let Some(meta) = output.metadata {
                     oneshot_request = oneshot_request.with_metadata(meta);
-                }
-                if let Some(cl) = codec_limits {
-                    oneshot_request = oneshot_request.with_limits(cl);
                 }
 
                 // Re-attach gain map for one-shot encode (only if format supports it).

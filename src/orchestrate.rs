@@ -276,6 +276,15 @@ pub fn stream(
     config: &ProcessConfig<'_>,
     sidecar: Option<SidecarStream>,
 ) -> crate::PipeResult<StreamingOutput> {
+    stream_with_memory(source, config, sidecar, |_| Ok(0))
+}
+
+pub(crate) fn stream_with_memory(
+    source: Box<dyn Source>,
+    config: &ProcessConfig<'_>,
+    sidecar: Option<SidecarStream>,
+    live_bytes: impl FnOnce(&crate::graph::ResourceEstimate) -> crate::PipeResult<u64>,
+) -> crate::PipeResult<StreamingOutput> {
     let CompileResult {
         graph,
         encode_config,
@@ -303,7 +312,11 @@ pub fn stream(
                 format: config.source_info.format.clone(),
             },
         );
-        let estimate = graph.estimate(&est_sources)?;
+        let mut estimate = graph.estimate(&est_sources)?;
+        if limits.max_memory_bytes.is_some() {
+            let extra = live_bytes(&estimate)?;
+            estimate.add_streaming(extra);
+        }
         estimate.check(limits)?;
     }
 
