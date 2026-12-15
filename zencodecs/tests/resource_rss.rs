@@ -1,19 +1,26 @@
-#![cfg(all(target_os = "linux", any(feature = "bitmaps-bmp", feature = "tiff")))]
+#![cfg(all(
+    target_os = "linux",
+    any(
+        feature = "avif-encode",
+        feature = "bitmaps-bmp",
+        feature = "gif-zenquant",
+        feature = "jpeg",
+        feature = "jxl-encode",
+        feature = "png",
+        feature = "tiff",
+        feature = "webp",
+    )
+))]
 
-#[cfg(feature = "bitmaps-bmp")]
-use std::num::NonZeroU32;
-use std::{fs, process::Command};
-#[cfg(feature = "bitmaps-bmp")]
-use zencodec::decode::SinkError;
-use zencodec::decode::{DecodeRowSink, RowStrip};
-#[cfg(feature = "bitmaps-bmp")]
-use zencodecs::DecodeRequest;
-#[cfg(feature = "tiff")]
-use zencodecs::TranscodeSink;
-use zencodecs::{EncodeRequest, ImageFormat, ResourceEstimate};
-#[cfg(feature = "bitmaps-bmp")]
-use zenpixels::PixelViewMut;
-use zenpixels::{PixelBuf, PixelFormat};
+use std::{
+    fs,
+    io::{self, Read, Write},
+    num::NonZeroU32,
+    process::{Command, Stdio},
+};
+use zencodec::decode::{DecodeRowSink, RowStrip, SinkError};
+use zencodecs::{DecodeRequest, EncodeRequest, ImageFormat, ResourceEstimate, TranscodeSink};
+use zenpixels::{PixelBuf, PixelFormat, PixelViewMut};
 
 const WIDTH: u32 = 1024;
 const HEIGHT: u32 = 768;
@@ -67,18 +74,48 @@ fn assert_peak<T>(estimate: ResourceEstimate, run: impl FnOnce() -> T) {
 }
 
 // A fresh process gives each path its own RSS high-water mark and allocator state.
-fn exercise_both(test: &str, run: impl FnOnce(bool)) {
+fn exercise(test: &str, format: ImageFormat, modes: &[&str]) {
     const MODE: &str = "ZENCODECS_RSS_TEST_MODE";
     if let Ok(mode) = std::env::var(MODE) {
-        run(mode == "stream");
+        match mode.as_str() {
+            "decode" | "decode-stream" => {
+                let mut encoded = Vec::new();
+                io::stdin().read_to_end(&mut encoded).unwrap();
+                assert_decode(&encoded, mode == "decode-stream");
+            }
+            "encode" => assert_encode(format, false),
+            "encode-stream" => assert_encode(format, true),
+            _ => panic!("unknown operation {mode}"),
+        }
         return;
     }
-    for mode in ["one-shot", "stream"] {
-        let child = Command::new(std::env::current_exe().unwrap())
+    let encoded = modes
+        .iter()
+        .any(|mode| mode.starts_with("decode"))
+        .then(|| {
+            EncodeRequest::new(format)
+                .with_quality(75.0)
+                .encode(fixture().as_view())
+                .unwrap()
+        });
+    for &mode in modes {
+        let mut child = Command::new(std::env::current_exe().unwrap())
             .args(["--exact", test, "--nocapture"])
             .env(MODE, mode)
-            .output()
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
             .unwrap();
+        if mode.starts_with("decode") {
+            child
+                .stdin
+                .take()
+                .unwrap()
+                .write_all(encoded.as_ref().unwrap().data())
+                .unwrap();
+        }
+        let child = child.wait_with_output().unwrap();
         assert!(
             child.status.success(),
             "{mode}: {}{}",
@@ -88,9 +125,7 @@ fn exercise_both(test: &str, run: impl FnOnce(bool)) {
     }
 }
 
-#[cfg(feature = "bitmaps-bmp")]
-#[test]
-fn bmp_decode_is_within_the_peak_bound() {
+fn assert_decode(encoded: &[u8], stream: bool) {
     struct Sink {
         bytes: Vec<u8>,
         format: PixelFormat,
@@ -118,57 +153,128 @@ fn bmp_decode_is_within_the_peak_bound() {
             .unwrap())
         }
     }
-    exercise_both("bmp_decode_is_within_the_peak_bound", |stream| {
-        let encoded = EncodeRequest::new(ImageFormat::Bmp)
-            .encode(fixture().as_view())
-            .unwrap();
-        let request = DecodeRequest::new(encoded.data());
-        let estimate = request.estimate().unwrap();
-        assert_peak(estimate, || {
-            if stream {
-                let mut sink = Sink {
-                    bytes: Vec::new(),
-                    format: PixelFormat::RGB8_SRGB,
-                };
-                let info = request.push_decode(&mut sink).unwrap();
-                assert_eq!((info.width, info.height), (WIDTH, HEIGHT));
-            } else {
-                let output = request.decode_full_frame().unwrap();
-                assert_eq!((output.width(), output.height()), (WIDTH, HEIGHT));
-                std::hint::black_box(output);
-            }
-        });
+    let request = DecodeRequest::new(encoded);
+    let estimate = request.estimate().unwrap();
+    assert_peak(estimate, || {
+        if stream {
+            let mut sink = Sink {
+                bytes: Vec::new(),
+                format: PixelFormat::RGB8_SRGB,
+            };
+            let info = request.push_decode(&mut sink).unwrap();
+            assert_eq!((info.width, info.height), (WIDTH, HEIGHT));
+        } else {
+            let output = request.decode_full_frame().unwrap();
+            assert_eq!((output.width(), output.height()), (WIDTH, HEIGHT));
+            std::hint::black_box(output);
+        }
     });
+}
+
+fn assert_encode(format: ImageFormat, stream: bool) {
+    let input = fixture();
+    let request = EncodeRequest::new(format).with_quality(75.0);
+    let estimate = request
+        .estimate(WIDTH, HEIGHT, PixelFormat::RGB8_SRGB)
+        .unwrap();
+    assert_peak(estimate, || {
+        if !stream {
+            return request.encode(input.as_view()).unwrap();
+        }
+        let encoder = request.build_streaming_encoder(WIDTH, HEIGHT).unwrap();
+        let mut sink = TranscodeSink::new(encoder.encoder, encoder.supported);
+        let pixels = input.as_view();
+        sink.begin(WIDTH, HEIGHT, pixels.format().clone()).unwrap();
+        for y in (0..HEIGHT).step_by(16) {
+            let n = 16.min(HEIGHT - y);
+            let mut rows = sink
+                .provide_next_buffer(RowStrip::new(y, WIDTH, n), pixels.format())
+                .unwrap();
+            for r in 0..n {
+                rows.row_mut(r).copy_from_slice(pixels.row(y + r));
+            }
+        }
+        sink.finish().unwrap();
+        sink.finish_encode().unwrap()
+    });
+}
+
+#[cfg(feature = "avif-encode")]
+#[test]
+fn avif_encode_is_within_the_peak_bound() {
+    exercise(
+        "avif_encode_is_within_the_peak_bound",
+        ImageFormat::Avif,
+        &["encode", "encode-stream"],
+    );
+}
+
+#[cfg(feature = "bitmaps-bmp")]
+#[test]
+fn bmp_decode_is_within_the_peak_bound() {
+    exercise(
+        "bmp_decode_is_within_the_peak_bound",
+        ImageFormat::Bmp,
+        &["decode", "decode-stream"],
+    );
+}
+
+#[cfg(feature = "gif-zenquant")]
+#[test]
+fn gif_decode_is_within_the_peak_bound() {
+    exercise(
+        "gif_decode_is_within_the_peak_bound",
+        ImageFormat::Gif,
+        &["decode", "decode-stream"],
+    );
+}
+
+#[cfg(feature = "jpeg")]
+#[test]
+fn jpeg_is_within_the_peak_bound() {
+    exercise(
+        "jpeg_is_within_the_peak_bound",
+        ImageFormat::Jpeg,
+        &["encode", "encode-stream", "decode", "decode-stream"],
+    );
+}
+
+#[cfg(feature = "jxl-encode")]
+#[test]
+fn jxl_encode_is_within_the_peak_bound() {
+    exercise(
+        "jxl_encode_is_within_the_peak_bound",
+        ImageFormat::Jxl,
+        &["encode", "encode-stream"],
+    );
+}
+
+#[cfg(feature = "png")]
+#[test]
+fn png_is_within_the_peak_bound() {
+    exercise(
+        "png_is_within_the_peak_bound",
+        ImageFormat::Png,
+        &["encode", "encode-stream", "decode", "decode-stream"],
+    );
 }
 
 #[cfg(feature = "tiff")]
 #[test]
-fn tiff_encode_is_within_the_peak_bound() {
-    exercise_both("tiff_encode_is_within_the_peak_bound", |stream| {
-        let input = fixture();
-        let request = EncodeRequest::new(ImageFormat::Tiff).with_quality(75.0);
-        let estimate = request
-            .estimate(WIDTH, HEIGHT, PixelFormat::RGB8_SRGB)
-            .unwrap();
-        assert_peak(estimate, || {
-            if !stream {
-                return request.encode(input.as_view()).unwrap();
-            }
-            let encoder = request.build_streaming_encoder(WIDTH, HEIGHT).unwrap();
-            let mut sink = TranscodeSink::new(encoder.encoder, encoder.supported);
-            let pixels = input.as_view();
-            sink.begin(WIDTH, HEIGHT, pixels.format().clone()).unwrap();
-            for y in (0..HEIGHT).step_by(16) {
-                let n = 16.min(HEIGHT - y);
-                let mut rows = sink
-                    .provide_next_buffer(RowStrip::new(y, WIDTH, n), pixels.format())
-                    .unwrap();
-                for r in 0..n {
-                    rows.row_mut(r).copy_from_slice(pixels.row(y + r));
-                }
-            }
-            sink.finish().unwrap();
-            sink.finish_encode().unwrap()
-        });
-    });
+fn tiff_is_within_the_peak_bound() {
+    exercise(
+        "tiff_is_within_the_peak_bound",
+        ImageFormat::Tiff,
+        &["encode", "encode-stream", "decode", "decode-stream"],
+    );
+}
+
+#[cfg(feature = "webp")]
+#[test]
+fn webp_encode_is_within_the_peak_bound() {
+    exercise(
+        "webp_encode_is_within_the_peak_bound",
+        ImageFormat::WebP,
+        &["encode", "encode-stream"],
+    );
 }
