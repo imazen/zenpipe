@@ -69,8 +69,6 @@ zencodecs = { workspace = true, features = ["std", "jpeg", "png", "webp"] }
 
 # Native-only: deps that don't compile for wasm32
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
-# zenraw disabled — core2 crate fully yanked, breaks rawler→libflate chain
-# zenraw = { version = "0.1", features = ["rawler", "darktable", "exif", "apple"] }
 zenbench = { version = "0.1.12", features = ["criterion-compat"] }
 # DEV-only: lets benches/kernel_tiers.rs disable the baseline SIMD token (NEON
 # on aarch64) so the "scalar" arm is real rather than a second measurement of
