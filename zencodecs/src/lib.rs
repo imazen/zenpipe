@@ -537,7 +537,10 @@ pub use transcode::transcode_jpeg_to_jxl_lossless;
 ///     &AllowedFormats::all(),
 /// )?;
 /// ```
-pub use transcode::{QualityTarget, transcode, transcode_to_quality};
+pub use transcode::{
+    CollectionTarget, QualityTarget, collection_codecs, transcode, transcode_collection,
+    transcode_to_quality,
+};
 
 /// Checked pixel transcoding through the shared fallible policy resolver.
 #[cfg(feature = "checked-transcode")]

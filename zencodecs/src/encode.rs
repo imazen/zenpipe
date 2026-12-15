@@ -730,6 +730,30 @@ impl<'a> EncodeRequest<'a> {
         self.encode_dispatch(pixels, has_alpha)
     }
 
+    /// Encode the packed raster selected through a checked collection.
+    pub(crate) fn encode_collection_image(
+        mut self,
+        image: &zencodec::image::ImageOutput,
+        source_format: ImageFormat,
+    ) -> Result<EncodeOutput> {
+        if self.metadata.is_none() {
+            let interpretation = image.interpretation();
+            let mut metadata = interpretation
+                .source_details
+                .get::<Metadata>()
+                .cloned()
+                .unwrap_or_default();
+            metadata.orientation = interpretation.orientation.unwrap_or_default();
+            self.metadata = Some(metadata);
+        }
+        self.cicp = self
+            .cicp
+            .or_else(|| self.metadata.as_ref().and_then(|meta| meta.cicp));
+        image
+            .with_pixels(|view| self.encode(view))
+            .map_err(|error| at!(CodecError::from_codec(source_format, error)))?
+    }
+
     // ═══════════════════════════════════════════════════════════════════
     // Typed convenience: full-frame encode from imgref::ImgRef
     //
