@@ -8,9 +8,17 @@ pub(crate) fn build_encoding(
     quality: Option<f32>,
     effort: Option<u32>,
     lossless: bool,
-    _codec_config: Option<&CodecConfig>,
+    codec_config: Option<&CodecConfig>,
 ) -> zenjxl::JxlEncoderConfig {
     use zencodec::encode::{EncoderConfig, Fidelity};
+
+    if let Some(cfg) = codec_config.and_then(|c| c.jxl_encoder.as_ref()) {
+        let mut enc = cfg.as_ref().clone();
+        if lossless {
+            enc = enc.with_fidelity(Fidelity::Lossless);
+        }
+        return enc;
+    }
 
     let mut enc = zenjxl::JxlEncoderConfig::default();
     if let Some(q) = quality {
@@ -57,6 +65,8 @@ pub(crate) fn encode_with_precomputed_gainmap(
     height: u32,
     pixel_format: zenpixels::PixelFormat,
     quality: Option<f32>,
+    effort: Option<u32>,
+    codec_config: Option<&CodecConfig>,
     gain_map: &crate::gainmap::GainMap,
     metadata: &crate::gainmap::GainMapMetadata,
     source_metadata: &zencodec::Metadata,
@@ -123,13 +133,14 @@ pub(crate) fn encode_with_precomputed_gainmap(
     let jhgm_payload = bundle.serialize();
 
     // 5. Build encoder config with gain map attached
-    let mut enc = build_encoding(quality, None, false, None);
+    let mut enc = build_encoding(quality, effort, false, codec_config);
     enc = enc.with_gain_map(jhgm_payload);
 
     // 6. Encode the base image through the normal trait-based path
     use zencodec::encode::{EncodeJob, Encoder, EncoderConfig};
     let job = enc
         .job()
+        .with_pulse(pulse.clone())
         .with_unfiltered_metadata(zenmeta::metadata::filter(
             source_metadata,
             &zencodec::MetadataPolicy::PreserveExact,

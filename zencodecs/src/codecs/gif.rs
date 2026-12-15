@@ -38,11 +38,24 @@ pub(crate) fn decode(
     at_crate!(decoder.decode()).map_err_at(|e| CodecError::from_codec(ImageFormat::Gif, e))
 }
 
-/// Build a GifEncoderConfig from codec config.
-pub(crate) fn build_gif_encoding(codec_config: Option<&CodecConfig>) -> zengif::GifEncoderConfig {
+/// Build a GifEncoderConfig from quality/effort/codec_config.
+pub(crate) fn build_gif_encoding(
+    quality: Option<f32>,
+    effort: Option<u32>,
+    codec_config: Option<&CodecConfig>,
+) -> zengif::GifEncoderConfig {
+    use zencodec::encode::EncoderConfig as _;
+
     let mut enc = zengif::GifEncoderConfig::new();
     if let Some(cfg) = codec_config.and_then(|c| c.gif_encoder.as_ref()) {
         *enc.inner_mut() = cfg.as_ref().clone();
+    } else {
+        if let Some(q) = quality {
+            enc = enc.with_fidelity(zencodec::encode::Fidelity::codec_quality(q));
+        }
+        if let Some(e) = effort {
+            enc = enc.with_generic_effort(e as i32);
+        }
     }
     enc
 }
@@ -54,9 +67,15 @@ pub(crate) fn build_gif_encoding(codec_config: Option<&CodecConfig>) -> zengif::
 use crate::dispatch::{BuiltEncoder, EncodeParams, StreamingEncoder, build_from_config};
 
 pub(crate) fn build_trait_encoder<'a>(params: EncodeParams<'a>) -> BuiltEncoder<'a> {
-    build_from_config(|p| build_gif_encoding(p.codec_config), params)
+    build_from_config(
+        |p| build_gif_encoding(p.quality, p.effort, p.codec_config),
+        params,
+    )
 }
 
 pub(crate) fn build_streaming(params: EncodeParams<'_>) -> crate::error::Result<StreamingEncoder> {
-    crate::dispatch::build_streaming_from_config(|p| build_gif_encoding(p.codec_config), params)
+    crate::dispatch::build_streaming_from_config(
+        |p| build_gif_encoding(p.quality, p.effort, p.codec_config),
+        params,
+    )
 }

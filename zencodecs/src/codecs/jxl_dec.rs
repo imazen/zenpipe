@@ -86,9 +86,16 @@ pub(crate) fn output_info(
     Ok(info)
 }
 
-pub(crate) fn decode(params: &DecodeParams<'_>) -> Result<DecodeOutput> {
+pub(crate) fn decode(
+    params: &DecodeParams<'_>,
+    gain_map_render: zencodec::gainmap::GainMapRender,
+    orientation: zencodec::OrientationHint,
+) -> Result<DecodeOutput> {
     let config = build_decoder(params.codec_config);
-    let job = job(config, params)?.with_extract_gain_map(params.extract_gain_map);
+    let job = job(config, params)?
+        .with_extract_gain_map(params.extract_gain_map)
+        .with_gain_map_render(gain_map_render)
+        .with_orientation(orientation);
     let decoder = at_crate!(job.decoder(Cow::Borrowed(params.data), params.preferred))
         .map_err_at(|e| CodecError::from_codec(ImageFormat::Jxl, e))?;
     at_crate!(decoder.decode()).map_err_at(|e| CodecError::from_codec(ImageFormat::Jxl, e))

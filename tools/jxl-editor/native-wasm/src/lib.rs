@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use zenjxl_decoder::api::{
     Endianness, ExtraChannel, JxlCms, JxlCodestreamLevel, JxlColorEncoding, JxlColorProfile,
     JxlColorType, JxlDataFormat, JxlDecoder, JxlDecoderLimits, JxlDecoderOptions, JxlFrameHeader,
-    JxlLayerBlend, JxlLayerInfo, JxlOutputBuffer, JxlPixelFormat, MoxCms, Orientation,
+    JxlLayerBlend, JxlLayerInfo, JxlOutputBuffer, JxlPixelFormat, Lcms, Orientation,
     ProcessingResult, states,
 };
 
@@ -36,9 +36,9 @@ fn source_limits() -> JxlDecoderLimits {
         .with_max_reference_frames(4)
         .with_max_memory_bytes(1024 * 1024 * 1024)
         .with_max_frame_headers(MAX_NATIVE_FRAMES as u64);
-    limits.max_patches = None;
-    limits.max_spline_points = Some(1 << 20);
-    limits.max_codestream_level = JxlCodestreamLevel::Level10;
+    limits.set_max_patches(None);
+    limits.set_max_spline_points(Some(1 << 20));
+    limits.set_max_codestream_level(JxlCodestreamLevel::Level10);
     limits
 }
 
@@ -301,7 +301,7 @@ fn decode_timeline_inner(bytes: &[u8], use_cms: bool) -> Result<NativeTimeline, 
         .with_skip_preview(true)
         .with_dither_u8(false);
     if use_cms {
-        options = options.with_cms(Box::new(MoxCms));
+        options = options.with_cms(Box::new(Lcms));
     }
     let mut input = bytes;
     let mut decoder = complete(JxlDecoder::new(options).process(&mut input))?;
@@ -665,7 +665,7 @@ fn render_native_preview(
         None
     } else {
         let srgb = JxlColorProfile::Simple(JxlColorEncoding::srgb(false));
-        let (_, mut converters) = MoxCms
+        let (_, mut converters) = Lcms
             .initialize_transforms(1, width, profile, srgb, intensity)
             .map_err(|e| e.to_string())?;
         converters.pop()

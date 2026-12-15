@@ -197,8 +197,10 @@ fn strict_workspace_verify_converges_with_zensim_a_ssim2_and_butteraugli_across_
     assert!(webp_done.report.verified_score_f64.unwrap() >= 82.0);
     assert!((1..=8).contains(&webp_done.report.verify_attempts));
 
-    // WebP calibration plateau deduplication: generic q=99 and q=100 map to identical native q=99,
-    // so an unreachable ZensimA=100.0 target spends exactly 1 trial (never 2 on the same setting).
+    // WebP native-dial endpoint check (zenwebp#145): Fidelity::codec_quality maps directly to
+    // native VP8 quality (0..=100), so q=99 and q=100 are two distinct VP8 settings and an
+    // unreachable ZensimA=100.0 target tries exactly both endpoints (seed q=99, ceiling q=100)
+    // and terminates immediately without wasting additional trials.
     let impossible_webp = OutputIntent::format(ImageFormat::WebP).with_coding(Coding::Verify(
         MetricTarget::new(Metric::ZensimA, 100.0).unwrap(),
     ));
@@ -214,8 +216,8 @@ fn strict_workspace_verify_converges_with_zensim_a_ssim2_and_butteraugli_across_
     assert_eq!(webp_unmet.error().failure(), &Failure::TargetUnmet);
     assert_eq!(
         webp_unmet.error().route_report().verify_attempts,
-        1,
-        "WebP q=99/100 plateau must deduplicate to 1 trial"
+        2,
+        "WebP unreachable ZensimA=100.0 must try seed q=99 and ceiling q=100 once each"
     );
 
     // 2. SSIMULACRA2 on JPEG under Strict.
