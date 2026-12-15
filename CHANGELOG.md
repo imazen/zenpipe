@@ -20,6 +20,7 @@ All notable changes to the zenpipe workspace are documented here, per crate.
 #### Fixes
 
 - Preserve stored AVIF orientation and enable the lossless AVIF backend (#149).
+- Restore AVIF EXIF round trips and use the enabled CMS for ICC-tagged RGBA8 conversion (#152).
 - Use pure-Rust Little CMS for ICC transforms in the JPEG XL Photo Studio, including CMYK preview on native and WebAssembly (#154).
 - Restore strict Clippy and zenpixels 0.6 compatibility in the Imageflow bridge (#141).
 - Run the PNG cancellation and resource-limit tests as part of the PNG profile (#142).
