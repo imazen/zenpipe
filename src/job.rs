@@ -591,6 +591,9 @@ impl<'a> ImageJob<'a> {
     }
 
     /// Set resource limits.
+    ///
+    /// Animated jobs with a memory limit need a known frame count. Set
+    /// [`Limits::with_max_frames`] for sources that discover it during decode.
     pub fn with_limits(mut self, limits: Limits) -> Self {
         self.limits = Some(limits);
         self
@@ -812,7 +815,7 @@ impl<'a> ImageJob<'a> {
                 decision.lossless,
                 hint_e.or(decision.quality.effort),
                 &control,
-                self.limits.as_ref().and_then(|l| l.max_frames),
+                self.limits.as_ref(),
             )? {
                 return Ok(JobResult {
                     encode_results: vec![EncodeResult {
@@ -1335,7 +1338,7 @@ pub(crate) fn transcode_animated_nodes(
     lossless: bool,
     effort: Option<u32>,
     control: &zencodec::SharedPulse,
-    max_frames: Option<u32>,
+    limits: Option<&Limits>,
 ) -> crate::PipeResult<Option<(Vec<u8>, u32, u32)>> {
     // Animation decoder (frames arrive composited at canvas size).
     let mut decode_request = zencodecs::DecodeRequest::new(data)
@@ -1347,6 +1350,35 @@ pub(crate) fn transcode_animated_nodes(
     if let Some(cl) = codec_limits {
         decode_request = decode_request.with_limits(*cl);
     }
+    let input_live = (data.len() as u64).saturating_mul(2);
+    let mut probed_frames = None;
+    let decode_peak = if let Some(max) = limits.and_then(|l| l.max_memory_bytes) {
+        let input_info = at_crate!(decode_request.probe()).map_err_at(codec_err_to_pipe)?;
+        probed_frames = input_info.frame_count();
+        let decode = at_crate!(decode_request.estimate()).map_err_at(codec_err_to_pipe)?;
+        let peak = codec_peak_floor(
+            &decode,
+            input_info.width,
+            input_info.height,
+            &crate::format::RGBA8_SRGB,
+        );
+        // Animated AVIF retains separate native color and alpha decoders
+        // across the sequence, including their per-worker scratch.
+        let peak = if input_info.format == zencodec::ImageFormat::Avif && input_info.has_alpha {
+            peak.saturating_mul(2)
+        } else {
+            peak
+        };
+        let live = input_live.saturating_add(peak);
+        if live > max {
+            return Err(at!(PipeError::LimitExceeded(alloc::format!(
+                "estimated animation decode peak {live} bytes exceeds limit {max}"
+            ))));
+        }
+        Some(peak)
+    } else {
+        None
+    };
     let decoder =
         at_crate!(decode_request.animation_frame_decoder()).map_err_at(codec_err_to_pipe)?;
     let info = decoder.info().clone();
@@ -1372,7 +1404,7 @@ pub(crate) fn transcode_animated_nodes(
             format: crate::format::RGBA8_SRGB,
         },
     );
-    let estimate = graph.estimate(&est_sources)?;
+    let mut estimate = graph.estimate(&est_sources)?;
     let out_w = estimate.output_width.max(1);
     let out_h = estimate.output_height.max(1);
 
@@ -1395,6 +1427,12 @@ pub(crate) fn transcode_animated_nodes(
     if let Some(cl) = codec_limits {
         encode_request = encode_request.with_limits(*cl);
     }
+
+    // EncodeRequest's estimate borrows the configured job. Defer any refusal
+    // until we know the target actually has an animation encoder.
+    let output_format = crate::format::RGBA8_SRGB;
+    let encode_estimate =
+        decode_peak.map(|_| encode_request.estimate(out_w, out_h, output_format.clone()));
     let encoder = match encode_request.animation_frame_encoder(out_w, out_h) {
         Ok(enc) => enc,
         // A stop is the operation's refusal, not a static target.
@@ -1406,12 +1444,83 @@ pub(crate) fn transcode_animated_nodes(
         }
     };
 
+    let mut max_frames = limits.and_then(|l| l.max_frames);
+    if let Some(limits) = limits {
+        if let (Some(decode_peak), Some(encode_estimate)) = (decode_peak, encode_estimate) {
+            let frames = info
+                .frame_count()
+                .max(decoder.frame_count())
+                .max(probed_frames)
+                .or(max_frames)
+                .ok_or_else(|| {
+                    at!(PipeError::LimitExceeded(
+                    "animation memory admission requires a declared frame count or a frame limit"
+                        .into()
+                ))
+                })?;
+            limits.check_frames(frames)?;
+            max_frames = Some(frames);
+            let encode = at_crate!(encode_estimate).map_err_at(codec_err_to_pipe)?;
+            let encode_peak = codec_peak_floor(&encode, out_w, out_h, &output_format);
+
+            // The source retains a native canvas, the per-frame pipeline
+            // owns its clone, and conversion can overlap both with the
+            // RowSink buffer. JXL can produce four f32 channels.
+            let source_bpp = match info.format {
+                zencodec::ImageFormat::Jxl => 16,
+                zencodec::ImageFormat::Avif | zencodec::ImageFormat::Png => 8,
+                _ => 4,
+            };
+            let source_copies = (in_w as u64 * in_h as u64).saturating_mul(2 * source_bpp);
+            let output_canvas = (out_w as u64 * out_h as u64).saturating_mul(4);
+            // Allow a whole converted canvas beside the sink canvas. Reserve
+            // up to twice the raw frame plus chunk overhead for each encoded
+            // frame, including an overlapping copy during muxing.
+            let encoded = output_canvas.saturating_mul(2).saturating_add(4096);
+            let mut retained = encoded.saturating_mul(2);
+            if matches!(
+                target_format,
+                zencodec::ImageFormat::Avif
+                    | zencodec::ImageFormat::Jxl
+                    | zencodec::ImageFormat::Png
+            ) {
+                // These encoders retain raw frames until finish. Allow
+                // the original frame and a converted or optimized copy.
+                retained = retained.saturating_add(output_canvas.saturating_mul(2));
+            }
+            let animation_scratch = match target_format {
+                // APNG's optimizer can evaluate up to three disposal
+                // choices with SOURCE and OVER trials. Keep their canvases
+                // and the compressor pool live beside the retained frames.
+                // A 32x32 resize used 6,584 KiB beyond the composed plan
+                // before this allowance.
+                zencodec::ImageFormat::Png => {
+                    (8u64 << 20).saturating_add(output_canvas.saturating_mul(16))
+                }
+                // The native AVIF sequence encoder exceeded the composed
+                // still bounds by 2,456 KiB on the 32x32 resize witness.
+                zencodec::ImageFormat::Avif => 4 << 20,
+                _ => 0,
+            };
+            estimate.add_streaming(
+                input_live
+                    .saturating_add(decode_peak)
+                    .saturating_add(encode_peak)
+                    .saturating_add(source_copies)
+                    .saturating_add(output_canvas.saturating_mul(2))
+                    .saturating_add(animation_scratch)
+                    .saturating_add(retained.saturating_mul(u64::from(frames))),
+            );
+        }
+        estimate.check(limits)?;
+    }
+
     let output = crate::animation::transcode_with_pulse_and_limits(
         decoder,
         encoder,
         out_w,
         out_h,
-        crate::format::RGBA8_SRGB,
+        output_format,
         |frame_src, _idx| Ok(crate::bridge::build_pipeline(frame_src, nodes, converters)?.source),
         Some(control.as_pulse()),
         max_frames,
@@ -2767,6 +2876,62 @@ mod animation_control_tests {
             frames += 1;
         }
         frames
+    }
+
+    #[test]
+    fn image_job_admits_the_combined_animation_peak() {
+        assert_animation_admission(zencodec::ImageFormat::Gif);
+    }
+
+    #[cfg(feature = "nodes-png")]
+    #[test]
+    fn image_job_admits_apng_frame_retention_and_optimization() {
+        assert_animation_admission(zencodec::ImageFormat::Png);
+    }
+
+    fn assert_animation_admission(target: zencodec::ImageFormat) {
+        let gif = animated_gif();
+        let format = crate::format::RGBA8_SRGB;
+        let decode = zencodecs::DecodeRequest::new(&gif).estimate().unwrap();
+        let encode = zencodecs::EncodeRequest::new(target)
+            .estimate(W, H, format.clone())
+            .unwrap();
+        let separate = codec_peak_floor(&decode, W, H, &format)
+            .saturating_add((gif.len() as u64).saturating_mul(2))
+            .max(codec_peak_floor(&encode, W, H, &format));
+        let job = || {
+            ImageJob::new()
+                .add_input_ref(0, &gif)
+                .add_output(1)
+                .with_intent(
+                    zencodecs::CodecIntent::new()
+                        .with_format(zencodecs::FormatChoice::Specific(target)),
+                )
+        };
+        let rejected = job()
+            .with_limits(Limits::NONE.with_max_memory_bytes(separate))
+            .run()
+            .expect_err("the stages fit separately, but their combined memory exceeds the limit");
+        let PipeError::LimitExceeded(message) = rejected.error() else {
+            panic!("expected a memory limit refusal, got {rejected}");
+        };
+        let combined: u64 = message
+            .strip_prefix("estimated peak memory ")
+            .and_then(|msg| msg.split_once(" bytes"))
+            .expect("combined graph and codec peak")
+            .0
+            .parse()
+            .unwrap();
+        let admitted = job()
+            .with_limits(Limits::NONE.with_max_memory_bytes(combined))
+            .run()
+            .unwrap();
+        let unbounded = job().run().unwrap();
+        let output = &admitted.encode_results[0];
+        assert_eq!(output.format, target);
+        let bytes = &output.bytes;
+        assert_eq!(bytes, &unbounded.encode_results[0].bytes);
+        assert_eq!(frames_in(bytes), FRAMES);
     }
 
     /// A control that is already stopped refuses before any frame renders. The
