@@ -24,6 +24,7 @@ pub(crate) fn decode(
     limits: Option<&Limits>,
     pulse: SharedPulse,
     decode_policy: Option<zencodec::decode::DecodePolicy>,
+    orientation: zencodec::OrientationHint,
 ) -> Result<DecodeOutput> {
     let mut dec = zenwebp::zencodec::WebpDecoderConfig::new();
     if let Some(cfg) = codec_config.and_then(|c| c.webp_decoder.as_ref()) {
@@ -34,7 +35,7 @@ pub(crate) fn decode(
         let rl = to_resource_limits(lim);
         dec = dec.with_limits(rl);
     }
-    let mut job = dec.job();
+    let mut job = dec.job().with_orientation(orientation);
     if let Some(lim) = limits {
         job = job.with_limits(to_resource_limits(lim));
     }

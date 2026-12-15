@@ -319,37 +319,45 @@ pub fn srgb_transform_icc(
 ) -> Option<(Vec<u8>, Vec<u8>)> {
     let dst_icc = srgb_icc_profile();
 
-    // 0. CICP declared authoritative over an ICC that is also present.
-    if source_color.color_authority == zencodec::decode::ColorAuthority::Cicp
-        && let Some(cicp_val) = source_color.cicp
-    {
-        if cicp_val.color_primaries == 1 && cicp_val.transfer_characteristics == 13 {
-            return None; // sRGB via CICP
-        }
-        if let Some(src_icc) = synthesize_icc_from_cicp(cicp_val) {
-            return Some((src_icc, dst_icc));
-        }
-        // A CICP no profile can be built for: fall back to the ICC.
+    // 0. Resolve CICP vs ICC using ColorAuthority::select (imazen/zenpipe#115).
+    // When CICP is authoritative, check it first; if no ICC profile can be
+    // synthesized for that CICP (e.g. PQ/HLG or unknown code points), fall back
+    // to any embedded ICC profile.
+    enum PrimaryColor<'a> {
+        Cicp(zencodec::Cicp),
+        Icc(&'a [u8]),
     }
 
-    // 1. Try embedded ICC profile.
-    if let Some(icc) = &source_color.icc_profile
-        && !icc.is_empty()
-    {
-        if is_srgb_for_mode(icc, mode) {
-            return None; // Already sRGB
+    let icc_non_empty = source_color
+        .icc_profile
+        .as_deref()
+        .filter(|b| !b.is_empty());
+    match source_color.color_authority.select(
+        icc_non_empty.map(PrimaryColor::Icc),
+        source_color.cicp.map(PrimaryColor::Cicp),
+    ) {
+        Some(PrimaryColor::Cicp(cicp_val)) => {
+            if cicp_val.color_primaries == 1 && cicp_val.transfer_characteristics == 13 {
+                return None; // sRGB via CICP
+            }
+            if let Some(src_icc) = synthesize_icc_from_cicp(cicp_val) {
+                return Some((src_icc, dst_icc));
+            }
+            // A CICP no profile can be built for: fall back to the ICC.
+            if let Some(icc) = icc_non_empty {
+                if is_srgb_for_mode(icc, mode) {
+                    return None;
+                }
+                return Some((icc.to_vec(), dst_icc));
+            }
         }
-        return Some((icc.to_vec(), dst_icc));
-    }
-
-    // 2. Check CICP on SourceColor (non-PNG path).
-    if let Some(cicp_val) = source_color.cicp {
-        if cicp_val.color_primaries == 1 && cicp_val.transfer_characteristics == 13 {
-            return None; // sRGB via CICP
+        Some(PrimaryColor::Icc(icc)) => {
+            if is_srgb_for_mode(icc, mode) {
+                return None; // Already sRGB
+            }
+            return Some((icc.to_vec(), dst_icc));
         }
-        if let Some(src_icc) = synthesize_icc_from_cicp(cicp_val) {
-            return Some((src_icc, dst_icc));
-        }
+        None => {}
     }
 
     // 3. For PNG: parse raw bytes for gAMA/cHRM/cICP chunks.

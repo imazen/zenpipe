@@ -60,7 +60,12 @@ pub use zencodec::gainmap::{GainMapComponent, GainMapMetadata as GainMapParams, 
 /// the library so the tool can collapse to a CLI invocation (zenpipe#68).
 #[cfg(all(
     feature = "png",
-    any(feature = "jpeg-ultrahdr", feature = "heic-decode")
+    any(
+        feature = "jpeg-ultrahdr",
+        feature = "heic-decode",
+        feature = "avif-decode",
+        feature = "jxl-decode"
+    )
 ))]
 pub fn transcode_to_hdr_pq_png(
     data: &[u8],
@@ -380,7 +385,12 @@ mod tests {
 
 #[cfg(all(
     feature = "png",
-    any(feature = "jpeg-ultrahdr", feature = "heic-decode")
+    any(
+        feature = "jpeg-ultrahdr",
+        feature = "heic-decode",
+        feature = "avif-decode",
+        feature = "jxl-decode"
+    )
 ))]
 fn prepare_hdr_png(
     pixels: zenpixels::PixelView<'_>,

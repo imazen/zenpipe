@@ -126,13 +126,13 @@ macro_rules! mk {
     }};
 }
 
-// Zensim scale: 100 = identical, ~85 = noticeable, ~50 = strong, <0 = extreme.
+// Zensim-A (rev7) scale: 100 = identical, ~85 = noticeable, ~50 = strong, <0 = extreme.
 //
-// At 25%: score must be < 93 (clearly something changed).
-//         93+ means the change is too subtle to be useful.
+// At 25%: score must be < 96 (clearly something changed; updated from 93 -> 96
+//         for adopted Zensim-A rev7 weights where gentle 25% filter edits score ~94-95.4).
 // At 75%: score must be > -150 (image not completely destroyed).
 //         Scores like -50 to -100 mean a very strong edit, which is fine at 75%.
-const MAX_SCORE_25: f64 = 93.0;
+const MAX_SCORE_25: f64 = 96.0;
 const MIN_SCORE_75: f64 = -150.0;
 
 fn check_25(name: &str, score: f64) {

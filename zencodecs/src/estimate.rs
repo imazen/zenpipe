@@ -43,7 +43,8 @@ pub fn estimate_encode(
         feature = "png",
         feature = "avif-encode",
         feature = "jxl-encode",
-        feature = "gif"
+        feature = "gif",
+        feature = "tiff"
     ))]
     use zencodec::encode::EncoderConfig;
     let q = Some(quality.quality);
@@ -82,7 +83,7 @@ pub fn estimate_encode(
                 .estimate_encode_resources(image, compute)
         }),
         #[cfg(feature = "gif")]
-        ImageFormat::Gif => Ok(crate::codecs::gif::build_gif_encoding(codec_config)
+        ImageFormat::Gif => Ok(crate::codecs::gif::build_gif_encoding(q, e, codec_config)
             .estimate_encode_resources(image, compute)),
         #[cfg(feature = "bitmaps")]
         ImageFormat::Pnm => Ok(ResourceEstimate::unknown()),
@@ -91,7 +92,8 @@ pub fn estimate_encode(
         #[cfg(feature = "bitmaps")]
         ImageFormat::Farbfeld => Ok(ResourceEstimate::unknown()),
         #[cfg(feature = "tiff")]
-        ImageFormat::Tiff => Ok(ResourceEstimate::unknown()),
+        ImageFormat::Tiff => Ok(crate::codecs::tiff::build_encoding(e, codec_config)
+            .estimate_encode_resources(image, compute)),
         #[cfg(feature = "bitmaps-qoi")]
         ImageFormat::Qoi => Ok(ResourceEstimate::unknown()),
         #[cfg(feature = "bitmaps-tga")]
@@ -405,7 +407,10 @@ mod tests {
         #[cfg(feature = "tiff")]
         {
             let est = estimate_encode(ImageFormat::Tiff, &q, None, &c, &env).unwrap();
-            assert!(est.peak_memory_bytes_est().is_none());
+            assert!(
+                est.peak_memory_bytes_est().is_some(),
+                "TIFF encoder now exposes calibrated memory estimates via zentiff"
+            );
         }
         #[cfg(feature = "bitmaps-qoi")]
         {

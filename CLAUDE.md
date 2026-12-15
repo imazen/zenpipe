@@ -157,7 +157,7 @@ per-op leaf helpers, removing the 8 MiB worker-thread workaround from
   `codec-corpus`). `avif_exif_round_trip_preserves_blob` (EXIF Orientation tag
   reconciled `6 -> 1` by `orient_fit`) and `corpus_avif_roundtrip` (`CmsRequired`
   on an ICC-tagged input in `imageflow/test_inputs`) remain `#[ignore]`d.
-- **zenavif is pinned to main `b19c38b9`** (rav1d-safe `1c1377c4`). Keep every
+- **zenavif is pinned to main `5cdfd441`** (rav1d-safe `0.7.0` / `875900ed`). Keep every
   zenavif rev in the repo equal (`just check-pins`), and run `just test-avif-decode`
   when moving it.
 

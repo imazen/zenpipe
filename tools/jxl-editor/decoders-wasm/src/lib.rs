@@ -1,3 +1,8 @@
+#![forbid(unsafe_code)]
+
+mod cms;
+
+use cms::{OxideCms, apply_icc_to_srgb_rgba8};
 use std::io::Cursor;
 use std::num::NonZeroU32;
 
@@ -16,7 +21,7 @@ const MAX_CODEC_MEMORY: usize = 1024 * 1024 * 1024;
 struct DecodeOptions {
     /// When true, also probe Level 5 compliance where supported.
     probe_level5: bool,
-    /// When true, apply external moxcms ICC->sRGB conversion for jxl-rs when an ICC profile is embedded.
+    /// When true, apply external ICC->sRGB conversion for jxl-rs when an ICC profile is embedded.
     apply_external_cms_for_jxl_rs: Option<bool>,
 }
 
@@ -118,70 +123,9 @@ fn unpremultiply_rgba8(pixels: &mut [u8]) {
     }
 }
 
-fn apply_moxcms_icc_to_srgb_rgba8(
-    icc: &[u8],
-    rgba: &mut [u8],
-    is_cmyk: bool,
-) -> Result<String, String> {
-    let src_profile = moxcms::ColorProfile::new_from_slice(icc)
-        .map_err(|e| format!("moxcms parse ICC failed: {e:?}"))?;
-    let dst_profile = moxcms::ColorProfile::new_srgb();
-    let opts = moxcms::TransformOptions::default();
-
-    if is_cmyk {
-        // JXL CMYK convention: 0 = full ink, 255 = no ink.
-        // moxcms standard ICC CMYK expects 0 = no ink, 255 = full ink.
-        let mut cmyk_in = Vec::with_capacity(rgba.len());
-        for px in rgba.chunks_exact(4) {
-            cmyk_in.push(255u8.saturating_sub(px[0]));
-            cmyk_in.push(255u8.saturating_sub(px[1]));
-            cmyk_in.push(255u8.saturating_sub(px[2]));
-            cmyk_in.push(255u8.saturating_sub(px[3]));
-        }
-        let xform = src_profile
-            .create_transform_8bit(
-                moxcms::Layout::Rgba,
-                &dst_profile,
-                moxcms::Layout::Rgba,
-                opts,
-            )
-            .map_err(|e| format!("moxcms CMYK->sRGB transform failed: {e:?}"))?;
-        let mut out = vec![0u8; rgba.len()];
-        xform
-            .transform(&cmyk_in, &mut out)
-            .map_err(|e| format!("moxcms CMYK transform execution failed: {e:?}"))?;
-        for px in out.chunks_exact_mut(4) {
-            px[3] = 255;
-        }
-        rgba.copy_from_slice(&out);
-        Ok("moxcms (external CMYK->sRGB)".to_string())
-    } else if src_profile.color_space == moxcms::DataColorSpace::Rgb {
-        let xform = src_profile
-            .create_transform_8bit(
-                moxcms::Layout::Rgba,
-                &dst_profile,
-                moxcms::Layout::Rgba,
-                opts,
-            )
-            .map_err(|e| format!("moxcms RGB->sRGB transform failed: {e:?}"))?;
-        let mut out = vec![0u8; rgba.len()];
-        xform
-            .transform(rgba, &mut out)
-            .map_err(|e| format!("moxcms RGB transform execution failed: {e:?}"))?;
-        // Preserve original alpha channel byte-for-byte
-        for (dst_px, src_px) in out.chunks_exact_mut(4).zip(rgba.chunks_exact(4)) {
-            dst_px[3] = src_px[3];
-        }
-        rgba.copy_from_slice(&out);
-        Ok("moxcms (external ICC->sRGB)".to_string())
-    } else {
-        Ok("none (non-RGB/CMYK ICC)".to_string())
-    }
-}
-
 // ── 1. zenjxl-decoder (imazen pure-Rust SIMD decoder) ────────────────────────
 
-const ZENJXL_VERSION: &str = "zenjxl-decoder 0.4.0 (025852d)";
+const ZENJXL_VERSION: &str = "zenjxl-decoder 0.4.0";
 
 fn zenjxl_limits(
     level: zenjxl_decoder::api::JxlCodestreamLevel,
@@ -192,9 +136,9 @@ fn zenjxl_limits(
         .with_max_tree_size(1 << 22)
         .with_max_reference_frames(4)
         .with_max_memory_bytes(MAX_CODEC_MEMORY as u64);
-    lim.max_patches = None;
-    lim.max_spline_points = Some(1 << 20);
-    lim.max_codestream_level = level;
+    lim.set_max_patches(None);
+    lim.set_max_spline_points(Some(1 << 20));
+    lim.set_max_codestream_level(level);
     lim
 }
 
@@ -212,7 +156,7 @@ fn zenjxl_complete<T, U>(
 fn run_zenjxl(bytes: &[u8], opts: &DecodeOptions) -> (DecodeReport, Vec<u8>) {
     use zenjxl_decoder::api::{
         ExtraChannel, JxlCodestreamLevel, JxlColorProfile, JxlDecoder, JxlDecoderOptions,
-        JxlOutputBuffer, JxlPixelFormat, MoxCms,
+        JxlOutputBuffer, JxlPixelFormat, Lcms,
     };
 
     let level5_accepted = if opts.probe_level5 {
@@ -226,7 +170,7 @@ fn run_zenjxl(bytes: &[u8], opts: &DecodeOptions) -> (DecodeReport, Vec<u8>) {
 
     let dec_opts = JxlDecoderOptions::default()
         .with_limits(zenjxl_limits(JxlCodestreamLevel::Level10))
-        .with_cms(Box::new(MoxCms))
+        .with_cms(Box::new(Lcms))
         .with_coalescing(true)
         .with_adjust_orientation(true)
         .with_skip_preview(true)
@@ -300,7 +244,7 @@ fn run_zenjxl(bytes: &[u8], opts: &DecodeOptions) -> (DecodeReport, Vec<u8>) {
                 r.uses_original_profile = uses_original_profile;
                 r.extra_channels = extra_channels;
                 r.orientation = orientation;
-                r.cms_used = "moxcms".into();
+                r.cms_used = "lcms".into();
                 r.level5_accepted = level5_accepted;
                 r.warnings = warnings;
                 return (r, Vec::new());
@@ -337,7 +281,7 @@ fn run_zenjxl(bytes: &[u8], opts: &DecodeOptions) -> (DecodeReport, Vec<u8>) {
                 r.uses_original_profile = uses_original_profile;
                 r.extra_channels = extra_channels;
                 r.orientation = orientation;
-                r.cms_used = "moxcms".into();
+                r.cms_used = "lcms".into();
                 r.level5_accepted = level5_accepted;
                 r.warnings = warnings;
                 return (r, Vec::new());
@@ -376,7 +320,7 @@ fn run_zenjxl(bytes: &[u8], opts: &DecodeOptions) -> (DecodeReport, Vec<u8>) {
         uses_original_profile,
         extra_channels,
         orientation,
-        cms_used: "moxcms".to_string(),
+        cms_used: "lcms".to_string(),
         level5_accepted,
         warnings,
     };
@@ -600,7 +544,7 @@ fn run_jxl_rs(bytes: &[u8], opts: &DecodeOptions) -> (DecodeReport, Vec<u8>) {
     let apply_ext_cms = opts.apply_external_cms_for_jxl_rs.unwrap_or(true);
     if apply_ext_cms {
         if let Some(icc) = &embedded_icc {
-            match apply_moxcms_icc_to_srgb_rgba8(icc, &mut first_pixels, is_cmyk) {
+            match apply_icc_to_srgb_rgba8(icc, &mut first_pixels, is_cmyk) {
                 Ok(note) => cms_used = note,
                 Err(warn) => {
                     cms_used = "none (ICC skipped)".to_string();
@@ -639,7 +583,7 @@ fn run_jxl_rs(bytes: &[u8], opts: &DecodeOptions) -> (DecodeReport, Vec<u8>) {
     (report, first_pixels)
 }
 
-// ── 3. jxl-oxide (tirr-c pure-Rust decoder 0.12.6 + Moxcms) ──────────────────
+// ── 3. jxl-oxide (tirr-c pure-Rust decoder 0.12.6) ──────────────────
 
 const JXL_OXIDE_VERSION: &str = "jxl-oxide 0.12.6";
 
@@ -695,8 +639,9 @@ fn run_jxl_oxide(bytes: &[u8]) -> (DecodeReport, Vec<u8>) {
     let loop_count = anim_info.map(|(_, _, loops)| loops);
 
     let mut warnings = Vec::new();
-    let mut cms_used = "moxcms".to_string();
-    // Ask jxl-oxide to render in sRGB so embedded ICC & CMYK profiles convert via Moxcms.
+    let mut cms_used = "lcms".to_string();
+    // Ask jxl-oxide to render in sRGB so embedded ICC & CMYK profiles convert via lcms.
+    image.set_cms(OxideCms);
     image.request_color_encoding(EnumColourEncoding::srgb(RenderingIntent::Relative));
 
     let num_keyframes = image.num_loaded_keyframes();

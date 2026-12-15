@@ -619,7 +619,7 @@ pub fn encode_timeline(
 mod tests {
     use super::*;
     use zenjxl_decoder::api::{
-        JxlDecoder, JxlDecoderOptions, JxlOutputBuffer, JxlPixelFormat, MoxCms, ProcessingResult,
+        JxlDecoder, JxlDecoderOptions, JxlOutputBuffer, JxlPixelFormat, Lcms, ProcessingResult,
     };
 
     fn decode_all_rgba_frames(bytes: &[u8]) -> Vec<(String, f64, Vec<u8>)> {
@@ -627,7 +627,7 @@ mod tests {
         let opts = JxlDecoderOptions::default()
             .with_limits(crate::decoder_limits())
             .with_coalescing(true)
-            .with_cms(Box::new(MoxCms))
+            .with_cms(Box::new(Lcms))
             .with_dither_u8(false);
         let ProcessingResult::Complete { result: mut dec } =
             JxlDecoder::new(opts).process(&mut input).unwrap()
