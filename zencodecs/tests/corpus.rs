@@ -1,7 +1,7 @@
 //! Real-file decode and roundtrip tests using the codec-corpus crate.
 //!
 //! These tests download and cache real images from the imazen/codec-corpus repository.
-//! They are `#[ignore]` by default since they require network access on first run.
+//! Most tests are ignored by default since they require network access on first run.
 //!
 //! Run: `cargo test --features all --test corpus -- --ignored`
 //! With custom cache: `CODEC_CORPUS_CACHE=/path cargo test --features all --test corpus -- --ignored`
@@ -653,9 +653,13 @@ fn corpus_imageflow_probe() {
 // ===========================================================================
 
 #[test]
-#[ignore = "requires codec-corpus (network on first run)"]
-#[cfg(feature = "avif-encode")]
-#[cfg(feature = "avif-decode")]
+#[cfg(all(
+    feature = "avif-encode",
+    feature = "avif-decode",
+    feature = "jpeg",
+    feature = "png",
+    feature = "cms"
+))]
 fn corpus_avif_roundtrip() {
     let c = corpus();
     // Use imageflow photos — small, diverse, CC0
@@ -666,12 +670,13 @@ fn corpus_avif_roundtrip() {
 
     for path in files.iter().take(5) {
         let data = std::fs::read(path).unwrap();
-        let Ok(decoded) = DecodeRequest::new(&data).decode_full_frame() else {
-            continue;
-        };
+        let decoded = DecodeRequest::new(&data)
+            .decode_full_frame()
+            .unwrap_or_else(|e| panic!("decode {}: {e}", path.display()));
         let w = decoded.width();
         let h = decoded.height();
-        let rgba_buf = to_rgba8(&decoded.pixels()).unwrap();
+        let rgba_buf = to_rgba8(&decoded.pixels())
+            .unwrap_or_else(|e| panic!("convert {} to RGBA8 sRGB: {e}", path.display()));
         let rgba_vec: Vec<rgb::Rgba<u8>> = rgba_buf.into_vec().unwrap();
         let rgba_img = imgref::ImgVec::new(rgba_vec, w as usize, h as usize);
 
@@ -688,7 +693,7 @@ fn corpus_avif_roundtrip() {
         assert_eq!(re.height(), h);
         tested += 1;
     }
-    assert!(tested > 0, "no AVIF roundtrips completed");
+    assert_eq!(tested, 5, "expected five AVIF roundtrips");
     eprintln!("AVIF roundtrip: {tested} files OK");
 }
 
