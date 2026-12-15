@@ -303,6 +303,19 @@ pub fn estimate_decode(
     image: &ImageCharacteristics,
     compute: &ComputeEnvironment,
 ) -> ResourceEstimate {
+    #[cfg(any(
+        feature = "bitmaps",
+        feature = "gif",
+        feature = "heic-decode",
+        feature = "jp2-decode",
+        feature = "jxl-decode",
+        feature = "pdf-decode",
+        feature = "png",
+        feature = "raw-decode",
+        feature = "svg",
+        feature = "tiff",
+        feature = "webp",
+    ))]
     use zencodec::decode::DecoderConfig;
     let _ = (image, compute);
     let estimate = match format {
