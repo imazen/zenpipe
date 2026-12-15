@@ -74,6 +74,8 @@ All notable changes to the zenpipe workspace are documented here, per crate.
 
 #### Dependency integration
 
+- Resolve `zenpixels-convert` 0.6.2 from crates.io for consumers on the zenpixels 0.6 API (#157).
+
 - Update native codec pins, expose AVIF, GIF, JXL and TIFF encoder controls, and support AVIF and JXL HDR gain-map reconstruction (#149).
 
 - Align all six consumer graphs with the repaired WebP, TGA and JXL row
