@@ -9,11 +9,11 @@
 
 ## summary
 #
-#   inherent methods                           22
-#   trait roster entries (type × trait)        47
+#   inherent methods                           23
+#   trait roster entries (type × trait)        48
 #
 # per-module pub lines:
-#   (root)                            1
+#   (root)                            2
 #   checked_transcode                 1
 #   codec_id                          1
 #   engine                           13
@@ -21,8 +21,9 @@
 #   routing                           4
 #   transcode                         1
 
-## items (22 lines)
+## items (23 lines)
 
+pub fn AnimationRefusal::assert_fields_are_eq(&self)
 pub fn FormatSet::assert_fields_are_eq(&self)
 pub fn checked_transcode::Refusal::assert_fields_are_eq(&self)
 pub fn codec_id::CodecId::assert_fields_are_eq(&self)
@@ -46,9 +47,10 @@ pub fn routing::Rule::assert_fields_are_eq(&self)
 pub fn routing::RuleKey::assert_fields_are_eq(&self)
 pub fn transcode::SupplementSet::assert_fields_are_eq(&self)
 
-## trait impls (47 types)
+## trait impls (48 types)
 
 AllowedFormats: TrivialClone
+AnimationRefusal: TrivialClone
 FormatSet: TrivialClone
 ToneMapPolicy: TrivialClone
 checked_transcode::Refusal: TrivialClone

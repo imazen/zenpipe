@@ -553,6 +553,7 @@ impl<'a> EncodeRequest<'a> {
                 quality: Some(resolved_quality),
                 effort,
                 lossless: self.lossless,
+                cicp: self.cicp,
                 prefer_streaming: self.prefer_streaming,
                 metadata,
                 metadata_policy: self.metadata_policy,
