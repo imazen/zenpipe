@@ -64,7 +64,7 @@ zengif = { version = "0.8.0", optional = true }
 zenavif = { version = "0.2.0", optional = true }
 # Still-image container decode (base SDR + gain-map HDR reconstruct via ultrahdr-core).
 # crates.io tops out at 0.1.6 (pre-adapter); patched to git main below.
-heic = { version = "0.2.1", optional = true, default-features = false, features = ["backend-rust", "zencodec"] }
+heic = { version = "0.2.1", git = "https://github.com/imazen/heic", rev = "530ccff1d82774e8c0a0614fe1493e747281200d", optional = true, default-features = false, features = ["backend-rust", "zencodec"] }
 # 0.7.0 (unpublished; registry 0.6.2): the version zenavif main depends on, as
 # its in-repo workspace member. A git dep on that SAME repo (not a registry
 # spec + root patch) on purpose: CI paths every dep to a sibling clone, and the
@@ -86,7 +86,7 @@ zenavif-parse = { version = "0.7.0", git = "https://github.com/imazen/zenavif", 
 zenpng = { version = "0.2.0", optional = true, features = ["zencodec"] }
 # TIFF decode/encode through the optional-control extras source and its
 # matching image-tiff fork, selected by each consumer's root patch table.
-zentiff = { version = "0.1.2", optional = true, features = ["zencodec"] }
+zentiff = { version = "0.1.2", optional = true, features = ["collections"] }
 # SVG/SVGZ rasterization (resvg) behind a zencodec decode adapter. Unpublished —
 # lives in the imazen/zenextras workspace next to zentiff, so it is a git dep
 # rather than a registry spec + root patch. Powers `svg` (zenpipe#1).

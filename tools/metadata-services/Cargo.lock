@@ -824,7 +824,7 @@ source = "git+https://github.com/imazen/zenjxl-decoder?rev=f5dcf69d59b80fe185d58
 [[patch.unused]]
 name = "zenpdf"
 version = "0.2.0"
-source = "git+https://github.com/imazen/zenextras?rev=97c76231b6e5f0427e428ff611e749b98ab291a7#97c76231b6e5f0427e428ff611e749b98ab291a7"
+source = "git+https://github.com/imazen/zenextras?rev=93be545ea342db98f6902441bd303d0792fef37d#93be545ea342db98f6902441bd303d0792fef37d"
 
 [[patch.unused]]
 name = "zenpredict"
@@ -859,7 +859,7 @@ source = "git+https://github.com/imazen/zensim?rev=f5f25c40734310bf7a8ea1e68aad6
 [[patch.unused]]
 name = "zentiff"
 version = "0.1.2"
-source = "git+https://github.com/imazen/zenextras?rev=97c76231b6e5f0427e428ff611e749b98ab291a7#97c76231b6e5f0427e428ff611e749b98ab291a7"
+source = "git+https://github.com/imazen/zenextras?rev=2c73c32b168e9ade393bfe22825985e87ebcee91#2c73c32b168e9ade393bfe22825985e87ebcee91"
 
 [[patch.unused]]
 name = "zenwebp"
