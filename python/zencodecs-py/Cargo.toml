@@ -1,0 +1,47 @@
+[package]
+name = "zencodecs-py"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.93"
+license = "AGPL-3.0-only OR LicenseRef-Imazen-Commercial"
+repository = "https://github.com/imazen/zenpipe"
+description = "Python bindings for zencodecs — fast, color-honest multi-format image decode/encode/transcode"
+
+[lib]
+name = "_zencodecs"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "0.30.1", features = ["extension-module", "abi3-py39"] }
+numpy = "0.30.0"
+bytemuck = "1.25.2"
+whereat = "0.1.5"
+zencodecs = { path = "../../zencodecs", default-features = false, features = [
+    "std",
+    "cms",
+    "all",
+    "tiff",
+    "bitmaps-qoi",
+    "bitmaps-tga",
+    "bitmaps-hdr",
+    "jxl-jpeg-reconstruct",
+    "jpeg-jxl-transcode",
+    "metadata",
+] }
+zencodec = { version = ">=0.2.0, <0.4.0", default-features = false, features = ["std"] }
+zenpixels = { version = ">=0.6.0, <0.7.0", default-features = false, features = ["std", "icc"] }
+zenpixels-convert = { version = ">=0.6.0, <0.7.0", default-features = false, features = ["std", "cms-lcms", "hdr-transfers", "gainmap"] }
+
+[patch.crates-io]
+zenpixels = { git = "https://github.com/imazen/zenpixels", rev = "2576d5eddd59ce44c05923493ba21475421288f9" }
+zenpixels-convert = { git = "https://github.com/imazen/zenpixels", rev = "2576d5eddd59ce44c05923493ba21475421288f9" }
+zenpsy-api = { git = "https://github.com/imazen/zenpixels", rev = "2576d5eddd59ce44c05923493ba21475421288f9" }
+zenwebp = { git = "https://github.com/imazen/zenwebp", rev = "8b53c49075b2ec6bc6018354349232fe41928d40" }
+zenpng = { git = "https://github.com/imazen/zenpng", rev = "960968da412633ebf7e5786e1a504983b9ca6c00" }
+tiff = { git = "https://github.com/lilith/image-tiff", rev = "10a3b6b2fa88eb5943525066a989ea9e64e644d5" }
+zentiff = { git = "https://github.com/imazen/zenextras", rev = "97c76231b6e5f0427e428ff611e749b98ab291a7" }
+zenjxl = { git = "https://github.com/imazen/zenjxl", rev = "ab788bac3b026a8bf884ba0ebe6ee3047b8b88d7" }
+jxl-encoder = { git = "https://github.com/imazen/jxl-encoder", rev = "36286dfdea9bfe0486b7550dee70dcd2de6bf365" }
+zenjxl-decoder = { git = "https://github.com/imazen/zenjxl-decoder", rev = "f5dcf69d59b80fe185d58d0eab72319f47c3ddd2" }
+zenavif = { git = "https://github.com/imazen/zenavif", rev = "5cdfd4416b1f3d839f940d5eb93cae22c5f6282c" }
+zenavif-serialize = { git = "https://github.com/imazen/zenavif", rev = "5cdfd4416b1f3d839f940d5eb93cae22c5f6282c" }

@@ -11,12 +11,16 @@ All notable changes to the zenpipe workspace are documented here, per crate.
 
 #### Added
 
+- Add Python bindings for image probing, decoding, encoding, transcoding and animation through `zencodecs` (#155).
+
 - JPEG XL Photo Studio in `tools/jxl-editor` saves editable raster and SVG layers in skippable boxes alongside a standard presentation. Its WebAssembly codec backend (`755b7a67`) supports relaxed SIMD and baseline workers.
 
 - JPEG XL Photo Studio exposes layer import in the toolbar, renders photo adjustments through ZenFilters (`ceb35051`), and inspects and extracts source-local JPEG XL frames (`aa6819ee`).
 
 #### Fixes
 
+- Preserve stored AVIF orientation and enable the lossless AVIF backend (#149).
+- Use pure-Rust Little CMS for ICC transforms in the JPEG XL Photo Studio, including CMYK preview on native and WebAssembly (#154).
 - Restore strict Clippy and zenpixels 0.6 compatibility in the Imageflow bridge (#141).
 - Run the PNG cancellation and resource-limit tests as part of the PNG profile (#142).
 - Preserve typed stop reasons through pipeline and codec errors (#143).
@@ -68,6 +72,8 @@ All notable changes to the zenpipe workspace are documented here, per crate.
   auxiliary encodes instead of replacing it with an unstoppable control.
 
 #### Dependency integration
+
+- Update native codec pins, expose AVIF, GIF, JXL and TIFF encoder controls, and support AVIF and JXL HDR gain-map reconstruction (#149).
 
 - Align all six consumer graphs with the repaired WebP, TGA and JXL row
   declarations. Focused native byte, protocol, budget and timeout-cause checks

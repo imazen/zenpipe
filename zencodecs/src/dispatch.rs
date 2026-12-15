@@ -34,12 +34,12 @@ use zenpixels::{PixelFormat, PixelView, PixelViewMut};
     allow(dead_code)
 )]
 pub(crate) struct EncodeParams<'a> {
-    // Read by the encoders that map quality and effort; GIF, the bitmap
-    // formats and TIFF take neither.
+    // Read by the encoders that map quality and effort; bitmap formats take neither.
     #[cfg_attr(
         not(any(
             feature = "jpeg",
             feature = "webp",
+            feature = "gif",
             feature = "png",
             feature = "avif-encode",
             feature = "jxl-encode"
@@ -51,9 +51,11 @@ pub(crate) struct EncodeParams<'a> {
         not(any(
             feature = "jpeg",
             feature = "webp",
+            feature = "gif",
             feature = "png",
             feature = "avif-encode",
-            feature = "jxl-encode"
+            feature = "jxl-encode",
+            feature = "tiff"
         )),
         allow(dead_code)
     )]
@@ -64,7 +66,7 @@ pub(crate) struct EncodeParams<'a> {
     pub metadata: Option<Metadata>,
     /// Retention policy applied to `metadata` before handing it to the codec.
     pub metadata_policy: zencodec::MetadataPolicy,
-    // The bitmap formats and TIFF have no per-codec configuration.
+    // The bitmap formats have no per-codec configuration.
     #[cfg_attr(
         not(any(
             feature = "jpeg",
@@ -72,7 +74,8 @@ pub(crate) struct EncodeParams<'a> {
             feature = "png",
             feature = "avif-encode",
             feature = "jxl-encode",
-            feature = "gif"
+            feature = "gif",
+            feature = "tiff"
         )),
         allow(dead_code)
     )]

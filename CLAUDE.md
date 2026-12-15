@@ -59,9 +59,11 @@ sources`.
 
 ## Validation
 
-- `just test-avif-decode` covers AVIF capability, gain maps, Display P3 CICP
-  and corpus decode. The EXIF and ICC corpus round-trip coverage is in #152.
-  Run this gate and `just check-pins` when advancing the AVIF dependency.
+- `just test-avif-decode` covers AVIF capability, orientation, gain maps,
+  Display P3 CICP and corpus decode. Its lossless orientation witnesses use
+  the AVIF backend enabled in #149. PR #152 adds stored EXIF and ICC corpus
+  round-trip coverage. Run this gate and `just check-pins` when advancing the
+  AVIF dependency.
 - `just clippy-codec-subsets` builds each `nodes-<codec>` feature in isolation.
 - `just semver-against <reviewed-source-export>` compares unpublished API
   surfaces using the workspaces' committed dependency graphs.

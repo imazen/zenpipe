@@ -1,6 +1,6 @@
 use jxl_encoder::{ImageMetadata, Limits, LosslessConfig, LossyConfig, PixelLayout};
 use serde::Deserialize;
-use zenjxl_decoder::api::{JxlCms, JxlColorEncoding, JxlColorProfile, MoxCms};
+use zenjxl_decoder::api::{JxlCms, JxlColorEncoding, JxlColorProfile, Lcms};
 
 use crate::{MAX_CODEC_MEMORY, limits};
 
@@ -394,7 +394,7 @@ pub fn preview_cmyk_to_rgba8(
     }
     let src_profile = JxlColorProfile::Icc(icc.to_vec());
     let dst_profile = JxlColorProfile::Simple(JxlColorEncoding::srgb(false));
-    let (_, mut converters) = MoxCms
+    let (_, mut converters) = Lcms
         .initialize_transforms(1, w, src_profile, dst_profile, 255.0)
         .map_err(|e| e.to_string())?;
     let mut cms = converters
@@ -541,7 +541,7 @@ mod tests {
         };
         assert_eq!(out16, cmyk16_bytes);
 
-        // 3. Lossy CMYK (std/moxcms path) on 24x16 swatch blocks preserves ICC + Black extra
+        // 3. Lossy CMYK (std/lcms path) on 24x16 swatch blocks preserves ICC + Black extra
         // channel and decodes white/black swatches cleanly.
         let mut swatches = vec![0u8; 24 * 16 * 4];
         let palette = [
