@@ -42,17 +42,19 @@ test-gainmap-integration:
     bash scripts/setup-gainmap-fixtures.sh
     cargo test --locked -p zencodecs --features std,cms,jpeg-ultrahdr,avif-decode --test gainmap_integration
 
-# Full AVIF decode CI gate: pinned HDR/gainmap fixtures, capability & CICP
-# conformance (#103), gain-map integration, and codec-corpus AVIF decode vectors.
-# Honors ZENPIPE_GAINMAP_FIXTURES and CODEC_CORPUS_CACHE; missing fixtures fail
-# loudly (no graceful skips).
+# The orientation pixel witnesses require the lossless Imazen backend.
+avif_test_features := "std,cms,jpeg,png,webp,gif,jpeg-ultrahdr,avif-decode,avif-encode,zenavif/encode-imazen"
+
+# AVIF CI gate for HDR/gain-map fixtures, orientation, CICP, and corpus decode and round trips.
+# Honors ZENPIPE_GAINMAP_FIXTURES and CODEC_CORPUS_CACHE. Missing fixtures fail the gate.
 test-avif-decode:
     bash scripts/setup-gainmap-fixtures.sh
-    cargo clippy --locked -p zencodecs --no-default-features --features std,cms,jpeg,png,webp,gif,jpeg-ultrahdr,avif-decode,avif-encode --lib --test avif_capability --test gainmap_integration --test metadata_conformance --test corpus -- -D warnings
-    cargo test --locked -p zencodecs --no-default-features --features std,cms,jpeg,png,webp,gif,jpeg-ultrahdr,avif-decode,avif-encode --test avif_capability -- --test-threads=1
-    cargo test --locked -p zencodecs --no-default-features --features std,cms,jpeg,png,webp,gif,jpeg-ultrahdr,avif-decode,avif-encode --test gainmap_integration
-    cargo test --locked -p zencodecs --no-default-features --features std,cms,jpeg,png,webp,gif,jpeg-ultrahdr,avif-decode,avif-encode --test metadata_conformance
-    cargo test --locked -p zencodecs --no-default-features --features std,cms,jpeg,png,webp,gif,jpeg-ultrahdr,avif-decode,avif-encode --test corpus -- corpus_avif_decode_valid corpus_avif_invalid_no_panic
+    cargo clippy --locked -p zencodecs --no-default-features --features {{avif_test_features}} --lib --test avif_capability --test checked_orientation --test gainmap_integration --test metadata_conformance --test corpus -- -D warnings
+    cargo test --locked -p zencodecs --no-default-features --features {{avif_test_features}} --test avif_capability -- --test-threads=1
+    cargo test --locked -p zencodecs --no-default-features --features {{avif_test_features}} --test checked_orientation
+    cargo test --locked -p zencodecs --no-default-features --features {{avif_test_features}} --test gainmap_integration
+    cargo test --locked -p zencodecs --no-default-features --features {{avif_test_features}} --test metadata_conformance
+    cargo test --locked -p zencodecs --no-default-features --features {{avif_test_features}} --test corpus -- corpus_avif_decode_valid corpus_avif_invalid_no_panic corpus_avif_roundtrip
 
 # Tile-pyramid memory/time grid (zenpipe#24). Writes a TSV of peak live heap,
 # allocation churn and wall per (size x tile x layout x store x threads x
