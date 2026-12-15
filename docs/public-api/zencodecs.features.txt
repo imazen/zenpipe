@@ -231,7 +231,7 @@ pub config::CodecConfig::jxl_decoder: core::option::Option<alloc::boxed::Box<zen
 pub config::CodecConfig::jxl_encoder: core::option::Option<alloc::boxed::Box<zenjxl::codec::encoding::JxlEncoderConfig>>
 pub config::CodecConfig::png_compression: core::option::Option<zenpng::types::Compression>
 pub config::CodecConfig::png_filter: core::option::Option<zenpng::types::Filter>
-pub config::CodecConfig::raw_decoder: core::option::Option<alloc::boxed::Box<zenraw::decode::RawDecodeConfig>>
+pub config::CodecConfig::raw_decoder: core::option::Option<alloc::boxed::Box<zenraw::RawDecodeConfig>>
 pub config::CodecConfig::webp_decoder: core::option::Option<alloc::boxed::Box<zenwebp::decoder::api::DecodeConfig>>
 pub config::CodecConfig::webp_lossless: core::option::Option<alloc::boxed::Box<zenwebp::encoder::config::LosslessConfig>>
 pub config::CodecConfig::webp_lossy: core::option::Option<alloc::boxed::Box<zenwebp::encoder::config::LossyConfig>>
@@ -248,7 +248,7 @@ pub fn config::CodecConfig::with_jxl_decoder(self, zenjxl::codec::decoding::JxlD
 pub fn config::CodecConfig::with_jxl_encoder(self, zenjxl::codec::encoding::JxlEncoderConfig) -> Self
 pub fn config::CodecConfig::with_png_compression(self, zenpng::types::Compression) -> Self
 pub fn config::CodecConfig::with_png_filter(self, zenpng::types::Filter) -> Self
-pub fn config::CodecConfig::with_raw_decoder(self, zenraw::decode::RawDecodeConfig) -> Self
+pub fn config::CodecConfig::with_raw_decoder(self, zenraw::RawDecodeConfig) -> Self
 pub fn config::CodecConfig::with_webp_decoder(self, zenwebp::decoder::api::DecodeConfig) -> Self
 pub fn config::CodecConfig::with_webp_lossless(self, zenwebp::encoder::config::LosslessConfig) -> Self
 pub fn config::CodecConfig::with_webp_lossy(self, zenwebp::encoder::config::LossyConfig) -> Self
@@ -293,7 +293,7 @@ pub ToneMapPolicy::Bt2408
 pub ToneMapPolicy::Preserve
 pub fn DecodeRequest<'a>::decode_gain_map(self) -> Result<(zencodec::output::DecodeOutput, core::option::Option<gainmap::DecodedGainMap>)>
 pub fn DecodeRequest<'a>::extract_raw_preview(&self) -> core::option::Option<alloc::vec::Vec<u8>>
-pub fn DecodeRequest<'a>::read_raw_metadata(&self) -> core::option::Option<zenraw::exif::ExifMetadata>
+pub fn DecodeRequest<'a>::read_raw_metadata(&self) -> core::option::Option<zenraw_parse::exif::ExifMetadata>
 pub struct DecodedGainMap [also: gainmap]
 pub DecodedGainMap::base_is_hdr: bool
 pub DecodedGainMap::gain_map: zenjpeg::ultrahdr::GainMap
