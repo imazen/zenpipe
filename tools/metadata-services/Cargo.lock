@@ -228,18 +228,6 @@ checksum = "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981"
 
 [[package]]
 name = "linear-srgb"
-version = "0.6.14"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d4ffe3af448af69d23b698e29a3dbdff509161a13916b6c95a4c1d3cee308a0b"
-dependencies = [
- "archmage",
- "magemath",
- "magetypes",
- "num-traits",
-]
-
-[[package]]
-name = "linear-srgb"
 version = "0.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3f0875925502bc058e2420f09a1bf5ec90f27f73837e8ba8f485c999f3933729"
@@ -589,7 +577,7 @@ dependencies = [
  "bytemuck",
  "enough",
  "imgref",
- "linear-srgb 0.6.14",
+ "linear-srgb",
  "rgb",
  "thiserror",
  "whereat",
@@ -656,7 +644,7 @@ dependencies = [
  "garb",
  "how-far",
  "imgref",
- "linear-srgb 0.7.1",
+ "linear-srgb",
  "magetypes",
  "memchr",
  "rgb",
@@ -721,7 +709,7 @@ dependencies = [
  "garb",
  "how-far",
  "libm",
- "linear-srgb 0.7.1",
+ "linear-srgb",
  "lz4_flex",
  "magemath",
  "magetypes",
@@ -742,7 +730,7 @@ dependencies = [
  "garb",
  "how-far",
  "imgref",
- "linear-srgb 0.7.1",
+ "linear-srgb",
  "magetypes",
  "memchr",
  "rgb",
@@ -767,7 +755,7 @@ dependencies = [
  "archmage",
  "enough",
  "imgref",
- "linear-srgb 0.7.1",
+ "linear-srgb",
  "magetypes",
  "num-traits",
  "rgb",

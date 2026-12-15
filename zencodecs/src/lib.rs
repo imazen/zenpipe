@@ -294,10 +294,16 @@ pub fn to_rgb8_if_opaque<S: zenpixels_convert::PixelSource + ?Sized>(
 }
 
 /// Convert pixels to RGBA8 sRGB.
+///
+/// With `cms` enabled, embedded ICC profiles are converted with the default
+/// color management backend.
 pub fn to_rgba8<S: zenpixels_convert::PixelSource + ?Sized>(
     src: &S,
 ) -> core::result::Result<zenpixels::PixelBuf, whereat::At<zenpixels_convert::ConvertError>> {
-    zenpixels_convert::PixelPlan::to_rgba8(src)
+    let policy = zenpixels_convert::ConvertPolicy::codec_fit();
+    #[cfg(feature = "cms")]
+    let policy = policy.with_cms(crate::cms::default_backend());
+    zenpixels_convert::PixelPlan::convert(src, &zenpixels::formats::RGBA8_SRGB, &policy)
 }
 
 /// Convert pixels to BGRA8 sRGB.

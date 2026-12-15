@@ -13,8 +13,8 @@ pub use splines::{render_splines_rgba, spline_color_dct_from_srgb};
 use core::num::NonZeroU32;
 use jxl_encoder::{AnimationFrame, AnimationParams, Limits, LosslessConfig, PixelLayout};
 use zencodec::ResourceLimits;
-use zenjxl_decoder::api::{JxlCodestreamLevel, JxlDecoderLimits, JxlDecoderOptions, MoxCms};
-use zenpixels::{PixelDescriptor, PixelSlice};
+use zenjxl_decoder::api::{JxlCodestreamLevel, JxlDecoderLimits, JxlDecoderOptions, Lcms};
+use zenpixels::{PixelFormat, PixelView};
 
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
@@ -64,18 +64,18 @@ pub fn encode_jxl(
     limits()
         .check_dimensions(width, height)
         .map_err(|e| e.to_string())?;
-    let view: PixelSlice<'_> =
-        PixelSlice::new(pixels, width, height, stride, PixelDescriptor::RGBA8_SRGB)
+    let view: PixelView<'_> =
+        PixelView::new(pixels, width, height, stride, PixelFormat::RGBA8_SRGB)
             .map_err(|e| e.to_string())?;
     let config = LosslessConfig::new()
         .with_effort(3)
         .with_keep_invisible(true);
     let codec_limits = Limits::default().with_max_memory_bytes(MAX_CODEC_MEMORY);
-    if view.stride() == width as usize * 4 {
+    if let Some(packed) = view.as_contiguous_bytes() {
         return config
             .encode_request(width, height, PixelLayout::Rgba8)
             .with_limits(&codec_limits)
-            .encode(view.as_strided().unwrap().0)
+            .encode(packed)
             .map_err(|e| e.to_string());
     }
 
@@ -83,7 +83,7 @@ pub fn encode_jxl(
         .encoder(width, height, PixelLayout::Rgba8)
         .map_err(|e| e.to_string())?
         .with_limits(&codec_limits);
-    for y in 0..view.rows() {
+    for y in 0..view.height() {
         encoder
             .push_rows(view.row(y), 1)
             .map_err(|e| e.to_string())?;
@@ -165,9 +165,9 @@ fn decoder_limits() -> JxlDecoderLimits {
         .with_max_tree_size(1 << 22)
         .with_max_reference_frames(4)
         .with_max_memory_bytes(MAX_CODEC_MEMORY);
-    decode_limits.max_patches = None;
-    decode_limits.max_spline_points = Some(1 << 20);
-    decode_limits.max_codestream_level = JxlCodestreamLevel::Level10;
+    decode_limits.set_max_patches(None);
+    decode_limits.set_max_spline_points(Some(1 << 20));
+    decode_limits.set_max_codestream_level(JxlCodestreamLevel::Level10);
     decode_limits
 }
 
@@ -185,7 +185,7 @@ pub fn decode_jxl(bytes: &[u8]) -> Result<Raster, String> {
         .map_err(|e| e.to_string())?;
     let options = JxlDecoderOptions::default()
         .with_limits(decode_limits.clone())
-        .with_cms(Box::new(MoxCms))
+        .with_cms(Box::new(Lcms))
         .with_dither_u8(false);
     let image = match zenjxl_decoder::decode_with(bytes, options) {
         Ok(img) => img,
@@ -280,7 +280,7 @@ mod tests {
             .encode(&rgba16)
             .unwrap();
         let mut limits = JxlDecoderLimits::restrictive();
-        limits.max_codestream_level = JxlCodestreamLevel::Level10;
+        limits.set_max_codestream_level(JxlCodestreamLevel::Level10);
         let decoded =
             zenjxl_decoder::decode_with(&file, JxlDecoderOptions::default().with_limits(limits))
                 .unwrap();
