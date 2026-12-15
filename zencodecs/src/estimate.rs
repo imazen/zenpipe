@@ -49,8 +49,7 @@ pub fn estimate_encode(
         feature = "png",
         feature = "avif-encode",
         feature = "jxl-encode",
-        feature = "gif",
-        feature = "tiff"
+        feature = "gif"
     ))]
     use zencodec::encode::EncoderConfig;
     let q = Some(quality.quality);
@@ -98,8 +97,12 @@ pub fn estimate_encode(
         #[cfg(feature = "bitmaps")]
         ImageFormat::Farbfeld => Ok(ResourceEstimate::unknown()),
         #[cfg(feature = "tiff")]
-        ImageFormat::Tiff => Ok(crate::codecs::tiff::build_encoding(e, codec_config)
-            .estimate_encode_resources(image, compute)),
+        ImageFormat::Tiff => Ok(crate::codecs::tiff::estimate_encoding(
+            e,
+            codec_config,
+            image,
+            compute,
+        )),
         #[cfg(feature = "bitmaps-qoi")]
         ImageFormat::Qoi => Ok(ResourceEstimate::unknown()),
         #[cfg(feature = "bitmaps-tga")]
@@ -151,7 +154,17 @@ pub fn estimate_decode(
         }
         #[cfg(feature = "bitmaps-bmp")]
         ImageFormat::Bmp => {
-            zenbitmaps::BmpDecoderConfig::new().estimate_decode_resources(image, compute)
+            let estimate =
+                zenbitmaps::BmpDecoderConfig::new().estimate_decode_resources(image, compute);
+            // The native decoder keeps a decoded raster while copying it
+            // into a PixelBuf. BMP can carry four 16-bit channels. Account
+            // for both native rasters and any further output negotiation.
+            let native_raster = image.pixels().saturating_mul(8);
+            let bound = estimate
+                .peak_memory_bytes_max()
+                .unwrap_or_else(|| frame_buffer_bytes(image))
+                .saturating_add(native_raster.saturating_mul(2));
+            estimate.with_peak_memory_bytes_max(bound)
         }
         #[cfg(feature = "pdf-decode")]
         // PDF is a `Custom` format (`zenpdf::PDF_FORMAT` has `image_format: None`,
@@ -435,6 +448,41 @@ mod tests {
         assert!(
             check_estimate_against_limits(&ResourceEstimate::unknown(), &image, &limit).is_err()
         );
+    }
+
+    #[cfg(feature = "bitmaps-bmp")]
+    #[test]
+    fn bmp_decode_bound_accounts_for_retained_native_rasters() {
+        let image = chars(1024, 768);
+        let estimate = estimate_decode(
+            ImageFormat::Bmp,
+            &image,
+            &ComputeEnvironment::conservative(),
+        );
+        let native_rasters = image.pixels() * 2 * 8;
+        assert!(
+            estimate.peak_memory_bytes_max().unwrap()
+                >= native_rasters + frame_buffer_bytes(&image)
+        );
+    }
+
+    #[cfg(feature = "tiff")]
+    #[test]
+    fn tiff_lzw_estimate_includes_stream_scratch() {
+        let image = chars(1024, 768);
+        let env = ComputeEnvironment::conservative();
+        let quality = QualityIntent::default();
+        let estimate = |compression| {
+            let config = CodecConfig::default()
+                .with_tiff_encoder(zentiff::TiffEncodeConfig::new().with_compression(compression));
+            estimate_encode(ImageFormat::Tiff, &quality, Some(&config), &image, &env)
+                .unwrap()
+                .peak_memory_bytes_max()
+                .unwrap()
+        };
+        let uncompressed = estimate(zentiff::Compression::Uncompressed);
+        let lzw = estimate(zentiff::Compression::Lzw);
+        assert!(lzw >= uncompressed + (16 << 20));
     }
 
     #[test]

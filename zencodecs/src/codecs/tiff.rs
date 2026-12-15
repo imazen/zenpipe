@@ -66,6 +66,36 @@ pub(crate) fn build_encoding(
 
 use crate::dispatch::{BuiltEncoder, EncodeParams, StreamingEncoder, build_from_config};
 
+pub(crate) fn estimate_encoding(
+    effort: Option<u32>,
+    codec_config: Option<&CodecConfig>,
+    image: &zencodec::estimate::ImageCharacteristics,
+    compute: &zencodec::estimate::ComputeEnvironment,
+) -> zencodec::estimate::ResourceEstimate {
+    use zentiff::{Compression, codec::TiffCustomParams};
+
+    let encoder = build_encoding(effort, codec_config);
+    let estimate = encoder.estimate_encode_resources(image, compute);
+    let resolved = encoder.try_resolve_operating_point(image).ok();
+    let compression = resolved
+        .as_ref()
+        .and_then(|point| point.resolved_custom())
+        .and_then(|custom| (custom as &dyn core::any::Any).downcast_ref::<TiffCustomParams>())
+        .and_then(TiffCustomParams::compression);
+    if compression.is_some_and(|compression| compression != Compression::Lzw) {
+        return estimate;
+    }
+
+    // The pinned TIFF LZW writer opens a stream with a 16 MiB output
+    // scratch buffer for each strip. One such buffer lives at a time.
+    const LZW_STREAM_SCRATCH: u64 = 16 << 20;
+    let typical = estimate.peak_memory_bytes_est().unwrap_or(0);
+    let bound = estimate.peak_memory_bytes_max().unwrap_or(typical);
+    estimate
+        .with_peak_memory_bytes_est(typical.saturating_add(LZW_STREAM_SCRATCH))
+        .with_peak_memory_bytes_max(bound.saturating_add(LZW_STREAM_SCRATCH))
+}
+
 pub(crate) fn build_trait_encoder<'a>(params: EncodeParams<'a>) -> BuiltEncoder<'a> {
     build_from_config(|p| build_encoding(p.effort, p.codec_config), params)
 }
