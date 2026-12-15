@@ -316,7 +316,7 @@ zennode = { version = "0.1.1", default-features = false, features = ["derive"] }
 # applies from the top-level workspace — git consumers of zenpipe that enable
 # features needing these crates must mirror the relevant entries.
 [patch.crates-io]
-zenraw = { git = "https://github.com/imazen/zenraw", rev = "8f842c25cab029944b0a069b6729be1cf87f7fa8" }
+zenraw = { git = "https://github.com/imazen/zenraw", rev = "5af67702e71c8524daf7cb7e232a2b418c6aa0cd" }
 # Unreleased git pins only — all published zenpixels 0.6 / zencodec 0.2 cohort
 # crates resolve directly from crates.io. Every git pin carries an explicit rev.
 # zenpixels-convert carries PR #205 (explicit sRGB ICC export, packed HLG, Lcms BitPacking);
