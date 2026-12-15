@@ -29,6 +29,12 @@ pub enum CodecError {
         format: ImageFormat,
         detail: &'static str,
     },
+    /// The animation cannot be represented with the requested fidelity.
+    #[error("cannot transcode animation to {format:?}: {reason}")]
+    AnimationRefused {
+        format: ImageFormat,
+        reason: crate::transcode::AnimationRefusal,
+    },
     /// Format's codec IS compiled in, but disabled at runtime by the
     /// [`AllowedFormats`](crate::AllowedFormats) registry for this request.
     /// For a codec that isn't compiled in at all, see

@@ -681,6 +681,7 @@ pub(crate) struct AnimEncodeParams<'a> {
     pub quality: Option<f32>,
     pub effort: Option<u32>,
     pub lossless: bool,
+    pub cicp: Option<zencodec::Cicp>,
     pub prefer_streaming: bool,
     pub metadata: Option<crate::Metadata>,
     /// Retention policy applied to `metadata` at the codec boundary.
@@ -786,7 +787,7 @@ pub(crate) fn dyn_animation_frame_encoder(
                 _params.effort,
                 _params.lossless,
                 _params.codec_config,
-                None, // explicit cICP not threaded through the animation path yet
+                _params.cicp,
             ))
         }
 

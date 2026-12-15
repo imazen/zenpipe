@@ -295,6 +295,24 @@ orientation, colour and gain-map signals we write is measured in
 
 ## Animation
 
+For direct file-to-file conversion, `zencodecs::transcode()` preserves
+displayed frames, exact frame durations, play count, canvas, alpha, and color
+signaling by default. GIF, WebP, APNG, AVIF sequences, and JPEG XL animations
+are supported with the corresponding decode and encode features. The call returns a typed refusal when the target cannot carry
+the animation, such as a 15 ms frame in GIF or an APNG frame with more colors
+than a GIF palette can hold. Animations use lossless WebP by default. To request
+lossy WebP, set the decision's `lossless` hint to `"false"` and supply a quality.
+Use `AnimationPolicy::FirstFrame` to request a still. Default transcode refuses
+multi-page inputs. The transcode reads one displayed frame at a time. The AVIF
+and JPEG XL encoders retain decoded frames within their memory limits until
+finalization. Use `estimate_animation_transcode` to estimate memory and codec time.
+
+`ImageJob` and its Imageflow compatibility route continue to process each
+frame for an animated target. Their static fallback emits the first displayed
+frame. Those routes use the target encoder's timing conversion and
+`ImageJob` supports explicit RIAPI frame selection. `transcode_to_quality()`
+handles still images and refuses animations before quality selection.
+
 Frame-by-frame processing for animated GIF/WebP/PNG, via
 [`zenpipe::animation::transcode`](https://docs.rs/zenpipe/latest/zenpipe/animation/fn.transcode.html):
 
