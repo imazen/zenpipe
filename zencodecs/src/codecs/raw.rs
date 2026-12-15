@@ -305,7 +305,8 @@ fn decode_gainmap_jpeg(
         None,
         limits,
         pulse,
-        None,
+        // Gain coefficients use the JPEG sample values directly.
+        Some(zencodec::decode::DecodePolicy::none().with_allow_icc(false)),
         zencodec::gainmap::GainMapRender::BaseOnly,
         zencodec::OrientationHint::Preserve,
     )

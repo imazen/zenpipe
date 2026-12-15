@@ -112,7 +112,7 @@ zenjxl-decoder = { version = "0.5.0", optional = true, features = ["jpeg"] }
 zenbitmaps = { version = "0.2.0", optional = true, features = ["zencodec"] }
 # RAW remains a separate owned-Pulse source prerequisite. PDF uses the
 # optional-control extras source selected by each consumer root.
-zenraw = { version = "0.3.0", optional = true, default-features = false, features = ["rawloader", "rawler", "std", "zencodec", "exif"] }
+zenraw = { version = "0.4.0", optional = true, default-features = false, features = ["std", "zencodec", "exif"] }
 # PDF page rendering via the hayro engine (decode-only; renders pages to RGBA8).
 # Optional and out of default — hayro is a heavy dependency.
 zenpdf = { version = "0.2.0", optional = true, default-features = false, features = ["zencodec"] }
