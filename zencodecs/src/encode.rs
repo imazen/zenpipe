@@ -1096,6 +1096,8 @@ impl<'a> EncodeRequest<'a> {
                     pixel_view.height(),
                     pixel_view.format().clone(),
                     Some(resolved_quality),
+                    effort,
+                    self.codec_config,
                     gain_map,
                     metadata,
                     &retained,
