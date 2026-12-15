@@ -366,3 +366,18 @@ fn lossy_webp_uses_the_requested_quality_with_exact_timing() {
         std::fs::write(dir.join("png-lossy.webp"), output.data).unwrap();
     }
 }
+
+#[test]
+fn gif_over_the_probe_frame_limit_cannot_fall_back_to_still() {
+    let mut source = b"GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff".to_vec();
+    let image = [0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 0x01, 0];
+    for _ in 0..10_001 {
+        source.extend_from_slice(&image);
+    }
+    source.push(0x3b);
+    let err = convert(&source, ImageFormat::Png, &TranscodeOptions::default()).unwrap_err();
+    assert!(
+        matches!(err.error(), CodecError::LimitExceeded(_)),
+        "{err:?}"
+    );
+}

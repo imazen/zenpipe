@@ -47,28 +47,64 @@ fn refuse(format: ImageFormat, reason: AnimationRefusal) -> whereat::At<CodecErr
     at!(CodecError::AnimationRefused { format, reason })
 }
 
-pub(super) fn classify_single_gif(_info: &mut ImageInfo) {
-    // A GIF with one image descriptor and an explicit repeat extension still
-    // carries animation timing and playback intent. Plain still GIFs have no
-    // repeat extension and keep the still route.
+pub(super) fn classify_gif(
+    _data: &[u8],
+    mut info: ImageInfo,
+    _opts: &TranscodeOptions,
+) -> Result<ImageInfo> {
     #[cfg(feature = "gif")]
-    if matches!(_info.sequence, zencodec::ImageSequence::Single)
-        && let Some(probe) = _info
-            .source_encoding_details()
-            .and_then(|d| d.codec_details::<zengif::detect::GifProbe>())
-        && probe.frame_count == 1
-        && let Some(repeat) = probe.repeat
+    if info.format == ImageFormat::Gif
+        && info.source_encoding_details().is_none()
+        && _opts.animation != super::AnimationPolicy::FirstFrame
     {
-        _info.sequence = zencodec::ImageSequence::Animation {
-            frame_count: Some(1),
-            loop_count: Some(if repeat == 0 {
-                0
-            } else {
-                u32::from(repeat) + 1
+        // The native header probe can return still metadata after dropping a
+        // structural error, including a frame-count limit. Recover the cause.
+        let cap = _opts
+            .limits
+            .unwrap_or_else(crate::limits::server_limits)
+            .max_frames;
+        let native = zengif::Limits::none().max_frame_count(cap.map_or(u64::MAX, u64::from));
+        let control = _opts.pulse.clone().unwrap_or_default();
+        let stop = control.as_pulse();
+        let probe = zengif::detect::probe_with_limits(_data, &native, stop).map_err(|e| {
+            use zengif::detect::ProbeError;
+            match e {
+                ProbeError::TooManyFrames { .. } => {
+                    at!(CodecError::LimitExceeded(alloc::format!("{e}")))
+                }
+                ProbeError::Cancelled => at!(CodecError::Stopped(
+                    stop.check().err().unwrap_or(enough::StopReason::Cancelled),
+                )),
+                _ => at!(CodecError::from_codec(ImageFormat::Gif, e)),
+            }
+        })?;
+        info = info.with_source_encoding_details(probe);
+    }
+    if let Some(sequence) = gif_sequence(&info) {
+        info.sequence = sequence;
+    }
+    Ok(info)
+}
+
+fn gif_sequence(_info: &ImageInfo) -> Option<zencodec::ImageSequence> {
+    // One image descriptor can still carry an explicit repeat extension.
+    #[cfg(feature = "gif")]
+    if let Some(probe) = _info
+        .source_encoding_details()
+        .and_then(|d| d.codec_details::<zengif::detect::GifProbe>())
+        && (probe.is_animated || probe.frame_count == 1 && probe.repeat.is_some())
+    {
+        return Some(zencodec::ImageSequence::Animation {
+            frame_count: Some(probe.frame_count),
+            loop_count: Some(match probe.repeat {
+                Some(0) => 0,
+                Some(repeat) => u32::from(repeat) + 1,
+                None => 1,
             }),
             random_access: false,
-        };
+        });
     }
+    None
 }
 
 fn loop_count(info: &ImageInfo) -> Option<u32> {
@@ -403,8 +439,11 @@ pub(super) fn transcode<'a>(
     };
     limit(limits.check_output_size(data.len() as u64))?;
     check_stop(pulse)?;
-    let mut output_info = crate::from_bytes_with_registry(&data, &AllowedFormats::all())?;
-    classify_single_gif(&mut output_info);
+    let output_info = classify_gif(
+        &data,
+        crate::from_bytes_with_registry(&data, &AllowedFormats::all())?,
+        opts,
+    )?;
     if !output_info.sequence.is_animation()
         || output_info.sequence.count().is_some_and(|n| n != count)
         || (output_info.width, output_info.height) != (width, height)

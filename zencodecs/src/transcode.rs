@@ -464,8 +464,8 @@ pub fn transcode(
     // Use the existing probe for still metadata, with a retry at the
     // post-decode sequence check for codecs that only discover it there.
     let probed = match crate::info::from_bytes_with_registry(data, registry) {
-        Ok(mut info) => {
-            animation::classify_single_gif(&mut info);
+        Ok(info) => {
+            let info = animation::classify_gif(data, info, opts)?;
             if route_animation(&info, opts.animation)? {
                 return animation::transcode(data, build_decode, info, decision, opts, registry);
             }
@@ -855,8 +855,8 @@ pub fn transcode_to_quality(
     let source =
         crate::info::detect_format(data).ok_or_else(|| at!(CodecError::UnrecognizedFormat))?;
 
-    if let Ok(mut info) = crate::info::from_bytes_with_registry(data, registry) {
-        animation::classify_single_gif(&mut info);
+    if let Ok(info) = crate::info::from_bytes_with_registry(data, registry) {
+        let info = animation::classify_gif(data, info, opts)?;
         if !matches!(info.sequence, zencodec::ImageSequence::Single) {
             return Err(at!(CodecError::UnsupportedOperation {
                 format: source,
