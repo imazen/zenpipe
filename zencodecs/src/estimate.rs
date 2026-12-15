@@ -15,12 +15,18 @@ use zencodec::ImageFormat;
 
 pub use zencodec::estimate::{ComputeEnvironment, ImageCharacteristics, ResourceEstimate};
 
-/// Bytes of one decoded BGRA8/RGBA8 working frame for `image` — the exact,
-/// effort-independent memory term that dominates until codecs model their
-/// working set. Four bytes/pixel: the pipeline intermediate, independent of the
-/// source descriptor.
+/// Frame allowance with room for the RGBA8/BGRA8 intermediate or the
+/// wider layout described by `image`.
 pub(crate) fn frame_buffer_bytes(image: &ImageCharacteristics) -> u64 {
-    image.pixels().saturating_mul(4)
+    image
+        .pixels()
+        .saturating_mul(image.pixel_format().layout().bytes_per_pixel().max(4) as u64)
+}
+
+fn admission_peak(estimate: &ResourceEstimate, image: &ImageCharacteristics) -> u64 {
+    let estimated = estimate.peak_memory_bytes_est().unwrap_or(0);
+    let maximum = estimate.peak_memory_bytes_max().unwrap_or(0);
+    estimated.max(maximum).max(frame_buffer_bytes(image))
 }
 
 /// Estimate encode resources for `format` at `quality` **without encoding**.
@@ -194,22 +200,17 @@ pub fn peak_job_bytes(
 }
 
 /// Reject before running if the admission estimate for `estimate` over `image`
-/// exceeds `limits.max_memory_bytes`. Gates on the **est** (`peak_memory_bytes_est`)
-/// — the admission-safe upper bound the codecs are calibrated to never under-predict
-/// — which already includes the frame buffer the op holds (encode: the input frame;
-/// decode: the decoded output) per the zencodec convention (see
-/// [`ResourceEstimate::conservative`]). An unmodeled codec returns `unknown()`, so
-/// the exact frame buffer is the certain floor. Other `Limits` fields are unaffected;
-/// a no-op when `max_memory_bytes` is unset.
+/// exceeds `limits.max_memory_bytes`. Uses the larger of the codec's typical
+/// estimate and upper bound. Codec estimates include the frame the operation
+/// holds (encoder input or decoder output). For an unmodeled codec the frame
+/// size is the known floor.
 pub fn check_estimate_against_limits(
     estimate: &ResourceEstimate,
     image: &ImageCharacteristics,
     limits: &Limits,
 ) -> Result<()> {
     if let Some(max) = limits.max_memory_bytes {
-        let peak = estimate
-            .peak_memory_bytes_est()
-            .unwrap_or_else(|| frame_buffer_bytes(image));
+        let peak = admission_peak(estimate, image);
         if peak > max {
             return Err(whereat::at!(CodecError::LimitExceeded(alloc::format!(
                 "estimated peak memory {peak} bytes exceeds max_memory_bytes {max}"
@@ -275,13 +276,8 @@ fn estimate_fits(
         }
     }
     if let Some(limit) = budget.peak_mem_bytes {
-        // The est already includes the input frame (input + working, per the zencodec
-        // convention); for an unmodeled codec it's `unknown()`, so the exact frame
-        // buffer is the certain floor. Gate on the est (the admission value), not max.
         evaluated = true;
-        let peak = est
-            .peak_memory_bytes_est()
-            .unwrap_or_else(|| frame_buffer_bytes(image));
+        let peak = admission_peak(est, image);
         if peak > limit {
             return BudgetFit::Exceeds;
         }
@@ -427,6 +423,18 @@ mod tests {
             let est = estimate_encode(ImageFormat::Hdr, &q, None, &c, &env).unwrap();
             assert!(est.peak_memory_bytes_est().is_none());
         }
+    }
+
+    #[test]
+    fn limits_gate_honors_explicit_bound_and_wide_frame_floor() {
+        let image = ImageCharacteristics::new(64, 64, zenpixels::PixelFormat::RGBAF32_LINEAR);
+        let limit = Limits::none().with_max_memory(70_000);
+        let estimate = ResourceEstimate::new(65_536, 1).with_peak_memory_bytes_max(80_000);
+        assert!(check_estimate_against_limits(&estimate, &image, &limit).is_err());
+        let limit = Limits::none().with_max_memory(65_535);
+        assert!(
+            check_estimate_against_limits(&ResourceEstimate::unknown(), &image, &limit).is_err()
+        );
     }
 
     #[test]

@@ -890,9 +890,8 @@ impl<'a> EncodeRequest<'a> {
     ///
     /// Mirrors [`DecodeRequest::estimate`](crate::DecodeRequest::estimate) on the
     /// encode side: callers use it for admission control or effort planning before
-    /// committing pixels. `peak_memory_bytes_est()` is the admission-gating value
-    /// (a conservative upper bound calibrated never to under-predict); it already
-    /// includes the input frame the encoder holds, so callers must not add it again.
+    /// committing pixels. The peak includes the input frame the encoder holds.
+    /// Use `peak_memory_bytes_max()` when available for the conservative bound.
     pub fn estimate(
         &self,
         width: u32,
