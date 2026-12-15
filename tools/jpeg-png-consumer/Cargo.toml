@@ -20,5 +20,6 @@ zenpixels = ">=0.6.0, <0.7.0"
 zenpixels-convert = { version = ">=0.6.0, <0.7.0", features = ["cms-lcms"] }
 
 [patch.crates-io]
-zenpixels = { git = "https://github.com/imazen/zenpixels", rev = "9aee3cd440dfad007a4645d220fd53f6b29a460b" }
-zenpixels-convert = { git = "https://github.com/imazen/zenpixels", rev = "9aee3cd440dfad007a4645d220fd53f6b29a460b" }
+zenpixels = { git = "https://github.com/imazen/zenpixels", rev = "2576d5eddd59ce44c05923493ba21475421288f9" }
+zenpixels-convert = { git = "https://github.com/imazen/zenpixels", rev = "2576d5eddd59ce44c05923493ba21475421288f9" }
+zenpng = { git = "https://github.com/imazen/zenpng", rev = "960968da412633ebf7e5786e1a504983b9ca6c00" }

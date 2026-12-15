@@ -142,12 +142,12 @@ impl<'a> DecodeRequest<'a> {
     /// - [`GainMapRender::BaseOnly`] (default): decode the SDR base image only.
     /// - [`GainMapRender::ReconstructHdr`]: apply the gain map and return
     ///   reconstructed HDR pixels (a float pixel format) plus a content-light-level
-    ///   / mastering-display envelope on the output [`ImageInfo`]. Honored only by
-    ///   decoders that advertise HDR reconstruction — JPEG UltraHDR (`jpeg-ultrahdr`)
-    ///   and HEIC (`heic-decode`); other formats return
-    ///   [`CodecError::UnsupportedOperation`] rather than silently handing back
-    ///   an SDR buffer. Prefer the [`reconstruct_gain_map_hdr`](Self::reconstruct_gain_map_hdr)
-    ///   shorthand.
+    ///   / mastering-display envelope on the output [`ImageInfo`]. Honored by
+    ///   decoders that advertise HDR reconstruction — JPEG UltraHDR (`jpeg-ultrahdr`),
+    ///   HEIC (`heic-decode`), AVIF (`avif-decode`), and JXL (`jxl-decode`);
+    ///   other formats return [`CodecError::UnsupportedOperation`] rather than
+    ///   silently handing back an SDR buffer. Prefer the
+    ///   [`reconstruct_gain_map_hdr`](Self::reconstruct_gain_map_hdr) shorthand.
     /// - [`GainMapRender::Components`]: surface the gain map alongside the SDR base —
     ///   equivalent to [`with_gain_map_extraction(true)`](Self::with_gain_map_extraction).
     pub fn with_gain_map_render(mut self, render: GainMapRender) -> Self {
@@ -165,8 +165,8 @@ impl<'a> DecodeRequest<'a> {
     ///   right choice for targets that can't carry an orientation tag (PNG) or
     ///   for display-ready output.
     ///
-    /// Currently forwarded to JPEG, HEIC and AVIF decoders. Other adapters
-    /// do not yet forward this hint.
+    /// Forwarded to JPEG, WebP, AVIF, JXL, HEIC, and TIFF decoders. Other
+    /// formats have no orientation tag or do not yet forward this hint.
     pub fn with_orientation(mut self, hint: OrientationHint) -> Self {
         self.orientation = hint;
         self
@@ -181,9 +181,10 @@ impl<'a> DecodeRequest<'a> {
     /// headroom. The decoded [`DecodeOutput`] carries HDR pixels and a
     /// content-light-level / mastering-display envelope on its [`ImageInfo`].
     ///
-    /// Supported by JPEG UltraHDR (`jpeg-ultrahdr`) and HEIC (`heic-decode`);
-    /// other formats return [`CodecError::UnsupportedOperation`] until their
-    /// decoders advertise HDR reconstruction.
+    /// Supported by JPEG UltraHDR (`jpeg-ultrahdr`), HEIC (`heic-decode`),
+    /// AVIF (`avif-decode`), and JXL (`jxl-decode`); other formats return
+    /// [`CodecError::UnsupportedOperation`] until their decoders advertise
+    /// HDR reconstruction.
     pub fn reconstruct_gain_map_hdr(mut self, target_headroom: Option<f32>) -> Self {
         self.gain_map_render = GainMapRender::ReconstructHdr { target_headroom };
         self
@@ -546,11 +547,14 @@ impl<'a> DecodeRequest<'a> {
         let limits = self.limits.as_ref();
         let _ = (dp, limits); // Feature subsets may dispatch only through DecodeParams.
         // ReconstructHdr returns HDR pixels only from decoders that advertise the
-        // capability — JPEG UltraHDR and HEIC gain maps; every
+        // capability — JPEG UltraHDR, HEIC, AVIF, and JXL gain maps; every
         // other format errors here rather than silently returning an SDR buffer
         // mislabeled as HDR.
         if matches!(self.gain_map_render, GainMapRender::ReconstructHdr { .. })
-            && !matches!(format, ImageFormat::Jpeg | ImageFormat::Heic)
+            && !matches!(
+                format,
+                ImageFormat::Jpeg | ImageFormat::Heic | ImageFormat::Avif | ImageFormat::Jxl
+            )
         {
             return Err(at!(CodecError::UnsupportedOperation {
                 format,
@@ -575,19 +579,20 @@ impl<'a> DecodeRequest<'a> {
                 limits,
                 self.pulse,
                 dp,
+                self.orientation,
             ),
             Gif => "gif" => crate::codecs::gif::decode(self.data, limits, self.pulse, dp),
             Png => "png" => crate::codecs::png::decode(self.data, limits, self.pulse, dp),
             Avif => "avif-decode" => crate::codecs::avif_dec::decode(
-                self.data,
-                self.codec_config,
-                limits,
-                self.pulse,
-                dp,
-                self.extract_gain_map,
+                &self.decode_params(),
+                self.gain_map_render,
                 self.orientation,
             ),
-            Jxl => "jxl-decode" => crate::codecs::jxl_dec::decode(&self.decode_params()),
+            Jxl => "jxl-decode" => crate::codecs::jxl_dec::decode(
+                &self.decode_params(),
+                self.gain_map_render,
+                self.orientation,
+            ),
             Heic => "heic-decode" => crate::codecs::heic::decode(
                 self.data,
                 limits,
@@ -600,7 +605,13 @@ impl<'a> DecodeRequest<'a> {
             Pnm => "bitmaps" => crate::codecs::pnm::decode(self.data, limits, self.pulse, dp),
             Bmp => "bitmaps-bmp" => crate::codecs::bmp::decode(self.data, limits, self.pulse, dp),
             Farbfeld => "bitmaps" => crate::codecs::farbfeld::decode(self.data, limits, self.pulse, dp),
-            Tiff => "tiff" => crate::codecs::tiff::decode(self.data, limits, self.pulse, dp),
+            Tiff => "tiff" => crate::codecs::tiff::decode(
+                self.data,
+                limits,
+                self.pulse,
+                dp,
+                self.orientation,
+            ),
             Qoi => "bitmaps-qoi" => crate::codecs::qoi::decode(self.data, limits, self.pulse, dp),
             Tga => "bitmaps-tga" => crate::codecs::tga::decode(self.data, limits, self.pulse, dp),
             Hdr => "bitmaps-hdr" => crate::codecs::hdr::decode(self.data, limits, self.pulse, dp);

@@ -762,11 +762,11 @@ pub(crate) fn dyn_animation_frame_encoder(
     match format {
         #[cfg(feature = "gif")]
         ImageFormat::Gif => {
-            let mut config = zengif::GifEncoderConfig::new();
-            if let Some(cfg) = _params.codec_config.and_then(|c| c.gif_encoder.as_ref()) {
-                *config.inner_mut() = cfg.as_ref().clone();
-            }
-            build_ffe!(config)
+            build_ffe!(crate::codecs::gif::build_gif_encoding(
+                _params.quality,
+                _params.effort,
+                _params.codec_config,
+            ))
         }
 
         #[cfg(feature = "webp")]
