@@ -441,14 +441,17 @@ impl<'a> DecodeRequest<'a> {
     /// Cheaper than `decode_full_frame()` — only parses headers.
     pub fn probe(&self) -> Result<ImageInfo> {
         let format = self.resolve_format()?;
-        #[cfg(feature = "jxl-decode")]
-        let info = if format == ImageFormat::Jxl {
-            crate::info::probe_jxl(&self.decode_params())?
-        } else {
-            crate::info::probe_format(self.data, format, self.limits.as_ref())?
+        let info = match format {
+            #[cfg(feature = "jxl-decode")]
+            ImageFormat::Jxl => crate::info::probe_jxl(&self.decode_params())?,
+            #[cfg(feature = "avif-decode")]
+            ImageFormat::Avif => crate::codecs::avif_dec::probe_with_threading(
+                self.data,
+                self.limits.unwrap_or_default().threading(),
+                true,
+            )?,
+            _ => crate::info::probe_format(self.data, format, self.limits.as_ref())?,
         };
-        #[cfg(not(feature = "jxl-decode"))]
-        let info = crate::info::probe_format(self.data, format, self.limits.as_ref())?;
         if let Some(limits) = self.limits {
             limits
                 .check_image_info(&info)
@@ -497,13 +500,57 @@ impl<'a> DecodeRequest<'a> {
             let image = ImageCharacteristics::new(info.width, info.height, format);
             let estimate =
                 decoder.estimate_decode_resources(&image, &ComputeEnvironment::conservative());
+            let estimate = crate::estimate::jxl_reference_peak(estimate, &image);
+            let estimate = crate::estimate::with_runtime_peak(estimate, &image, 0);
             return Ok((image, estimate));
         }
         let info = self.probe()?;
-        // The pipeline decodes to a 4-byte RGBA8/BGRA8 frame; size the estimate to
-        // that intermediate (conservative for narrower native outputs).
-        let image =
-            ImageCharacteristics::new(info.width, info.height, zenpixels::PixelFormat::RGBA8_SRGB);
+        // Keep room for at least RGBA8, and use a wider frame when the
+        // header declares high-bit-depth samples.
+        let pixel_format = match info.source_color.bit_depth.unwrap_or(8) {
+            0..=8 => zenpixels::PixelFormat::RGBA8_SRGB,
+            9..=16 => zenpixels::PixelFormat::RGBA16_SRGB,
+            _ => zenpixels::PixelFormat::RGBAF32_LINEAR,
+        };
+        let image = ImageCharacteristics::new(info.width, info.height, pixel_format);
+        #[cfg(feature = "jpeg")]
+        if format == ImageFormat::Jpeg {
+            let estimate = crate::estimate::jpeg_decode_peak(
+                &image,
+                &ComputeEnvironment::conservative(),
+                info.source_color.channel_count.unwrap_or(4),
+            );
+            let estimate = crate::estimate::with_runtime_peak(estimate, &image, 1024 * 1024);
+            return Ok((image, estimate));
+        }
+        #[cfg(feature = "avif-decode")]
+        if format == ImageFormat::Avif {
+            #[cfg(feature = "std")]
+            let cores =
+                std::thread::available_parallelism().map_or(256, core::num::NonZeroUsize::get);
+            #[cfg(not(feature = "std"))]
+            let cores = 256;
+            let compute = ComputeEnvironment::conservative().with_cores(cores);
+            let threading = self.limits.unwrap_or_default().threading();
+            let custom = self
+                .codec_config
+                .is_some_and(|config| config.avif_decoder.is_some());
+            let coded = crate::codecs::avif_dec::probe_with_threading(self.data, threading, false)?;
+            let image = ImageCharacteristics::new(
+                info.width.max(coded.width),
+                info.height.max(coded.height),
+                image.pixel_format().clone(),
+            );
+            let estimate = crate::codecs::avif_dec::estimate(
+                &image,
+                &compute,
+                threading,
+                custom,
+                info.has_alpha,
+            );
+            let estimate = crate::estimate::with_runtime_peak(estimate, &image, 0);
+            return Ok((image, estimate));
+        }
         let est =
             crate::estimate::estimate_decode(format, &image, &ComputeEnvironment::conservative());
         Ok((image, est))

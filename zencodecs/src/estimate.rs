@@ -29,6 +29,60 @@ fn admission_peak(estimate: &ResourceEstimate, image: &ImageCharacteristics) -> 
     estimated.max(maximum).max(frame_buffer_bytes(image))
 }
 
+pub(crate) fn with_runtime_peak(
+    estimate: ResourceEstimate,
+    image: &ImageCharacteristics,
+    extra_runtime: u64,
+) -> ResourceEstimate {
+    if estimate.peak_memory_bytes_est().is_none() && estimate.peak_memory_bytes_max().is_none() {
+        return estimate;
+    }
+    // Cold Linux calls fault in code and allocator pages independently of
+    // the image dimensions. The small JPEG, WebP, GIF and bitmap witnesses
+    // used up to 955 KiB beyond their codec working-set bounds.
+    let cold_runtime = if cfg!(target_family = "wasm") {
+        0
+    } else {
+        1024 * 1024
+    };
+    let bound = admission_peak(&estimate, image)
+        .saturating_add(cold_runtime)
+        .saturating_add(extra_runtime);
+    estimate.with_peak_memory_bytes_max(bound)
+}
+
+#[cfg(feature = "jpeg")]
+pub(crate) fn jpeg_decode_peak(
+    image: &ImageCharacteristics,
+    compute: &ComputeEnvironment,
+    channels: u8,
+) -> ResourceEstimate {
+    use zencodec::decode::DecoderConfig as _;
+
+    let estimate = zenjpeg::JpegDecoderConfig::default().estimate_decode_resources(image, compute);
+    // Buffered paths hold padded i16 coefficients and f32 samples for each
+    // source component, plus native interleaved and converted output.
+    let padded_pixels = u64::from(image.width())
+        .next_multiple_of(32)
+        .saturating_mul(u64::from(image.height()).next_multiple_of(32));
+    let planes = padded_pixels.saturating_mul(u64::from(channels.clamp(1, 4)) * (2 + 4));
+    let outputs = frame_buffer_bytes(image).saturating_mul(2);
+    let bound = admission_peak(&estimate, image).max(planes.saturating_add(outputs));
+    estimate.with_peak_memory_bytes_max(bound)
+}
+
+#[cfg(feature = "jxl-decode")]
+pub(crate) fn jxl_reference_peak(
+    estimate: ResourceEstimate,
+    image: &ImageCharacteristics,
+) -> ResourceEstimate {
+    // Patches and blending can retain four native reference frames. Each
+    // reference may hold three f32 color planes and one f32 alpha plane.
+    let references = image.pixels().saturating_mul(4 * 4 * 4);
+    let bound = admission_peak(&estimate, image).saturating_add(references);
+    estimate.with_peak_memory_bytes_max(bound)
+}
+
 #[cfg(feature = "bitmaps")]
 fn bitmap_encode_bound(
     estimate: ResourceEstimate,
@@ -94,7 +148,7 @@ pub fn estimate_encode(
     let _ = (q, e, codec_config, image, compute);
     // Each arm returns its own result, so a decode-only build (no arms) has no
     // unreachable success path.
-    match format {
+    let estimate = match format {
         #[cfg(feature = "jpeg")]
         ImageFormat::Jpeg => Ok(crate::codecs::jpeg::build_encoding(q, e, codec_config)
             .estimate_encode_resources(image, compute)),
@@ -214,7 +268,30 @@ pub fn estimate_encode(
             ))
         }
         _ => Err(whereat::at!(CodecError::UnsupportedFormat(format))),
-    }
+    }?;
+    let extra_runtime = match format {
+        // Parallel GIF quantization retains allocator pages across palette
+        // construction and row encoding. The 1024x768 streaming witness
+        // exceeded the live-allocation model by 3,495 KiB.
+        ImageFormat::Gif => 8 * 1024 * 1024,
+        // The 200x200 WebP witness needed up to 1,082 KiB beyond the
+        // codec estimate and shared cold-start allowance in 24 cold runs.
+        ImageFormat::WebP => 2 * 1024 * 1024,
+        // Small JPEG row encodes exceeded the shared startup allowance by
+        // up to 541 KiB in the conformance set.
+        ImageFormat::Jpeg => 1024 * 1024,
+        // Cold bitmap row sinks need extra runtime pages. The small BMP
+        // and farbfeld streaming cases exceeded the initial floor by
+        // up to 526 KiB.
+        ImageFormat::Bmp
+        | ImageFormat::Farbfeld
+        | ImageFormat::Hdr
+        | ImageFormat::Pnm
+        | ImageFormat::Qoi
+        | ImageFormat::Tga => 1024 * 1024,
+        _ => 0,
+    };
+    Ok(with_runtime_peak(estimate, image, extra_runtime))
 }
 
 /// Estimate decode resources for `format` **without decoding**, using a default
@@ -228,11 +305,9 @@ pub fn estimate_decode(
 ) -> ResourceEstimate {
     use zencodec::decode::DecoderConfig;
     let _ = (image, compute);
-    match format {
+    let estimate = match format {
         #[cfg(feature = "jpeg")]
-        ImageFormat::Jpeg => {
-            zenjpeg::JpegDecoderConfig::default().estimate_decode_resources(image, compute)
-        }
+        ImageFormat::Jpeg => jpeg_decode_peak(image, compute, 4),
         #[cfg(feature = "webp")]
         ImageFormat::WebP => zenwebp::zencodec::WebpDecoderConfig::default()
             .estimate_decode_resources(image, compute),
@@ -241,20 +316,31 @@ pub fn estimate_decode(
             zenpng::PngDecoderConfig::default().estimate_decode_resources(image, compute)
         }
         #[cfg(feature = "jxl-decode")]
-        ImageFormat::Jxl => {
-            zenjxl::JxlDecoderConfig::default().estimate_decode_resources(image, compute)
-        }
+        ImageFormat::Jxl => jxl_reference_peak(
+            zenjxl::JxlDecoderConfig::default().estimate_decode_resources(image, compute),
+            image,
+        ),
         #[cfg(feature = "gif")]
         ImageFormat::Gif => {
             zengif::GifDecoderConfig::default().estimate_decode_resources(image, compute)
         }
         #[cfg(feature = "avif-decode")]
-        ImageFormat::Avif => {
-            zenavif::AvifDecoderConfig::new().estimate_decode_resources(image, compute)
-        }
+        ImageFormat::Avif => crate::codecs::avif_dec::estimate(
+            image,
+            compute,
+            zencodec::ThreadingPolicy::Parallel,
+            false,
+            true,
+        ),
         #[cfg(feature = "heic-decode")]
         ImageFormat::Heic => {
-            heic::HeicDecoderConfig::new().estimate_decode_resources(image, compute)
+            let estimate = heic::HeicDecoderConfig::new().estimate_decode_resources(image, compute);
+            // The native model counts 4:2:0 planes and one output. Retain
+            // additional room for full-resolution chroma, HEVC block
+            // scratch, and an output canvas during strip conversion.
+            let codec_buffers = image.pixels().saturating_mul(16);
+            let bound = admission_peak(&estimate, image).saturating_add(codec_buffers);
+            estimate.with_peak_memory_bytes_max(bound)
         }
         #[cfg(feature = "bitmaps")]
         ImageFormat::Pnm => bitmap_decode_bound(
@@ -317,13 +403,25 @@ pub fn estimate_decode(
         ImageFormat::Tiff => {
             zentiff::codec::TiffDecoderCodecConfig::new().estimate_decode_resources(image, compute)
         }
+        #[cfg(feature = "jp2-decode")]
+        ImageFormat::Jp2 => {
+            zenjp2::Jp2DecoderConfig::new().estimate_decode_resources(image, compute)
+        }
         // SVG is a Custom format (zensvg's definition), matched by name like pdf.
         #[cfg(feature = "svg")]
         ImageFormat::Custom(def) if def.name == "svg" => {
             zensvg::SvgDecoderConfig::new().estimate_decode_resources(image, compute)
         }
         _ => ResourceEstimate::unknown(),
-    }
+    };
+    // The small HEIC conformance case C039 reached 7,004 KiB of cold
+    // incremental RSS, 5,471 KiB above the canvas and codec model.
+    let extra_runtime = match format {
+        ImageFormat::Heic => 6 * 1024 * 1024,
+        ImageFormat::Jpeg => 1024 * 1024,
+        _ => 0,
+    };
+    with_runtime_peak(estimate, image, extra_runtime)
 }
 
 /// Peak job memory, mirroring imageflow's gate:
@@ -578,6 +676,47 @@ mod tests {
         );
     }
 
+    #[test]
+    fn cold_runtime_is_added_to_a_known_working_set() {
+        let image = chars(8, 8);
+        let estimate = ResourceEstimate::new(512, 0).with_peak_memory_bytes_max(1024);
+        let actual = with_runtime_peak(estimate, &image, 0);
+        assert_eq!(actual.peak_memory_bytes_est(), Some(512));
+        assert_eq!(
+            actual.peak_memory_bytes_max(),
+            Some(
+                1024 + if cfg!(target_family = "wasm") {
+                    0
+                } else {
+                    1024 * 1024
+                }
+            )
+        );
+    }
+
+    #[cfg(all(feature = "avif-decode", not(target_family = "wasm")))]
+    #[test]
+    fn avif_decode_bound_tracks_native_workers() {
+        use zencodec::ThreadingPolicy::{Parallel, Sequential};
+
+        let image = chars(1024, 768);
+        let compute = ComputeEnvironment::conservative().with_cores(40);
+        let bound = |policy, custom| {
+            crate::codecs::avif_dec::estimate(&image, &compute, policy, custom, false)
+                .peak_memory_bytes_max()
+                .unwrap()
+        };
+        assert_eq!(bound(Sequential, false), bound(Sequential, true));
+        assert_eq!(
+            bound(Parallel, false) - bound(Sequential, false),
+            39 * 512 * 1024
+        );
+        assert_eq!(
+            bound(Parallel, true) - bound(Sequential, false),
+            255 * 512 * 1024
+        );
+    }
+
     #[cfg(feature = "bitmaps-bmp")]
     #[test]
     fn bmp_decode_bound_accounts_for_retained_native_rasters() {
@@ -702,6 +841,6 @@ mod pdf_tests {
         let env = ComputeEnvironment::conservative();
         let est = estimate_decode(ImageFormat::Custom(&zenpdf::PDF_FORMAT), &c, &env);
         let direct = zenpdf::PdfDecoderConfig::new().estimate_decode_resources(&c, &env);
-        assert_eq!(est, direct);
+        assert_eq!(est, with_runtime_peak(direct, &c, 0));
     }
 }

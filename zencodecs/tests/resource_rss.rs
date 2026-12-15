@@ -4,9 +4,13 @@
         feature = "avif-encode",
         feature = "bitmaps",
         feature = "gif-zenquant",
+        feature = "heic-decode",
         feature = "jpeg",
+        feature = "jp2-decode",
         feature = "jxl-encode",
+        feature = "pdf-decode",
         feature = "png",
+        feature = "svg",
         feature = "tiff",
         feature = "webp",
     )
@@ -73,8 +77,33 @@ fn assert_peak<T>(estimate: ResourceEstimate, run: impl FnOnce() -> T) {
     std::hint::black_box(result);
 }
 
-// A fresh process gives each path its own RSS high-water mark and allocator state.
+#[cfg(any(
+    feature = "avif-encode",
+    feature = "bitmaps",
+    feature = "gif-zenquant",
+    feature = "jpeg",
+    feature = "jxl-encode",
+    feature = "png",
+    feature = "tiff",
+    feature = "webp",
+))]
 fn exercise(test: &str, format: ImageFormat, modes: &[&str]) {
+    exercise_with_input(test, Some(format), modes, || {
+        EncodeRequest::new(format)
+            .with_quality(75.0)
+            .encode(fixture().as_view())
+            .unwrap()
+            .into_vec()
+    });
+}
+
+// A fresh process gives each path its own RSS high-water mark and allocator state.
+fn exercise_with_input(
+    test: &str,
+    format: Option<ImageFormat>,
+    modes: &[&str],
+    make_input: impl FnOnce() -> Vec<u8>,
+) {
     const MODE: &str = "ZENCODECS_RSS_TEST_MODE";
     if let Ok(mode) = std::env::var(MODE) {
         match mode.as_str() {
@@ -83,8 +112,8 @@ fn exercise(test: &str, format: ImageFormat, modes: &[&str]) {
                 io::stdin().read_to_end(&mut encoded).unwrap();
                 assert_decode(&encoded, mode == "decode-stream");
             }
-            "encode" => assert_encode(format, false),
-            "encode-stream" => assert_encode(format, true),
+            "encode" => assert_encode(format.unwrap(), false),
+            "encode-stream" => assert_encode(format.unwrap(), true),
             _ => panic!("unknown operation {mode}"),
         }
         return;
@@ -92,12 +121,7 @@ fn exercise(test: &str, format: ImageFormat, modes: &[&str]) {
     let encoded = modes
         .iter()
         .any(|mode| mode.starts_with("decode"))
-        .then(|| {
-            EncodeRequest::new(format)
-                .with_quality(75.0)
-                .encode(fixture().as_view())
-                .unwrap()
-        });
+        .then(make_input);
     for &mode in modes {
         let mut child = Command::new(std::env::current_exe().unwrap())
             .args(["--exact", test, "--nocapture"])
@@ -112,7 +136,7 @@ fn exercise(test: &str, format: ImageFormat, modes: &[&str]) {
                 .stdin
                 .take()
                 .unwrap()
-                .write_all(encoded.as_ref().unwrap().data())
+                .write_all(encoded.as_ref().unwrap())
                 .unwrap();
         }
         let child = child.wait_with_output().unwrap();
@@ -155,6 +179,8 @@ fn assert_decode(encoded: &[u8], stream: bool) {
     }
     let request = DecodeRequest::new(encoded);
     let estimate = request.estimate().unwrap();
+    let info = request.probe().unwrap();
+    let dimensions = (info.width, info.height);
     assert_peak(estimate, || {
         if stream {
             let mut sink = Sink {
@@ -162,10 +188,10 @@ fn assert_decode(encoded: &[u8], stream: bool) {
                 format: PixelFormat::RGB8_SRGB,
             };
             let info = request.push_decode(&mut sink).unwrap();
-            assert_eq!((info.width, info.height), (WIDTH, HEIGHT));
+            assert_eq!((info.width, info.height), dimensions);
         } else {
             let output = request.decode_full_frame().unwrap();
-            assert_eq!((output.width(), output.height()), (WIDTH, HEIGHT));
+            assert_eq!((output.width(), output.height()), dimensions);
             std::hint::black_box(output);
         }
     });
@@ -201,11 +227,64 @@ fn assert_encode(format: ImageFormat, stream: bool) {
 
 #[cfg(feature = "avif-encode")]
 #[test]
-fn avif_encode_is_within_the_peak_bound() {
-    exercise(
-        "avif_encode_is_within_the_peak_bound",
-        ImageFormat::Avif,
-        &["encode", "encode-stream"],
+fn avif_is_within_the_peak_bound() {
+    let modes = &[
+        "encode",
+        "encode-stream",
+        #[cfg(feature = "avif-decode")]
+        "decode",
+        #[cfg(feature = "avif-decode")]
+        "decode-stream",
+    ];
+    exercise("avif_is_within_the_peak_bound", ImageFormat::Avif, modes);
+}
+
+#[cfg(feature = "heic-decode")]
+#[test]
+fn heic_is_within_the_peak_bound() {
+    exercise_with_input(
+        "heic_is_within_the_peak_bound",
+        None,
+        &["decode", "decode-stream"],
+        || {
+            let path = codec_corpus::Corpus::new()
+                .unwrap()
+                .get("heic-conformance/valid/nokia-conformance/C039.heic")
+                .unwrap();
+            fs::read(path).unwrap()
+        },
+    );
+}
+
+#[cfg(feature = "jp2-decode")]
+#[test]
+fn jp2_is_within_the_peak_bound() {
+    exercise_with_input(
+        "jp2_is_within_the_peak_bound",
+        None,
+        &["decode", "decode-stream"],
+        || include_bytes!("fixtures/jp2/test.jp2").to_vec(),
+    );
+}
+
+#[cfg(feature = "pdf-decode")]
+#[test]
+fn pdf_is_within_the_peak_bound() {
+    exercise_with_input("pdf_is_within_the_peak_bound", None, &["decode"], || {
+        include_bytes!("images/test.pdf").to_vec()
+    });
+}
+
+#[cfg(feature = "svg")]
+#[test]
+fn svg_is_within_the_peak_bound() {
+    exercise_with_input(
+        "svg_is_within_the_peak_bound",
+        None,
+        &["decode", "decode-stream"],
+        || {
+            br#"<svg xmlns="http://www.w3.org/2000/svg" width="64" height="48"><rect width="64" height="48" fill="green"/></svg>"#.to_vec()
+        },
     );
 }
 
@@ -231,11 +310,11 @@ fn farbfeld_is_within_the_peak_bound() {
 
 #[cfg(feature = "gif-zenquant")]
 #[test]
-fn gif_decode_is_within_the_peak_bound() {
+fn gif_is_within_the_peak_bound() {
     exercise(
-        "gif_decode_is_within_the_peak_bound",
+        "gif_is_within_the_peak_bound",
         ImageFormat::Gif,
-        &["decode", "decode-stream"],
+        &["encode", "encode-stream", "decode", "decode-stream"],
     );
 }
 
@@ -261,12 +340,16 @@ fn jpeg_is_within_the_peak_bound() {
 
 #[cfg(feature = "jxl-encode")]
 #[test]
-fn jxl_encode_is_within_the_peak_bound() {
-    exercise(
-        "jxl_encode_is_within_the_peak_bound",
-        ImageFormat::Jxl,
-        &["encode", "encode-stream"],
-    );
+fn jxl_is_within_the_peak_bound() {
+    let modes = &[
+        "encode",
+        "encode-stream",
+        #[cfg(feature = "jxl-decode")]
+        "decode",
+        #[cfg(feature = "jxl-decode")]
+        "decode-stream",
+    ];
+    exercise("jxl_is_within_the_peak_bound", ImageFormat::Jxl, modes);
 }
 
 #[cfg(feature = "png")]
@@ -321,10 +404,10 @@ fn tiff_is_within_the_peak_bound() {
 
 #[cfg(feature = "webp")]
 #[test]
-fn webp_encode_is_within_the_peak_bound() {
+fn webp_is_within_the_peak_bound() {
     exercise(
-        "webp_encode_is_within_the_peak_bound",
+        "webp_is_within_the_peak_bound",
         ImageFormat::WebP,
-        &["encode", "encode-stream"],
+        &["encode", "encode-stream", "decode", "decode-stream"],
     );
 }
