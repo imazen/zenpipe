@@ -197,30 +197,28 @@ fn build_minimal_exif_with_orientation(value: u16) -> Vec<u8> {
     v
 }
 
-/// AVIF stores EXIF in an `Exif` container item. The whole metadata
-/// pipeline (zencodecs → zenavif → ravif → zenavif-serialize) does
-/// pass the bytes through, AND the encoded AVIF *does* contain the
-/// "Exif" 4-byte box type at the right place — so the item is
-/// emitted. But per ISO/IEC 23008-12 §A.2.1, the AVIF Exif item
-/// payload must begin with a 4-byte big-endian `tiff_header_offset`
-/// before the TIFF data. zenavif-serialize/lib.rs:515 writes the
-/// caller's bytes directly as the extent payload — no offset prefix
-/// — so zenavif-parse rejects the item with `InvalidData("EXIF
-/// offset exceeds item size")`, which surfaces as
-/// `extracted_meta.exif == None` after decode.
-///
-/// Tracked diagnostic in `avif_gainmap_diagnostic.rs`.
-/// Fix needs to land in zenavif-serialize (prepend `[0u8; 4]` to
-/// the extent payload) — out of scope for zencodecs alone.
+/// Preserving stored orientation retains the original EXIF Orientation tag.
 #[cfg(feature = "avif-encode")]
-#[ignore = "zenavif-serialize emits AVIF Exif item without tiff_header_offset prefix (ISO 23008-12 §A.2.1)"]
 #[test]
 fn avif_exif_round_trip_preserves_blob() {
-    let img = rgb8_image(32, 32);
+    use zencodec::{Orientation, OrientationHint, encode::EncodeOrientation};
+
+    let img = rgb8_image(32, 24);
     let exif = build_minimal_exif_with_orientation(6);
     let meta = Metadata::none().with_exif(exif.clone());
-    let bytes = encode_avif_with_meta(img.as_ref(), meta, 75.0);
-    let decoded = decode_full(&bytes);
+    let view = PixelView::from_imgref(img.as_ref(), ColorSpace::SRGB).unwrap();
+    let encoded = EncodeRequest::new(ImageFormat::Avif)
+        .with_quality(75.0)
+        .with_metadata(meta)
+        .with_orientation_mode(EncodeOrientation::PreserveStored)
+        .encode(view)
+        .unwrap();
+    let decoded = DecodeRequest::new(encoded.as_ref())
+        .with_orientation(OrientationHint::Preserve)
+        .decode_full_frame()
+        .unwrap();
+    assert_eq!((decoded.width(), decoded.height()), (32, 24));
+    assert_eq!(decoded.info().orientation, Orientation::Rotate90);
 
     // The Exif box payload may be re-wrapped by the encoder; what we
     // require is that *some* EXIF blob comes back, containing our
