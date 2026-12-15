@@ -325,8 +325,8 @@ zenwebp = { git = "https://github.com/imazen/zenwebp", rev = "8b53c49075b2ec6bc6
 zenpng = { git = "https://github.com/imazen/zenpng", rev = "960968da412633ebf7e5786e1a504983b9ca6c00" }
 tiff = { git = "https://github.com/lilith/image-tiff", rev = "10a3b6b2fa88eb5943525066a989ea9e64e644d5" }
 hayro-syntax = { git = "https://github.com/lilith/hayro", rev = "2ce50d0164878b8505e118f81dcb1d0367b26957" }
-zentiff = { git = "https://github.com/imazen/zenextras", rev = "97c76231b6e5f0427e428ff611e749b98ab291a7" }
-zenpdf = { git = "https://github.com/imazen/zenextras", rev = "97c76231b6e5f0427e428ff611e749b98ab291a7" }
+zentiff = { git = "https://github.com/imazen/zenextras", rev = "2c73c32b168e9ade393bfe22825985e87ebcee91" }
+zenpdf = { git = "https://github.com/imazen/zenextras", rev = "93be545ea342db98f6902441bd303d0792fef37d" }
 zenjxl = { git = "https://github.com/imazen/zenjxl", rev = "ab788bac3b026a8bf884ba0ebe6ee3047b8b88d7" }
 jxl-encoder = { git = "https://github.com/imazen/jxl-encoder", rev = "36286dfdea9bfe0486b7550dee70dcd2de6bf365" }
 zenjxl-decoder = { git = "https://github.com/imazen/zenjxl-decoder", rev = "f5dcf69d59b80fe185d58d0eab72319f47c3ddd2" }

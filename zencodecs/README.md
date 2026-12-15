@@ -170,6 +170,15 @@ with `CodecConfig::with_jxl_decoder` and `DecodeRequest::with_codec_config`.
 See the [JPEG XL decode limits](../README.md#jpeg-xl-decode-limits) and
 [buildable example](examples/jxl_level10.rs).
 
+## Transcoding selected pages
+
+Build a collection registry with `collection_codecs` and open a TIFF, HEIC,
+or PDF through `CodecSet::open_collection`, depending on the enabled codec
+features. Enumerate pages and children to get an `ImageId` from that opening.
+Pass one ID to `transcode_collection` with `CollectionTarget::still` to use
+the regular encoder. With the `tiff` feature, `CollectionTarget::Tiff` writes
+the selected IDs in order to one TIFF, including different page sizes.
+
 ## What this crate does
 
 - Format detection from magic bytes
