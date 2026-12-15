@@ -29,6 +29,40 @@ fn admission_peak(estimate: &ResourceEstimate, image: &ImageCharacteristics) -> 
     estimated.max(maximum).max(frame_buffer_bytes(image))
 }
 
+#[cfg(feature = "bitmaps")]
+fn bitmap_encode_bound(
+    estimate: ResourceEstimate,
+    image: &ImageCharacteristics,
+    file_bytes: u64,
+    staging_bytes: u64,
+) -> ResourceEstimate {
+    // The pipeline can retain its packed input, a conversion and a codec
+    // staging buffer together. Output can be kept by both the row encoder
+    // and its consumer, with an old allocation live when a Vec grows.
+    let bound = image
+        .uncompressed_frame_bytes()
+        .saturating_add(staging_bytes.saturating_mul(2))
+        .saturating_add(file_bytes.saturating_mul(6));
+    let bound = bound.max(admission_peak(&estimate, image));
+    estimate.with_peak_memory_bytes_max(bound)
+}
+
+#[cfg(feature = "bitmaps")]
+fn bitmap_decode_bound(
+    estimate: ResourceEstimate,
+    image: &ImageCharacteristics,
+    native_pixel_bytes: u64,
+    scratch_bytes: u64,
+) -> ResourceEstimate {
+    // The native decoder can retain its raster while copying into a PixelBuf
+    // and negotiating a different output layout. The existing model accounts
+    // for the output frame. Add both native rasters and variable scratch.
+    let bound = admission_peak(&estimate, image)
+        .saturating_add(image.pixels().saturating_mul(native_pixel_bytes * 2))
+        .saturating_add(scratch_bytes);
+    estimate.with_peak_memory_bytes_max(bound)
+}
+
 /// Estimate encode resources for `format` at `quality` **without encoding**.
 ///
 /// Builds the exact per-format encoder config that [`crate::dispatch`] would, so
@@ -49,7 +83,8 @@ pub fn estimate_encode(
         feature = "png",
         feature = "avif-encode",
         feature = "jxl-encode",
-        feature = "gif"
+        feature = "gif",
+        feature = "bitmaps"
     ))]
     use zencodec::encode::EncoderConfig;
     let q = Some(quality.quality);
@@ -91,11 +126,41 @@ pub fn estimate_encode(
         ImageFormat::Gif => Ok(crate::codecs::gif::build_gif_encoding(q, e, codec_config)
             .estimate_encode_resources(image, compute)),
         #[cfg(feature = "bitmaps")]
-        ImageFormat::Pnm => Ok(ResourceEstimate::unknown()),
+        ImageFormat::Pnm => {
+            let frame = image.pixels().saturating_mul(12);
+            // A PFM can hold three 32-bit channels; the binary PAM header
+            // needs at most 128 bytes even with ten-digit dimensions.
+            Ok(bitmap_encode_bound(
+                zenbitmaps::PnmEncoderConfig::new().estimate_encode_resources(image, compute),
+                image,
+                frame.saturating_add(128),
+                frame,
+            ))
+        }
         #[cfg(feature = "bitmaps-bmp")]
-        ImageFormat::Bmp => Ok(ResourceEstimate::unknown()),
+        ImageFormat::Bmp => {
+            let frame = image.pixels().saturating_mul(4);
+            // Keep DWORD-aligned file rows and room for the 256-entry palette.
+            let file = frame
+                .saturating_add(u64::from(image.height()) * 3)
+                .saturating_add(14 + 40 + 256 * 4);
+            Ok(bitmap_encode_bound(
+                zenbitmaps::BmpEncoderConfig::new().estimate_encode_resources(image, compute),
+                image,
+                file,
+                frame,
+            ))
+        }
         #[cfg(feature = "bitmaps")]
-        ImageFormat::Farbfeld => Ok(ResourceEstimate::unknown()),
+        ImageFormat::Farbfeld => {
+            let frame = image.pixels().saturating_mul(8);
+            Ok(bitmap_encode_bound(
+                zenbitmaps::FarbfeldEncoderConfig::new().estimate_encode_resources(image, compute),
+                image,
+                frame.saturating_add(16),
+                frame,
+            ))
+        }
         #[cfg(feature = "tiff")]
         ImageFormat::Tiff => Ok(crate::codecs::tiff::estimate_encoding(
             e,
@@ -104,11 +169,50 @@ pub fn estimate_encode(
             compute,
         )),
         #[cfg(feature = "bitmaps-qoi")]
-        ImageFormat::Qoi => Ok(ResourceEstimate::unknown()),
+        ImageFormat::Qoi => {
+            // Worst case is the five-byte RGBA opcode for each pixel. The
+            // row encoder also preallocates 64 KiB after its 14-byte header.
+            let file = image
+                .pixels()
+                .saturating_mul(5)
+                .saturating_add(14 + 8)
+                .max(14 + 64 * 1024);
+            Ok(bitmap_encode_bound(
+                zenbitmaps::QoiEncoderConfig::new().estimate_encode_resources(image, compute),
+                image,
+                file,
+                image.pixels().saturating_mul(4),
+            ))
+        }
         #[cfg(feature = "bitmaps-tga")]
-        ImageFormat::Tga => Ok(ResourceEstimate::unknown()),
+        ImageFormat::Tga => {
+            let frame = image.pixels().saturating_mul(4);
+            Ok(bitmap_encode_bound(
+                zenbitmaps::TgaEncoderConfig::new().estimate_encode_resources(image, compute),
+                image,
+                frame.saturating_add(18),
+                frame,
+            ))
+        }
         #[cfg(feature = "bitmaps-hdr")]
-        ImageFormat::Hdr => Ok(ResourceEstimate::unknown()),
+        ImageFormat::Hdr => {
+            // Four RGBE planes can each emit a literal-control byte per
+            // sample. Every RLE scanline also has its four-byte marker.
+            let file = image
+                .pixels()
+                .saturating_mul(8)
+                .saturating_add(u64::from(image.height()) * 4)
+                .saturating_add(64);
+            Ok(bitmap_encode_bound(
+                zenbitmaps::HdrEncoderConfig::new().estimate_encode_resources(image, compute),
+                image,
+                file,
+                image
+                    .pixels()
+                    .saturating_mul(12)
+                    .saturating_add(u64::from(image.width()) * 4),
+            ))
+        }
         _ => Err(whereat::at!(CodecError::UnsupportedFormat(format))),
     }
 }
@@ -152,20 +256,50 @@ pub fn estimate_decode(
         ImageFormat::Heic => {
             heic::HeicDecoderConfig::new().estimate_decode_resources(image, compute)
         }
+        #[cfg(feature = "bitmaps")]
+        ImageFormat::Pnm => bitmap_decode_bound(
+            zenbitmaps::PnmDecoderConfig::new().estimate_decode_resources(image, compute),
+            image,
+            16,
+            u64::from(image.width()) * 16,
+        ),
+        #[cfg(feature = "bitmaps")]
+        ImageFormat::Farbfeld => bitmap_decode_bound(
+            zenbitmaps::FarbfeldDecoderConfig::new().estimate_decode_resources(image, compute),
+            image,
+            8,
+            u64::from(image.width()) * 8,
+        ),
         #[cfg(feature = "bitmaps-bmp")]
-        ImageFormat::Bmp => {
-            let estimate =
-                zenbitmaps::BmpDecoderConfig::new().estimate_decode_resources(image, compute);
-            // The native decoder keeps a decoded raster while copying it
-            // into a PixelBuf. BMP can carry four 16-bit channels. Account
-            // for both native rasters and any further output negotiation.
-            let native_raster = image.pixels().saturating_mul(8);
-            let bound = estimate
-                .peak_memory_bytes_max()
-                .unwrap_or_else(|| frame_buffer_bytes(image))
-                .saturating_add(native_raster.saturating_mul(2));
-            estimate.with_peak_memory_bytes_max(bound)
-        }
+        ImageFormat::Bmp => bitmap_decode_bound(
+            zenbitmaps::BmpDecoderConfig::new().estimate_decode_resources(image, compute),
+            image,
+            8,
+            0,
+        ),
+        #[cfg(feature = "bitmaps-qoi")]
+        ImageFormat::Qoi => bitmap_decode_bound(
+            zenbitmaps::QoiDecoderConfig::new().estimate_decode_resources(image, compute),
+            image,
+            4,
+            u64::from(image.width()) * 4,
+        ),
+        #[cfg(feature = "bitmaps-tga")]
+        ImageFormat::Tga => bitmap_decode_bound(
+            zenbitmaps::TgaDecoderConfig::new().estimate_decode_resources(image, compute),
+            image,
+            4,
+            // The color-map count is a u16 and entries use up to four bytes.
+            u64::from(u16::MAX) * 4 + u64::from(image.width()) * 4,
+        ),
+        #[cfg(feature = "bitmaps-hdr")]
+        ImageFormat::Hdr => bitmap_decode_bound(
+            zenbitmaps::HdrDecoderConfig::new().estimate_decode_resources(image, compute),
+            image,
+            // The raw RGBF32 raster is promoted to RGBAF32 for PixelBuf.
+            16,
+            u64::from(image.width()) * 16,
+        ),
         #[cfg(feature = "pdf-decode")]
         // PDF is a `Custom` format (`zenpdf::PDF_FORMAT` has `image_format: None`,
         // so `ImageFormat::Custom(&PDF_FORMAT)` is what `detect_format`/
@@ -397,44 +531,38 @@ mod tests {
         assert!(estimate_encode(ImageFormat::Pnm, &q, None, &c, &env).is_err());
     }
 
+    #[cfg(any(feature = "bitmaps", feature = "tiff"))]
     #[test]
-    fn unmodeled_enabled_encoders_return_unknown_estimate() {
+    fn enabled_bitmap_and_tiff_formats_have_memory_bounds() {
         let c = chars(64, 64);
         let env = ComputeEnvironment::conservative();
         let q = QualityIntent::from_quality(75.0);
-        let _ = (&c, &env, &q);
-        #[cfg(feature = "bitmaps")]
-        for fmt in [ImageFormat::Pnm, ImageFormat::Farbfeld] {
-            let est = estimate_encode(fmt, &q, None, &c, &env).unwrap();
-            assert!(est.peak_memory_bytes_est().is_none(), "{fmt:?}");
-        }
-        #[cfg(feature = "bitmaps-bmp")]
-        {
-            let est = estimate_encode(ImageFormat::Bmp, &q, None, &c, &env).unwrap();
-            assert!(est.peak_memory_bytes_est().is_none());
-        }
-        #[cfg(feature = "tiff")]
-        {
-            let est = estimate_encode(ImageFormat::Tiff, &q, None, &c, &env).unwrap();
-            assert!(
-                est.peak_memory_bytes_est().is_some(),
-                "TIFF encoder now exposes calibrated memory estimates via zentiff"
-            );
-        }
-        #[cfg(feature = "bitmaps-qoi")]
-        {
-            let est = estimate_encode(ImageFormat::Qoi, &q, None, &c, &env).unwrap();
-            assert!(est.peak_memory_bytes_est().is_none());
-        }
-        #[cfg(feature = "bitmaps-tga")]
-        {
-            let est = estimate_encode(ImageFormat::Tga, &q, None, &c, &env).unwrap();
-            assert!(est.peak_memory_bytes_est().is_none());
-        }
-        #[cfg(feature = "bitmaps-hdr")]
-        {
-            let est = estimate_encode(ImageFormat::Hdr, &q, None, &c, &env).unwrap();
-            assert!(est.peak_memory_bytes_est().is_none());
+        let formats = [
+            #[cfg(feature = "bitmaps")]
+            ImageFormat::Pnm,
+            #[cfg(feature = "bitmaps")]
+            ImageFormat::Farbfeld,
+            #[cfg(feature = "bitmaps-bmp")]
+            ImageFormat::Bmp,
+            #[cfg(feature = "tiff")]
+            ImageFormat::Tiff,
+            #[cfg(feature = "bitmaps-qoi")]
+            ImageFormat::Qoi,
+            #[cfg(feature = "bitmaps-tga")]
+            ImageFormat::Tga,
+            #[cfg(feature = "bitmaps-hdr")]
+            ImageFormat::Hdr,
+        ];
+        for format in formats {
+            let encode = estimate_encode(format, &q, None, &c, &env).unwrap();
+            let decode = estimate_decode(format, &c, &env);
+            for estimate in [encode, decode] {
+                assert!(
+                    estimate.peak_memory_bytes_max().unwrap()
+                        >= estimate.peak_memory_bytes_est().unwrap(),
+                    "{format:?}"
+                );
+            }
         }
     }
 

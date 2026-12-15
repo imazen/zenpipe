@@ -459,12 +459,11 @@ impl<'a> DecodeRequest<'a> {
 
     /// Estimate decode peak memory + wall time **without decoding**.
     ///
-    /// Probes the header for dimensions, then queries the calibrated cross-codec
-    /// decode cost model. Returns [`ResourceEstimate::unknown`] only when the
-    /// format's decoder isn't compiled in. Use it for admission control: compare
-    /// the est against your budget before committing to the decode. The decode
-    /// path also enforces `Limits::max_memory_bytes` against this estimate
-    /// automatically (see [`with_limits`](Self::with_limits)).
+    /// Probes the header for dimensions and queries the codec's cost model.
+    /// Codecs without a model return [`ResourceEstimate::unknown`]. Use
+    /// `peak_memory_bytes_max()` when available for the conservative bound.
+    /// Full-frame decode checks the model and a frame-size floor against
+    /// `Limits::max_memory_bytes` before constructing the decoder.
     pub fn estimate(&self) -> Result<ResourceEstimate> {
         let format = self.resolve_format()?;
         Ok(self.decode_estimate(format)?.1)

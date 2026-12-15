@@ -2,7 +2,7 @@
     target_os = "linux",
     any(
         feature = "avif-encode",
-        feature = "bitmaps-bmp",
+        feature = "bitmaps",
         feature = "gif-zenquant",
         feature = "jpeg",
         feature = "jxl-encode",
@@ -211,11 +211,21 @@ fn avif_encode_is_within_the_peak_bound() {
 
 #[cfg(feature = "bitmaps-bmp")]
 #[test]
-fn bmp_decode_is_within_the_peak_bound() {
+fn bmp_is_within_the_peak_bound() {
     exercise(
-        "bmp_decode_is_within_the_peak_bound",
+        "bmp_is_within_the_peak_bound",
         ImageFormat::Bmp,
-        &["decode", "decode-stream"],
+        &["encode", "encode-stream", "decode", "decode-stream"],
+    );
+}
+
+#[cfg(feature = "bitmaps")]
+#[test]
+fn farbfeld_is_within_the_peak_bound() {
+    exercise(
+        "farbfeld_is_within_the_peak_bound",
+        ImageFormat::Farbfeld,
+        &["encode", "encode-stream", "decode", "decode-stream"],
     );
 }
 
@@ -226,6 +236,16 @@ fn gif_decode_is_within_the_peak_bound() {
         "gif_decode_is_within_the_peak_bound",
         ImageFormat::Gif,
         &["decode", "decode-stream"],
+    );
+}
+
+#[cfg(feature = "bitmaps-hdr")]
+#[test]
+fn hdr_is_within_the_peak_bound() {
+    exercise(
+        "hdr_is_within_the_peak_bound",
+        ImageFormat::Hdr,
+        &["encode", "encode-stream", "decode", "decode-stream"],
     );
 }
 
@@ -255,6 +275,36 @@ fn png_is_within_the_peak_bound() {
     exercise(
         "png_is_within_the_peak_bound",
         ImageFormat::Png,
+        &["encode", "encode-stream", "decode", "decode-stream"],
+    );
+}
+
+#[cfg(feature = "bitmaps")]
+#[test]
+fn pnm_is_within_the_peak_bound() {
+    exercise(
+        "pnm_is_within_the_peak_bound",
+        ImageFormat::Pnm,
+        &["encode", "encode-stream", "decode", "decode-stream"],
+    );
+}
+
+#[cfg(feature = "bitmaps-qoi")]
+#[test]
+fn qoi_is_within_the_peak_bound() {
+    exercise(
+        "qoi_is_within_the_peak_bound",
+        ImageFormat::Qoi,
+        &["encode", "encode-stream", "decode", "decode-stream"],
+    );
+}
+
+#[cfg(feature = "bitmaps-tga")]
+#[test]
+fn tga_is_within_the_peak_bound() {
+    exercise(
+        "tga_is_within_the_peak_bound",
+        ImageFormat::Tga,
         &["encode", "encode-stream", "decode", "decode-stream"],
     );
 }
