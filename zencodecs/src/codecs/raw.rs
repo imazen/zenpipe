@@ -98,8 +98,7 @@ pub(crate) fn extract_preview(data: &[u8]) -> Option<alloc::vec::Vec<u8>> {
     zenraw::exif::extract_dng_preview(data)
 }
 
-/// Read structured EXIF+DNG metadata from a RAW file using zenraw's
-/// kamadak-exif-based parser.
+/// Read structured EXIF and DNG metadata from a RAW file using zenraw.
 ///
 /// This returns zenraw's own `ExifMetadata` which includes DNG-specific
 /// fields (color matrices, white balance, calibration illuminants).
