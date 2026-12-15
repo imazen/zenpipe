@@ -6,25 +6,25 @@
 # impls omitted; re-export duplicates annotated `[also: path]`.
 # DO NOT EDIT BY HAND — commit regenerated changes with the code.
 #
-# files: zencodecs.txt 1752 lines (supported surface) | zencodecs.features.txt 296 added (features: all,jp2-decode,metadata,tonemap,checked-transcode-async) | zencodecs.internal.txt 69 lines (69 hidden + 0 excluded-feature)
+# files: zencodecs.txt 1788 lines (supported surface) | zencodecs.features.txt 296 added (features: all,jp2-decode,metadata,tonemap,checked-transcode-async) | zencodecs.internal.txt 71 lines (71 hidden + 0 excluded-feature)
 
 ## summary
 #
 #   pub modules                                20
-#   pub types (struct/enum/trait/alias)       201
+#   pub types (struct/enum/trait/alias)       203
 #   pub consts/statics                        110
-#   free functions                             48
+#   free functions                             50
 #   inherent methods                          543
-#   struct fields                             368
-#   enum variants                             423
+#   struct fields                             382
+#   enum variants                             442
 #   re-exports                                 60
-#   trait roster entries (type × trait)       414
+#   trait roster entries (type × trait)       421
 #   conditional trait impls (verbatim)          1
-#   auto-trait-complete types                  79
+#   auto-trait-complete types                  80
 #   auto-trait exceptions                      20
 #
 # per-module pub lines:
-#   (root)                          758
+#   (root)                          778
 #   bundles                          19
 #   codec_id                         34
 #   color                             3
@@ -42,9 +42,9 @@
 #   select                           38
 #   speed                            17
 #   trace                            48
-#   transcode                        81
+#   transcode                        98
 
-## items (1637 lines)
+## items (1672 lines)
 
 pub mod zencodecs
 pub use AnimationFrame
@@ -803,7 +803,22 @@ pub fn trace::SelectionTrace::push(&mut self, trace::SelectionStep)
 pub fn trace::SelectionTrace::steps(&self) -> &[trace::SelectionStep]
 pub mod transcode
 pub transcode::AnimationPolicy::FirstFrame
+pub transcode::AnimationPolicy::Preserve
 pub transcode::AnimationPolicy::Refuse
+pub transcode::AnimationRefusal::Color
+pub transcode::AnimationRefusal::GifPalette
+pub transcode::AnimationRefusal::GifPalette::frame: u32
+pub transcode::AnimationRefusal::LoopCount
+pub transcode::AnimationRefusal::LoopCount::plays: core::option::Option<u32>
+pub transcode::AnimationRefusal::PixelTransform
+pub transcode::AnimationRefusal::Pixels
+pub transcode::AnimationRefusal::Pixels::frame: u32
+pub transcode::AnimationRefusal::Route
+pub transcode::AnimationRefusal::Route::source_format: zencodec::format::ImageFormat
+pub transcode::AnimationRefusal::Sequence
+pub transcode::AnimationRefusal::Timing
+pub transcode::AnimationRefusal::Timing::duration: zencodec::animation::FrameDuration
+pub transcode::AnimationRefusal::Timing::frame: u32
 pub transcode::QualityTarget::Absolute(f32)
 pub transcode::QualityTarget::Relative(f32)
 pub fn transcode::QualityTarget::score(self) -> f32
@@ -854,7 +869,23 @@ pub AlphaPolicy::Preserve
 pub AlphaPolicy::RequireOpaque
 #[non_exhaustive] pub enum AnimationPolicy [also: transcode]
 pub AnimationPolicy::FirstFrame
+pub AnimationPolicy::Preserve
 pub AnimationPolicy::Refuse
+#[non_exhaustive] pub enum AnimationRefusal [also: transcode]
+pub AnimationRefusal::Color
+pub AnimationRefusal::GifPalette
+pub AnimationRefusal::GifPalette::frame: u32
+pub AnimationRefusal::LoopCount
+pub AnimationRefusal::LoopCount::plays: core::option::Option<u32>
+pub AnimationRefusal::PixelTransform
+pub AnimationRefusal::Pixels
+pub AnimationRefusal::Pixels::frame: u32
+pub AnimationRefusal::Route
+pub AnimationRefusal::Route::source_format: zencodec::format::ImageFormat
+pub AnimationRefusal::Sequence
+pub AnimationRefusal::Timing
+pub AnimationRefusal::Timing::duration: zencodec::animation::FrameDuration
+pub AnimationRefusal::Timing::frame: u32
 pub enum BoolKeep [also: intent]
 pub BoolKeep::False
 pub BoolKeep::Keep
@@ -868,6 +899,9 @@ pub ChromaSampling::Cs420
 pub ChromaSampling::Cs422
 pub ChromaSampling::Cs444
 #[non_exhaustive] pub enum CodecError
+pub CodecError::AnimationRefused
+pub CodecError::AnimationRefused::format: zencodec::format::ImageFormat
+pub CodecError::AnimationRefused::reason: AnimationRefusal
 pub CodecError::Codec
 pub CodecError::Codec::format: zencodec::format::ImageFormat
 pub CodecError::Codec::source: alloc::boxed::Box<(dyn core::error::Error + core::marker::Send + core::marker::Sync)>
@@ -1659,6 +1693,7 @@ pub fn decode_full_frame(&[u8], &AllowedFormats) -> Result<zencodec::output::Dec
 pub fn decode_gain_map_source(&zencodec::gainmap::GainMapSource, core::option::Option<&zencodec::limits::ResourceLimits>, how_far::pulse::SharedPulse, &AllowedFormats) -> Result<zencodec::gainmap::DecodedGainMap> [also: gainmap]
 pub fn decode_info(&[u8]) -> Result<zencodec::info::ImageInfo>
 pub fn decode_info_with_config(&[u8], core::option::Option<&config::CodecConfig>) -> Result<zencodec::info::ImageInfo>
+pub fn estimate_animation_transcode(zencodec::format::ImageFormat, &decision::FormatDecision, u64, &zencodec::estimate::ImageCharacteristics, &zencodec::estimate::ComputeEnvironment) -> Result<zencodec::estimate::ResourceEstimate> [also: transcode]
 pub fn estimate_decode(zencodec::format::ImageFormat, &zencodec::estimate::ImageCharacteristics, &zencodec::estimate::ComputeEnvironment) -> zencodec::estimate::ResourceEstimate [also: estimate]
 pub fn estimate_encode(zencodec::format::ImageFormat, &quality::QualityIntent, core::option::Option<&config::CodecConfig>, &zencodec::estimate::ImageCharacteristics, &zencodec::estimate::ComputeEnvironment) -> Result<zencodec::estimate::ResourceEstimate> [also: estimate]
 pub fn filter_metadata(&zencodec::metadata::Metadata, &zencodec::metadata::MetadataPolicy) -> zencodec::metadata::Metadata
@@ -1684,9 +1719,10 @@ pub type PrepareResult<T, L> = core::result::Result<T, engine::PrepareError<L>> 
 pub type Result<T> = core::result::Result<T, whereat::at::At<CodecError>>
 pub type TranscodeWriter<'a> = alloc::boxed::Box<(dyn core::ops::function::FnMut(&[u8]) -> core::result::Result<(), zencodec::sink::SinkError> + core::marker::Send + 'a)> [also: transcode]
 
-## trait impls (93 types)
+## trait impls (94 types)
 
 AllowedFormats: Clone, Copy, Debug, Default
+AnimationRefusal: Clone, Copy, Debug, Display, Eq, Error, PartialEq
 CodecError: Debug, Display, Error, From<enough::reason::StopReason>
 FormatSet: Clone, Copy, Debug, Default, Eq, PartialEq
 codec_id::CodecId: Clone, Copy, Debug, Display, Eq, Hash, PartialEq
@@ -1783,7 +1819,7 @@ impl<C> AnyEncoder for C where C: zencodec::traits::encoding::EncoderConfig, <<C
 
 ## auto traits
 
-79 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
+80 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
 CodecError: !RefUnwindSafe !UnwindSafe
 ConfiguredJob: !RefUnwindSafe !Send !Sync !UnwindSafe
 DecodeRequest<'a>: !RefUnwindSafe !UnwindSafe

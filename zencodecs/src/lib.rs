@@ -233,8 +233,9 @@ pub use select::ImageFacts;
 pub use select::{FormatPicker, select_format_from_intent, select_format_from_intent_with_picker};
 pub use trace::SelectionTrace;
 pub use transcode::{
-    AnimationPolicy, SupplementPolicy, SupplementSet, TranscodeColor, TranscodeOptions,
-    TranscodeOutput, TranscodeSink, TranscodeWriter,
+    AnimationPolicy, AnimationRefusal, SupplementPolicy, SupplementSet, TranscodeColor,
+    TranscodeOptions, TranscodeOutput, TranscodeSink, TranscodeWriter,
+    estimate_animation_transcode,
 };
 pub use zencodec::ImageFormat;
 pub use zencodec::Metadata;

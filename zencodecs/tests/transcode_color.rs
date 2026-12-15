@@ -194,7 +194,7 @@ fn sdr_conversion_with_bt2408_tone_map_policy_succeeds_for_hdr() {
 }
 
 #[test]
-fn transcode_refuses_animation_by_default_and_allows_first_frame() {
+fn transcode_supports_explicit_refusal_and_first_frame_for_gif() {
     // Build a 2-frame animated GIF via EncodeRequest::animation_frame_encoder.
     let mut anim = EncodeRequest::new(ImageFormat::Gif)
         .with_loop_count(Some(2))
@@ -213,9 +213,9 @@ fn transcode_refuses_animation_by_default_and_allows_first_frame() {
     let decision = FormatDecision::for_format(ImageFormat::Png);
     let all = AllowedFormats::all();
 
-    // Default AnimationPolicy::Refuse must reject multi-frame input cleanly.
-    let err = transcode(&gif_bytes, &decision, &TranscodeOptions::default(), &all)
-        .expect_err("default transcode must refuse animated input");
+    let refuse = TranscodeOptions::new().with_animation(zencodecs::AnimationPolicy::Refuse);
+    let err = transcode(&gif_bytes, &decision, &refuse, &all)
+        .expect_err("Refuse must reject animated input");
     assert!(
         matches!(
             err.error(),
@@ -253,7 +253,7 @@ fn transcode_still_image_reports_single_source_sequence() {
 
 #[cfg(feature = "webp")]
 #[test]
-fn transcode_refuses_animated_webp_by_default_and_reports_sequence_on_first_frame() {
+fn transcode_supports_explicit_refusal_and_first_frame_for_webp() {
     let mut anim = EncodeRequest::new(ImageFormat::WebP)
         .with_loop_count(Some(0))
         .animation_frame_encoder(4, 4)
@@ -271,8 +271,9 @@ fn transcode_refuses_animated_webp_by_default_and_reports_sequence_on_first_fram
     let decision = FormatDecision::for_format(ImageFormat::Png);
     let all = AllowedFormats::all();
 
-    let err = transcode(&webp_bytes, &decision, &TranscodeOptions::default(), &all)
-        .expect_err("default transcode must refuse animated WebP");
+    let refuse = TranscodeOptions::new().with_animation(zencodecs::AnimationPolicy::Refuse);
+    let err = transcode(&webp_bytes, &decision, &refuse, &all)
+        .expect_err("Refuse must reject animated WebP");
     assert!(
         matches!(
             err.error(),
@@ -365,7 +366,7 @@ fn transcode_refuses_multi_page_tiff_by_default_and_reports_multi_on_first_frame
 
     let decision = FormatDecision::for_format(ImageFormat::Png);
 
-    // Default AnimationPolicy::Refuse must reject Multi containers rather than
+    // Default AnimationPolicy::Preserve must reject Multi containers rather than
     // silently dropping pages 2..N.
     let err = transcode(&tiff_bytes, &decision, &TranscodeOptions::default(), &all)
         .expect_err("default transcode must refuse multi-page TIFF");
@@ -434,4 +435,58 @@ fn transcode_does_not_refuse_single_image_with_gain_map_supplement() {
     )
     .expect("supplement-bearing Single image must not be refused as a sequence");
     assert_eq!(out.source_sequence, zencodec::ImageSequence::Single);
+}
+
+#[cfg(feature = "webp")]
+#[test]
+fn animation_keeps_embedded_icc_and_refuses_gif_without_color_conversion() {
+    let metadata = Metadata::none().with_icc(ADOBE_RGB.to_vec());
+    let format = PixelFormat::new(
+        SampleLayout::RGBA8,
+        ColorSpace::icc(
+            Arc::from(ADOBE_RGB),
+            3,
+            AlphaMode::Straight,
+            RenderingIntent::Perceptual,
+        ),
+    )
+    .unwrap();
+    let mut encoder = EncodeRequest::new(ImageFormat::Png)
+        .with_lossless(true)
+        .with_metadata(metadata)
+        .with_loop_count(Some(0))
+        .animation_frame_encoder(4, 4)
+        .unwrap();
+    let bytes = [51u8, 91, 63, 255].repeat(16);
+    let pixels = zenpixels::PixelView::new(&bytes, 4, 4, 16, &format).unwrap();
+    encoder
+        .push_frame_exact(pixels, FrameDuration::from_millis(40), None)
+        .unwrap();
+    let source = encoder.finish(None).unwrap().into_vec();
+    for target in [ImageFormat::Png, ImageFormat::WebP] {
+        let output = transcode(
+            &source,
+            &FormatDecision::for_format(target),
+            &TranscodeOptions::default(),
+            &AllowedFormats::all(),
+        )
+        .unwrap();
+        let info = zencodecs::from_bytes(&output.data).unwrap();
+        assert!(info.is_animation());
+        assert_eq!(info.source_color.icc_profile.as_deref(), Some(ADOBE_RGB));
+    }
+    let error = transcode(
+        &source,
+        &FormatDecision::for_format(ImageFormat::Gif),
+        &TranscodeOptions::default(),
+        &AllowedFormats::all(),
+    )
+    .unwrap_err();
+    assert!(matches!(
+        error.error(),
+        zencodecs::CodecError::AnimationRefused {
+            reason: zencodecs::AnimationRefusal::Color,
+            ..
+        }
+    ));
 }

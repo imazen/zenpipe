@@ -1,7 +1,15 @@
 # Proposal: Sequence & Animated Transcode API for `zencodecs::transcode()`
 
 Tracks: `imazen/zenpipe#111`
-Status: **Draft for review** — full animated transcode is intentionally not implemented yet.
+Status: **Decision recorded 2026-12-15.** The default is
+`AnimationPolicy::Preserve` on `transcode()`. It streams displayed frames with
+exact durations and play counts, returns a typed refusal when it cannot
+preserve an animation, and retains explicit `Refuse` and `FirstFrame` policies.
+See the [animation section](../README.md#animation) for the supported routes
+and the behavior of other entry points.
+
+The rest of this document records the original proposal and the behavior
+introduced by PR #144.
 
 ## Current Behavior (Stop-Gap Landed)
 

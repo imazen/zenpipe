@@ -19,6 +19,10 @@
 //! `push_rows()` implementation. That's the codec's concern, not the
 //! pipeline's.
 
+mod animation;
+
+pub use animation::{AnimationRefusal, estimate_animation_transcode};
+
 use alloc::boxed::Box;
 use alloc::vec::Vec;
 
@@ -43,11 +47,14 @@ use whereat::at;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum AnimationPolicy {
+    /// Preserve every displayed frame, exact timing, and the number of plays
+    /// for representable animations. Still images follow the still route.
+    #[default]
+    Preserve,
     /// Refuse any non-[`Single`](zencodec::ImageSequence::Single) sequence
     /// (both animations and multi-page/multi-image containers, plus any future
     /// sequence variants) with [`CodecError::UnsupportedOperation`] rather than
-    /// silently dropping frames or pages (default).
-    #[default]
+    /// silently dropping frames or pages.
     Refuse,
     /// Decode and transcode only the first displayed frame / primary image.
     ///
@@ -107,7 +114,7 @@ pub struct TranscodeOptions {
     /// Cancellation/progress pulse forwarded to decode and encode requests.
     pub pulse: Option<crate::SharedPulse>,
 
-    /// Policy for animated inputs (default: [`AnimationPolicy::Refuse`]).
+    /// Policy for animated inputs (default: [`AnimationPolicy::Preserve`]).
     pub animation: AnimationPolicy,
 
     /// Explicit HDR→SDR tone-mapping policy.
@@ -137,7 +144,7 @@ impl Default for TranscodeOptions {
             orientation: zencodec::OrientationHint::Preserve,
             limits: None,
             pulse: None,
-            animation: AnimationPolicy::Refuse,
+            animation: AnimationPolicy::Preserve,
             #[cfg(feature = "tonemap")]
             tone_map: None,
         }
@@ -198,7 +205,7 @@ impl TranscodeOptions {
         self
     }
 
-    /// Set animation handling policy (default: [`AnimationPolicy::Refuse`]).
+    /// Set animation handling policy (default: [`AnimationPolicy::Preserve`]).
     pub fn with_animation(mut self, animation: AnimationPolicy) -> Self {
         self.animation = animation;
         self
@@ -299,13 +306,10 @@ pub struct TranscodeOutput {
     pub mime_type: &'static str,
     /// Sequence kind reported by the source image.
     ///
-    /// [`ImageSequence::Single`](zencodec::ImageSequence::Single) for
-    /// single-frame inputs (including inputs carrying container supplements
-    /// like gain maps or thumbnails). When [`AnimationPolicy::FirstFrame`] is
-    /// used on an [`Animation`](zencodec::ImageSequence::Animation) or
-    /// [`Multi`](zencodec::ImageSequence::Multi) source, this carries the
-    /// source's sequence kind and known count (`Option<u32>`) so callers can
-    /// detect dropped frames or pages without guessing unknown counts.
+    /// A still reports [`ImageSequence::Single`](zencodec::ImageSequence::Single)
+    /// even when it carries supplements. An animation reports its sequence
+    /// even when it has only one frame. With [`AnimationPolicy::FirstFrame`],
+    /// the sequence identifies the source from which the frame or page came.
     pub source_sequence: zencodec::ImageSequence,
 }
 
@@ -322,12 +326,12 @@ fn refuse_non_single_sequence(info: &zencodec::ImageInfo) -> Result<()> {
         })),
         zencodec::ImageSequence::Multi { .. } => Err(at!(CodecError::UnsupportedOperation {
             format: info.format,
-            detail: "multi-image input refused by AnimationPolicy::Refuse; \
+            detail: "multi-image input requires collection selection; \
                      use AnimationPolicy::FirstFrame to transcode only the primary image",
         })),
         _ => Err(at!(CodecError::UnsupportedOperation {
             format: info.format,
-            detail: "non-single image sequence refused by AnimationPolicy::Refuse; \
+            detail: "unrecognized image sequence; \
                      use AnimationPolicy::FirstFrame to transcode only the primary image",
         })),
     }
@@ -396,14 +400,14 @@ fn composite_matte(buffer: zenpixels::PixelBuf, matte: [u8; 3]) -> Result<zenpix
 /// This is the primary transcode entry point. Metadata (EXIF, ICC, XMP)
 /// is roundtripped from the source unless overridden in `opts`.
 ///
-/// Non-single inputs (`ImageSequence::Animation`, `ImageSequence::Multi`, and
-/// any future non-`Single` sequence variants) are refused by default
-/// ([`AnimationPolicy::Refuse`]) so frames or pages are never silently dropped;
-/// opt in with [`AnimationPolicy::FirstFrame`] to transcode frame 0 / the
-/// primary image (with the source sequence reported on
-/// [`TranscodeOutput::source_sequence`]), or use
-/// [`EncodeRequest::animation_frame_encoder`](crate::EncodeRequest::animation_frame_encoder)
-/// to preserve animation.
+/// The default [`AnimationPolicy::Preserve`] transcodes each displayed frame
+/// with its exact duration and loop count. GIF, WebP, APNG, AVIF and JPEG XL
+/// are supported with the corresponding decode and encode features. WebP uses lossless encoding by
+/// default for animations. Set the decision's `lossless` hint to `"false"`
+/// or `"0"` to request lossy WebP with the decision's quality.
+/// Unrepresentable animations return [`CodecError::AnimationRefused`].
+/// [`AnimationPolicy::FirstFrame`] explicitly requests one still and reports
+/// the input sequence on [`TranscodeOutput::source_sequence`].
 ///
 /// # Example
 ///
@@ -431,28 +435,11 @@ pub fn transcode(
         pulse.check().map_err(|r| at!(CodecError::Stopped(r)))?;
     }
 
-    // Probe unconditionally before decode so multi-frame and multi-image inputs
-    // are caught up front under `AnimationPolicy::Refuse` (issue #111) and
-    // metadata is reused without probing twice.
-    let probed = match crate::info::from_bytes_with_registry(data, registry) {
-        Ok(info) => {
-            if opts.animation == AnimationPolicy::Refuse {
-                refuse_non_single_sequence(&info)?;
-            }
-            Some(info)
-        }
-        Err(e)
-            if matches!(
-                e.error(),
-                CodecError::DisabledFormat(_)
-                    | CodecError::UnrecognizedFormat
-                    | CodecError::UnsupportedFormat(_)
-            ) =>
-        {
-            return Err(e);
-        }
-        Err(_) => None,
-    };
+    if let Some(limits) = opts.limits {
+        limits
+            .check_input_size(data.len() as u64)
+            .map_err(|e| at!(CodecError::LimitExceeded(alloc::format!("{e}"))))?;
+    }
 
     // Determine whether we need gain map data from the decode side.
     let wants_gain_map = match opts.supplements {
@@ -474,6 +461,29 @@ pub fn transcode(
         req
     };
 
+    // Use the existing probe for still metadata, with a retry at the
+    // post-decode sequence check for codecs that only discover it there.
+    let probed = match crate::info::from_bytes_with_registry(data, registry) {
+        Ok(mut info) => {
+            animation::classify_single_gif(&mut info);
+            if route_animation(&info, opts.animation)? {
+                return animation::transcode(data, build_decode, info, decision, opts, registry);
+            }
+            Some(info)
+        }
+        Err(e)
+            if matches!(
+                e.error(),
+                CodecError::DisabledFormat(_)
+                    | CodecError::UnrecognizedFormat
+                    | CodecError::UnsupportedFormat(_)
+            ) =>
+        {
+            return Err(e);
+        }
+        Err(_) => None,
+    };
+
     // Step 1: Decode the source image (full materialization for now). When the
     // caller preserves supplements and the build has gain-map support, also
     // recover the decoded gain map so it can be re-embedded (passthrough) below.
@@ -491,8 +501,10 @@ pub fn transcode(
 
     // Second sequence check against the decoded ImageInfo (catches formats
     // whose header probe cannot determine frame/page count until decoding).
-    if opts.animation == AnimationPolicy::Refuse {
-        refuse_non_single_sequence(decoded.info())?;
+    if route_animation(decoded.info(), opts.animation)? {
+        let info = decoded.info().clone();
+        drop(decoded);
+        return animation::transcode(data, build_decode, info, decision, opts, registry);
     }
 
     // Record the source sequence for callers opting into `FirstFrame`. Prefer
@@ -678,6 +690,52 @@ pub fn transcode(
         buffer = composite_matte(buffer, matte)?;
     }
 
+    let request = encode_request(decision, opts, registry)
+        .with_metadata(metadata)
+        .with_cicp(src_cicp);
+
+    // Passthrough re-embed: carry the source gain map into the target container
+    // unchanged. `DecodedGainMap.gain_map` / `.metadata` are already exactly the
+    // types `GainMapSource::Precomputed` borrows (`ultrahdr_core::GainMap` and
+    // the `zencodec::GainMapParams` alias) — no conversion, no recomputation.
+    // A target encoder without gain-map support ignores it.
+    #[cfg(feature = "jpeg-ultrahdr")]
+    let request = if let Some(ref dgm) = gain_map {
+        request.with_gain_map(crate::gainmap::GainMapSource::Precomputed {
+            gain_map: &dgm.gain_map,
+            metadata: &dgm.metadata,
+        })
+    } else {
+        request
+    };
+
+    let encode_output = request.encode(buffer.as_view())?;
+
+    Ok(TranscodeOutput {
+        data: encode_output.into_vec(),
+        format,
+        mime_type: format.mime_type(),
+        source_sequence,
+    })
+}
+
+fn lossless_hint(decision: &FormatDecision) -> Option<bool> {
+    decision
+        .hints
+        .get("lossless")
+        .and_then(|s| match s.as_str() {
+            "true" | "1" => Some(true),
+            "false" | "0" => Some(false),
+            _ => None,
+        })
+}
+
+fn encode_request<'a>(
+    decision: &FormatDecision,
+    opts: &TranscodeOptions,
+    registry: &AllowedFormats,
+) -> crate::EncodeRequest<'a> {
+    let format = decision.format;
     // Resolve per-codec hint overrides from `decision.hints`.
     let quality = decision
         .hints
@@ -700,27 +758,12 @@ pub fn transcode(
             }
         })
         .or(decision.quality.effort);
-    let lossless = decision
-        .hints
-        .get("lossless")
-        .and_then(|s| match s.as_str() {
-            "true" | "1" => Some(true),
-            "false" | "0" => Some(false),
-            _ => None,
-        })
-        .unwrap_or(decision.lossless);
-
-    // Build the encode request from the decision + options
+    let lossless = lossless_hint(decision).unwrap_or(decision.lossless);
     let mut request = crate::EncodeRequest::new(format)
         .with_quality(quality)
-        .with_metadata(metadata)
         .with_metadata_policy(opts.metadata_policy)
-        .with_cicp(src_cicp)
-        .with_registry(*registry);
-
-    if lossless {
-        request = request.with_lossless(true);
-    }
+        .with_registry(*registry)
+        .with_lossless(lossless);
     if let Some(effort) = effort {
         request = request.with_effort(effort);
     }
@@ -735,27 +778,18 @@ pub fn transcode(
         request = request.with_tone_map_policy(policy);
     }
 
-    // Passthrough re-embed: carry the source gain map into the target container
-    // unchanged. `DecodedGainMap.gain_map` / `.metadata` are already exactly the
-    // types `GainMapSource::Precomputed` borrows (`ultrahdr_core::GainMap` and
-    // the `zencodec::GainMapParams` alias) — no conversion, no recomputation.
-    // A target encoder without gain-map support ignores it.
-    #[cfg(feature = "jpeg-ultrahdr")]
-    if let Some(ref dgm) = gain_map {
-        request = request.with_gain_map(crate::gainmap::GainMapSource::Precomputed {
-            gain_map: &dgm.gain_map,
-            metadata: &dgm.metadata,
-        });
+    request
+}
+
+fn route_animation(info: &zencodec::ImageInfo, policy: AnimationPolicy) -> Result<bool> {
+    match (policy, &info.sequence) {
+        (_, zencodec::ImageSequence::Single) | (AnimationPolicy::FirstFrame, _) => Ok(false),
+        (AnimationPolicy::Preserve, zencodec::ImageSequence::Animation { .. }) => Ok(true),
+        _ => {
+            refuse_non_single_sequence(info)?;
+            Ok(false)
+        }
     }
-
-    let encode_output = request.encode(buffer.as_view())?;
-
-    Ok(TranscodeOutput {
-        data: encode_output.into_vec(),
-        format,
-        mime_type: format.mime_type(),
-        source_sequence,
-    })
 }
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -804,6 +838,10 @@ impl QualityTarget {
 /// 2. **One-shot picker** otherwise — decode the source once, ask the dest codec's
 ///    learned picker for the knob that lands on `target`, and encode once. See
 ///    the `TRANSCODE-GRID.md` doc for the per-dest predictor.
+///
+/// Animation quality selection is unavailable. Animated and multi-image inputs
+/// are refused before coefficient reconstruction or the picker, regardless of
+/// [`TranscodeOptions::animation`]. Use [`transcode()`] for animation.
 pub fn transcode_to_quality(
     data: &[u8],
     target: ImageFormat,
@@ -816,6 +854,16 @@ pub fn transcode_to_quality(
     }
     let source =
         crate::info::detect_format(data).ok_or_else(|| at!(CodecError::UnrecognizedFormat))?;
+
+    if let Ok(mut info) = crate::info::from_bytes_with_registry(data, registry) {
+        animation::classify_single_gif(&mut info);
+        if !matches!(info.sequence, zencodec::ImageSequence::Single) {
+            return Err(at!(CodecError::UnsupportedOperation {
+                format: source,
+                detail: "quality selection requires a still image",
+            }));
+        }
+    }
 
     // 1. Coefficient-domain native paths — no pixel round-trip. These bypass
     // `DecodeRequest`/`EncodeRequest` entirely (raw byte-level recompression),

@@ -11,6 +11,8 @@ All notable changes to the zenpipe workspace are documented here, per crate.
 
 #### Added
 
+- `zencodecs::transcode()` preserves animation by default, with exact displayed frames for lossless targets, rational frame timing and loop counts. It reports typed refusals for unsupported targets, timing, palettes and other fidelity limits. `AnimationPolicy::FirstFrame` explicitly requests a still (#111).
+
 - Add Python bindings for image probing, decoding, encoding, transcoding and animation through `zencodecs` (#155).
 
 - JPEG XL Photo Studio in `tools/jxl-editor` saves editable raster and SVG layers in skippable boxes alongside a standard presentation. Its WebAssembly codec backend (`755b7a67`) supports relaxed SIMD and baseline workers.
