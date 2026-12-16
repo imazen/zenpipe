@@ -48,7 +48,7 @@ jobs:
           cargo test --locked
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked -p zencodecs --features cms --test color_adapt
-          cargo test --locked -p zencodecs --features jxl-encode,tiff,bitmaps-qoi,bitmaps-tga,bitmaps-hdr --test streamed_bytes
+          cargo test --locked -p zencodecs --features jpeg,png,jxl-encode,tiff,bitmaps-qoi,bitmaps-tga,bitmaps-hdr --test streamed_bytes
           cargo test --locked -p zencodecs --test explicit_jpeg_config
           cargo test --locked -p zencodecs --test animation_streamed_bytes
           cargo test --locked -p zencodecs --test strided_encode
@@ -81,14 +81,12 @@ jobs:
         cargo clippy -p zencodecs --no-default-features --all-targets -- -D warnings
         cargo clippy -p zeneditor --all-targets -- -D warnings
         cargo clippy -p zenfilters --all-targets -- -D warnings
-      # operation_matrix leaves out `tiff` (zentiff on zenextras main uses
-      # image-tiff's `encoder::DeflateLevel`, which the fork's main no longer
-      # has) and `avif-svt`/`avif-aom` (zenavif main does not build against
+      # operation_matrix leaves out `avif-svt`/`avif-aom` (zenavif main does not build against
       # the current zenav1-svt/zenav1-aom mains until zenavif#48/#49 land).
       test_extra_runs: |
         cargo test -p zencodecs --no-default-features --features std,cms,jpeg,png,checked-transcode-async --lib checked_transcode --locked
         cargo test -p zencodecs --no-default-features --features std,cms,jpeg,png,checked-transcode-async --test checked_transcode --locked
-        cargo test -p zencodecs --no-default-features --features std,cms,jpeg,png,webp,gif-zenquant,bitmaps-bmp,bitmaps-qoi,bitmaps-tga,bitmaps-hdr,jxl-encode,jxl-decode,avif-encode,avif-decode --test operation_matrix
+        cargo test -p zencodecs --no-default-features --features std,cms,jpeg,png,webp,gif-zenquant,bitmaps-bmp,bitmaps-qoi,bitmaps-tga,bitmaps-hdr,jxl-encode,jxl-decode,avif-encode,avif-decode,tiff --test operation_matrix
         cargo test -p zencodecs --no-default-features --features std,jpeg,png,webp,jxl-encode,avif-encode --test auto_format_effort
         cargo test -p zencodecs --no-default-features --features std,jpeg,png,webp,gif,jxl-decode,jxl-encode,avif-encode --lib select::
         cargo test -p zencodecs --no-default-features --features std,cms,jpeg,png,webp,gif-zenquant,avif-decode,avif-encode,jxl-decode,jxl-encode --test animation_avif_jxl --test animated_transcode --locked
@@ -217,7 +215,7 @@ jobs:
         run: cross test -p zencodecs --target i686-unknown-linux-gnu --no-default-features
 
       - name: Test codec operation routes on i686
-        run: cross test -p zencodecs --target i686-unknown-linux-gnu --no-default-features --features std,cms,jpeg,png,webp,gif-zenquant,bitmaps-bmp,bitmaps-qoi,bitmaps-tga,bitmaps-hdr,jxl-encode,jxl-decode,avif-encode,avif-decode --test operation_matrix
+        run: cross test -p zencodecs --target i686-unknown-linux-gnu --no-default-features --features std,cms,jpeg,png,webp,gif-zenquant,bitmaps-bmp,bitmaps-qoi,bitmaps-tga,bitmaps-hdr,jxl-encode,jxl-decode,avif-encode,avif-decode,tiff --test operation_matrix
 
   # AVIF decode coverage: pinned libavif HDR/gainmap fixtures, CICP metadata
   # conformance (#103 Display-P3 primaries), gain-map integration, and real

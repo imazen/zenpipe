@@ -943,17 +943,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "caf1079563223d5d59d83c85886a56e586cfd5c1a26292e971a0fa266531ac5a"
 
 [[package]]
-name = "fax"
-version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "70ed8646f3993cad0585c6669ffba6f7e5440a0bfb0a1f16600cae33ce7cf307"
-
-[[package]]
-name = "fax"
-version = "0.3.0"
-source = "git+https://github.com/pdf-rs/fax?rev=b05f0d3b347592233099dcd73519a2d3fe551841#b05f0d3b347592233099dcd73519a2d3fe551841"
-
-[[package]]
 name = "fd-lock"
 version = "4.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1229,6 +1218,7 @@ version = "2.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6ea2d84b969582b4b1864a92dc5d27cd2b77b622a8d79306834f1be5ba20d84b"
 dependencies = [
+ "bytemuck",
  "cfg-if",
  "crunchy",
  "zerocopy",
@@ -1598,7 +1588,7 @@ dependencies = [
  "ravif",
  "rayon",
  "rgb",
- "tiff 0.10.3",
+ "tiff",
  "zune-core 0.5.3",
  "zune-jpeg 0.5.15",
 ]
@@ -3479,27 +3469,12 @@ version = "0.10.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "af9605de7fee8d9551863fd692cce7637f548dbd9db9180fcc07ccc6d26c336f"
 dependencies = [
- "fax 0.2.7",
+ "fax",
  "flate2",
  "half",
  "quick-error",
  "weezl 0.1.12",
  "zune-jpeg 0.4.21",
-]
-
-[[package]]
-name = "tiff"
-version = "0.11.3"
-source = "git+https://github.com/lilith/image-tiff?rev=10a3b6b2fa88eb5943525066a989ea9e64e644d5#10a3b6b2fa88eb5943525066a989ea9e64e644d5"
-dependencies = [
- "fax 0.3.0 (registry+https://github.com/rust-lang/crates.io-index)",
- "flate2",
- "half",
- "lerc-rs",
- "lzma-rust2",
- "quick-error",
- "weezl 0.2.1",
- "zune-jpeg 0.5.15",
 ]
 
 [[package]]
@@ -5404,19 +5379,24 @@ dependencies = [
 
 [[package]]
 name = "zentiff"
-version = "0.1.2"
-source = "git+https://github.com/imazen/zenextras?rev=2c73c32b168e9ade393bfe22825985e87ebcee91#2c73c32b168e9ade393bfe22825985e87ebcee91"
+version = "0.2.0"
+source = "git+https://github.com/imazen/zentiff?rev=5945aab6b231acfbf72d84d6b0b535b0e5a414d1#5945aab6b231acfbf72d84d6b0b535b0e5a414d1"
 dependencies = [
  "bytemuck",
  "enough",
- "fax 0.3.0 (git+https://github.com/pdf-rs/fax?rev=b05f0d3b347592233099dcd73519a2d3fe551841)",
+ "flate2",
+ "half",
+ "lerc-rs",
+ "lzma-rust2",
+ "quick-error",
  "thiserror 2.0.21",
- "tiff 0.11.3",
+ "weezl 0.2.1",
  "whereat",
  "zencodec",
  "zenmeta",
  "zenpixels",
  "zenpixels-convert",
+ "zune-jpeg 0.5.15",
 ]
 
 [[package]]

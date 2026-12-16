@@ -947,11 +947,6 @@ version = "0.5.0"
 source = "git+https://github.com/imazen/jxl-encoder?rev=36286dfdea9bfe0486b7550dee70dcd2de6bf365#36286dfdea9bfe0486b7550dee70dcd2de6bf365"
 
 [[patch.unused]]
-name = "tiff"
-version = "0.11.3"
-source = "git+https://github.com/lilith/image-tiff?rev=10a3b6b2fa88eb5943525066a989ea9e64e644d5#10a3b6b2fa88eb5943525066a989ea9e64e644d5"
-
-[[patch.unused]]
 name = "zenanalyze-api"
 version = "0.1.1"
 source = "git+https://github.com/imazen/zenanalyze?rev=659e1b23156f5a19d3cc6aa244a680271a82c59b#659e1b23156f5a19d3cc6aa244a680271a82c59b"
@@ -1008,5 +1003,5 @@ source = "git+https://github.com/imazen/zensim?rev=f5f25c40734310bf7a8ea1e68aad6
 
 [[patch.unused]]
 name = "zentiff"
-version = "0.1.2"
-source = "git+https://github.com/imazen/zenextras?rev=2c73c32b168e9ade393bfe22825985e87ebcee91#2c73c32b168e9ade393bfe22825985e87ebcee91"
+version = "0.2.0"
+source = "git+https://github.com/imazen/zentiff?rev=5945aab6b231acfbf72d84d6b0b535b0e5a414d1#5945aab6b231acfbf72d84d6b0b535b0e5a414d1"
