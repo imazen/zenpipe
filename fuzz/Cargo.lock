@@ -934,12 +934,12 @@ source = "git+https://github.com/lilith/hayro?rev=2ce50d0164878b8505e118f81dcb1d
 [[patch.unused]]
 name = "imageflow_riapi"
 version = "0.1.0"
-source = "git+https://github.com/imazen/imageflow?rev=b23ff5f3fbdbd39d232148d8eddad85c8d922fa3#b23ff5f3fbdbd39d232148d8eddad85c8d922fa3"
+source = "git+https://github.com/imazen/imageflow?rev=28f838a177c31c7af2fcab06afbd079d5e8f3708#28f838a177c31c7af2fcab06afbd079d5e8f3708"
 
 [[patch.unused]]
 name = "imageflow_types"
 version = "0.1.0"
-source = "git+https://github.com/imazen/imageflow?rev=b23ff5f3fbdbd39d232148d8eddad85c8d922fa3#b23ff5f3fbdbd39d232148d8eddad85c8d922fa3"
+source = "git+https://github.com/imazen/imageflow?rev=28f838a177c31c7af2fcab06afbd079d5e8f3708#28f838a177c31c7af2fcab06afbd079d5e8f3708"
 
 [[patch.unused]]
 name = "jxl-encoder"
@@ -1004,4 +1004,4 @@ source = "git+https://github.com/imazen/zensim?rev=f5f25c40734310bf7a8ea1e68aad6
 [[patch.unused]]
 name = "zentiff"
 version = "0.2.0"
-source = "git+https://github.com/imazen/zentiff?rev=5945aab6b231acfbf72d84d6b0b535b0e5a414d1#5945aab6b231acfbf72d84d6b0b535b0e5a414d1"
+source = "git+https://github.com/imazen/zentiff?rev=c932e95b9c86b8a8b71d6c0aa29f1cdbfb0e31a1#c932e95b9c86b8a8b71d6c0aa29f1cdbfb0e31a1"
