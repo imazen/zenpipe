@@ -384,6 +384,23 @@ fn avif_hdr_fixture_decode_preserves_10bit_pixel_width() {
     // Verified empirically: zenavif returns SampleType::U16 for 10-bit sources.
 }
 
+#[cfg(feature = "avif-encode")]
+#[test]
+fn avif_16bit_lossless_falls_back_cleanly_under_automatic_svt_first() {
+    let pixels = vec![[1024u16, 32768u16, 65000u16]; 16 * 16];
+    let bytes: &[u8] = bytemuck::cast_slice(&pixels);
+    let fmt = zenpixels::PixelFormat::RGB16_SRGB;
+    let view = PixelView::new(bytes, 16, 16, 16 * 6, &fmt).expect("RGB16 PixelView");
+    let encoded = EncodeRequest::new(ImageFormat::Avif)
+        .with_lossless(true)
+        .encode(view)
+        .expect("16-bit lossless AVIF via automatic fallback");
+    let decoded = decode_full(encoded.data());
+    assert_eq!(decoded.info().width, 16);
+    assert_eq!(decoded.info().height, 16);
+    assert_eq!(decoded.info().format, ImageFormat::Avif);
+}
+
 // ─── Robustness ───────────────────────────────────────────────────────────
 
 #[cfg(feature = "jpeg-ultrahdr")]
