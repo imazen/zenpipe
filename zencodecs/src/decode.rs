@@ -42,6 +42,9 @@ pub struct DecodeRequest<'a> {
     /// Default: [`OrientationHint::Preserve`]. See
     /// [`with_orientation`](Self::with_orientation).
     orientation: OrientationHint,
+    /// Caller-provided custom decoder config (e.g. for `ImageFormat::Custom`
+    /// codecs such as `imij`, `#88`).
+    custom_decoder: Option<&'a dyn zencodec::decode::DynDecoderConfig>,
 }
 
 impl<'a> DecodeRequest<'a> {
@@ -61,7 +64,19 @@ impl<'a> DecodeRequest<'a> {
             extract_gain_map: false,
             gain_map_render: GainMapRender::BaseOnly,
             orientation: OrientationHint::Preserve,
+            custom_decoder: None,
         }
+    }
+
+    /// Supply a caller-provided [`DynDecoderConfig`](zencodec::decode::DynDecoderConfig)
+    /// for full-frame and push decodes (including `ImageFormat::Custom` formats
+    /// registered in [`AllowedFormats::with_registered_custom_decode`], `#88`).
+    pub fn with_custom_decoder(
+        mut self,
+        decoder: &'a dyn zencodec::decode::DynDecoderConfig,
+    ) -> Self {
+        self.custom_decoder = Some(decoder);
+        self
     }
 
     /// Override format auto-detection.
@@ -352,6 +367,26 @@ impl<'a> DecodeRequest<'a> {
         sink: &mut dyn zencodec::decode::DecodeRowSink,
     ) -> Result<zencodec::decode::OutputInfo> {
         let format = self.resolve_format()?;
+        if let Some(cfg) = self.custom_decoder {
+            if !cfg.formats().contains(&format) {
+                return Err(at!(CodecError::InvalidInput(alloc::format!(
+                    "custom decoder does not support requested format {format:?}"
+                ))));
+            }
+            let mut job = cfg.dyn_job();
+            job.set_pulse(self.pulse);
+            if let Some(lim) = self.limits {
+                job.set_limits(crate::limits::to_resource_limits(&lim));
+            }
+            job.set_orientation(self.orientation);
+            if let Some(dp) = self.decode_policy {
+                job.try_set_policy(dp)
+                    .map_err(|e| at!(CodecError::from_codec_boxed(format, e)))?;
+            }
+            return job
+                .push_decode(alloc::borrow::Cow::Borrowed(self.data), sink, &[])
+                .map_err(|e| at!(CodecError::from_codec_boxed(format, e)));
+        }
         crate::dyn_dispatch::dyn_push_decode(format, &self.decode_params(), sink)
     }
 
@@ -441,16 +476,30 @@ impl<'a> DecodeRequest<'a> {
     /// Cheaper than `decode_full_frame()` — only parses headers.
     pub fn probe(&self) -> Result<ImageInfo> {
         let format = self.resolve_format()?;
-        let info = match format {
-            #[cfg(feature = "jxl-decode")]
-            ImageFormat::Jxl => crate::info::probe_jxl(&self.decode_params())?,
-            #[cfg(feature = "avif-decode")]
-            ImageFormat::Avif => crate::codecs::avif_dec::probe_with_threading(
-                self.data,
-                self.limits.unwrap_or_default().threading(),
-                true,
-            )?,
-            _ => crate::info::probe_format(self.data, format, self.limits.as_ref())?,
+        let info = if let Some(cfg) = self.custom_decoder {
+            if !cfg.formats().contains(&format) {
+                return Err(at!(CodecError::InvalidInput(alloc::format!(
+                    "custom decoder does not support requested format {format:?}"
+                ))));
+            }
+            let mut job = cfg.dyn_job();
+            if let Some(lim) = self.limits {
+                job.set_limits(crate::limits::to_resource_limits(&lim));
+            }
+            job.probe(self.data)
+                .map_err(|e| at!(CodecError::from_codec_boxed(format, e)))?
+        } else {
+            match format {
+                #[cfg(feature = "jxl-decode")]
+                ImageFormat::Jxl => crate::info::probe_jxl(&self.decode_params())?,
+                #[cfg(feature = "avif-decode")]
+                ImageFormat::Avif => crate::codecs::avif_dec::probe_with_threading(
+                    self.data,
+                    self.limits.unwrap_or_default().threading(),
+                    true,
+                )?,
+                _ => crate::info::probe_format(self.data, format, self.limits.as_ref())?,
+            }
         };
         if let Some(limits) = self.limits {
             limits
@@ -587,6 +636,28 @@ impl<'a> DecodeRequest<'a> {
 
     /// Dispatch to format-specific decoder.
     fn decode_format(self, format: ImageFormat) -> Result<DecodeOutput> {
+        if let Some(cfg) = self.custom_decoder {
+            if !cfg.formats().contains(&format) {
+                return Err(at!(CodecError::InvalidInput(alloc::format!(
+                    "custom decoder does not support requested format {format:?}"
+                ))));
+            }
+            let mut job = cfg.dyn_job();
+            job.set_pulse(self.pulse);
+            if let Some(lim) = self.limits {
+                job.set_limits(crate::limits::to_resource_limits(&lim));
+            }
+            job.set_orientation(self.orientation);
+            if let Some(dp) = self.decode_policy {
+                job.try_set_policy(dp)
+                    .map_err(|e| at!(CodecError::from_codec_boxed(format, e)))?;
+            }
+            return job
+                .into_decoder(alloc::borrow::Cow::Borrowed(self.data), &[])
+                .map_err(|e| at!(CodecError::from_codec_boxed(format, e)))?
+                .decode()
+                .map_err(|e| at!(CodecError::from_codec_boxed(format, e)));
+        }
         // Pre-flight: reject over-budget decodes before constructing the decoder.
         self.check_decode_admission(format)?;
         let dp = self.decode_policy;

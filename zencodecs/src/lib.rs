@@ -170,16 +170,6 @@ pub mod quality;
 pub(crate) mod quality_calibration;
 mod registry;
 pub mod routing;
-#[cfg(any(
-    feature = "jpeg",
-    feature = "webp",
-    feature = "gif",
-    feature = "png",
-    feature = "avif-encode",
-    feature = "jxl-encode",
-    feature = "bitmaps",
-    feature = "tiff",
-))]
 mod row_contract;
 pub mod select;
 pub mod speed;
@@ -199,7 +189,7 @@ pub use codecs::jpeg::codec_config_for_preset as jpeg_codec_config_for_preset;
 pub use decision::FormatDecision;
 pub use decode::{DecodeOutput, DecodeRequest};
 pub use dispatch::DynStreamingEncoder;
-pub use dispatch::{AnyEncoder, ConfiguredJob, StreamingEncoder};
+pub use dispatch::{AnyEncoder, ConfiguredJob, CustomEncoderConfig, StreamingEncoder};
 pub use encode::{EncodeOutput, EncodeRequest};
 pub use engine::{
     AIM_SEED_REVISION, AlphaPolicy, ChromaPolicy, ChromaSampling, CodecOptions, Coding,

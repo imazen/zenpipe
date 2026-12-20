@@ -1,104 +1,59 @@
+//! Unified SIMD dispatch for zenfilters via `#[archmage::attune]` / `archmage::attuned!`
+//! and domain-checked `magemath 0.1.1`.
+
 use crate::blur::GaussianKernel;
 use crate::context::FilterContext;
 use zenpixels_convert::gamut::GamutMatrix;
 
-mod scalar;
-use scalar::*;
+mod blur_sharpen;
+mod fused;
+mod oklab;
+mod plane_ops;
 
-#[cfg(target_arch = "x86_64")]
-mod x86;
-#[cfg(target_arch = "x86_64")]
-use x86::*;
+use blur_sharpen::*;
+use fused::*;
+use oklab::*;
+use plane_ops::*;
 
-#[cfg(any(target_arch = "aarch64", target_arch = "wasm32"))]
-mod wide_simd;
+/// Domain-checked signed cube-root configuration for Oklab LMS conversion.
+///
+/// `CbrtfDomain::Bounded` covers `(-f32::MAX / 3.0, f32::MAX / 3.0)` (including
+/// tiny negative out-of-gamut LMS values), flushes subnormals to signed zero,
+/// and stays inline at the caller's SIMD tier (`Execution::Caller`).
+pub(crate) const CBRTF_OKLAB_LOWP: u128 = magemath::cbrtf::CbrtfOptions::new()
+    .domain(magemath::cbrtf::CbrtfDomain::Bounded)
+    .clamp_out_of_bounds()
+    .lowp()
+    .portability(magemath::Portability::BackendDependent)
+    .execution(magemath::Execution::Caller)
+    .bits();
 
-#[cfg(target_arch = "aarch64")]
-mod neon;
-#[cfg(target_arch = "aarch64")]
-use neon::*;
-
-#[cfg(target_arch = "wasm32")]
-mod wasm128;
-#[cfg(target_arch = "wasm32")]
-use wasm128::*;
-
-/// `self * a + b` on `f32x8`, rounded as `mul_add_relaxed` rounds:
-/// fused on x86-64 (FMA) and NEON (`vfmaq_f32`), multiply then add on the
-/// scalar backend and on WASM without `relaxed-simd`.
-#[cfg(any(
-    target_arch = "x86_64",
-    target_arch = "aarch64",
-    target_arch = "wasm32"
-))]
-pub(crate) trait MulAddCompat {
-    /// `self * a + b`, as `mul_add_relaxed` computes it.
-    fn mul_add_compat(self, a: Self, b: Self) -> Self;
-
-    /// Bit-exact 0.9.31 `pow_lowp_unchecked` body preserved until domain-checked
-    /// `magemath` profiles are qualified.
-    fn pow_lowp_unchecked_compat(self, exp: f32) -> Self;
-
-    /// Bit-exact 0.9.31 `cbrt_lowp` body preserved until domain-checked
-    /// `magemath` profiles are qualified.
-    fn cbrt_lowp_compat(self) -> Self;
-}
-
-#[cfg(any(
-    target_arch = "x86_64",
-    target_arch = "aarch64",
-    target_arch = "wasm32"
-))]
-impl<T: magetypes::simd::backends::F32x8Backend + magetypes::simd::backends::F32x8Convert>
-    MulAddCompat for magetypes::simd::generic::f32x8<T>
-{
-    #[inline(always)]
-    fn mul_add_compat(self, a: Self, b: Self) -> Self {
-        self.mul_add_relaxed(a, b)
-    }
-
-    #[inline(always)]
-    #[allow(
-        deprecated,
-        reason = "preserve bit-exact 0.9.31 polynomial bodies until domain-checked magemath profiles are qualified"
-    )]
-    fn pow_lowp_unchecked_compat(self, exp: f32) -> Self {
-        self.pow_lowp_unchecked(exp)
-    }
-
-    #[inline(always)]
-    #[allow(
-        deprecated,
-        reason = "preserve bit-exact 0.9.31 polynomial bodies until domain-checked magemath profiles are qualified"
-    )]
-    fn cbrt_lowp_compat(self) -> Self {
-        self.cbrt_lowp()
-    }
-}
+/// Domain-checked non-negative power configuration for contrast, sigmoid, and vibrance curves.
+pub(crate) const POWF_NONNEG_LOWP: u128 = magemath::powf::PowfOptions::new()
+    .domain(magemath::powf::PowfDomain::NonNegative)
+    .clamp_out_of_bounds()
+    .lowp()
+    .portability(magemath::Portability::BackendDependent)
+    .execution(magemath::Execution::Caller)
+    .bits();
 
 /// Dispatch: scale every element of a plane by a constant factor.
 pub(crate) fn scale_plane(plane: &mut [f32], factor: f32) {
-    archmage::incant!(scale_plane_impl(plane, factor), [v3, neon, wasm128, scalar]);
-}
-
-/// Dispatch: FUSED `p = p * factor + offset` over a plane, one pass.
-///
-/// `scale_plane` followed by `offset_plane` walks the plane TWICE, and each
-/// pass is a full read + write of the buffer. This does the same arithmetic in
-/// one pass. It is NOT an FMA — see the kernel — so every output bit matches
-/// the two-call sequence exactly.
-pub(crate) fn scale_offset_plane(plane: &mut [f32], factor: f32, offset: f32) {
-    archmage::incant!(
-        scale_offset_plane_impl(plane, factor, offset),
-        [v3, neon, wasm128, scalar]
+    archmage::attuned!(
+        scale_plane_tier(plane, factor),
+        [_v3, _neon, _wasm128, _scalar]
     );
 }
 
-/// Dispatch: FUSED `p = clamp(p * factor + offset, lo, hi)`, one pass.
-///
-/// levels.rs ran `scale_offset_plane` and then a separate scalar clamp loop —
-/// two passes over the plane. The clamp is NaN-preserving to match
-/// `f32::clamp` bit-for-bit; see the kernel.
+/// Dispatch: FUSED `p = p * factor + offset` over a plane, one pass (not FMA).
+pub(crate) fn scale_offset_plane(plane: &mut [f32], factor: f32, offset: f32) {
+    archmage::attuned!(
+        scale_offset_plane_tier(plane, factor, offset),
+        [_v3, _neon, _wasm128, _scalar]
+    );
+}
+
+/// Dispatch: FUSED `p = clamp(p * factor + offset, lo, hi)`, one pass (NaN-preserving).
 pub(crate) fn scale_offset_clamp_plane(
     plane: &mut [f32],
     factor: f32,
@@ -106,43 +61,41 @@ pub(crate) fn scale_offset_clamp_plane(
     lo: f32,
     hi: f32,
 ) {
-    archmage::incant!(
-        scale_offset_clamp_plane_impl(plane, factor, offset, lo, hi),
-        [v3, neon, wasm128, scalar]
+    archmage::attuned!(
+        scale_offset_clamp_plane_tier(plane, factor, offset, lo, hi),
+        [_v3, _neon, _wasm128, _scalar]
     );
 }
 
 /// Dispatch: add a constant to every element of a plane.
 pub(crate) fn offset_plane(plane: &mut [f32], offset: f32) {
-    archmage::incant!(
-        offset_plane_impl(plane, offset),
-        [v3, neon, wasm128, scalar]
+    archmage::attuned!(
+        offset_plane_tier(plane, offset),
+        [_v3, _neon, _wasm128, _scalar]
     );
 }
 
 /// Dispatch: power-curve contrast on a plane: `v = v^exp * scale` (v > 0).
 pub(crate) fn power_contrast_plane(plane: &mut [f32], exp: f32, scale: f32) {
-    archmage::incant!(
-        power_contrast_plane_impl(plane, exp, scale),
-        [v3, neon, wasm128, scalar]
+    archmage::attuned!(
+        power_contrast_plane_tier(plane, exp, scale),
+        [_v3, _neon, _wasm128, _scalar]
     );
 }
 
 /// Dispatch: sigmoid tone map on L plane.
-///
-/// Applies Schlick bias (if bias_a != 0) then generalized sigmoid `x^c / (x^c + (1-x)^c)`.
 pub(crate) fn sigmoid_tone_map_plane(plane: &mut [f32], contrast: f32, bias_a: f32) {
-    archmage::incant!(
-        sigmoid_tone_map_plane_impl(plane, contrast, bias_a),
-        [v3, neon, wasm128, scalar]
+    archmage::attuned!(
+        sigmoid_tone_map_plane_tier(plane, contrast, bias_a),
+        [_v3, _neon, _wasm128, _scalar]
     );
 }
 
 /// Dispatch: unsharp mask fuse: dst[i] = (src[i] + (src[i] - blurred[i]) * amount).max(0)
 pub(crate) fn unsharp_fuse(src: &[f32], blurred: &[f32], dst: &mut [f32], amount: f32) {
-    archmage::incant!(
-        unsharp_fuse_impl(src, blurred, dst, amount),
-        [v3, neon, wasm128, scalar]
+    archmage::attuned!(
+        unsharp_fuse_tier(src, blurred, dst, amount),
+        [_v3, _neon, _wasm128, _scalar]
     );
 }
 
@@ -155,9 +108,9 @@ pub(crate) fn gaussian_blur_plane_dispatch(
     kernel: &GaussianKernel,
     ctx: &mut FilterContext,
 ) {
-    archmage::incant!(
-        gaussian_blur_plane_impl(src, dst, width, height, kernel, ctx),
-        [v3, neon, wasm128, scalar]
+    archmage::attuned!(
+        gaussian_blur_plane_tier(src, dst, width, height, kernel, ctx),
+        [_v3, _neon, _wasm128, _scalar]
     );
 }
 
@@ -170,8 +123,8 @@ pub(crate) fn brilliance_apply(
     shadow_strength: f32,
     highlight_strength: f32,
 ) {
-    archmage::incant!(
-        brilliance_apply_impl(
+    archmage::attuned!(
+        brilliance_apply_tier(
             src_l,
             avg_l,
             dst_l,
@@ -179,13 +132,11 @@ pub(crate) fn brilliance_apply(
             shadow_strength,
             highlight_strength
         ),
-        [v3, neon, wasm128, scalar]
+        [_v3, _neon, _wasm128, _scalar]
     );
 }
 
 /// Dispatch: scatter interleaved linear RGB f32 to planar Oklab.
-///
-/// Alpha is handled separately by the caller (it's just a copy).
 pub(crate) fn scatter_oklab(
     src: &[f32],
     l: &mut [f32],
@@ -195,15 +146,13 @@ pub(crate) fn scatter_oklab(
     m1: &GamutMatrix,
     inv_white: f32,
 ) {
-    archmage::incant!(
-        scatter_oklab_impl(src, l, a, b, channels, m1, inv_white),
-        [v3, neon, wasm128, scalar]
+    archmage::attuned!(
+        scatter_oklab_tier(src, l, a, b, channels, m1, inv_white),
+        [_v3, _neon, _wasm128, _scalar]
     );
 }
 
 /// Dispatch: gather planar Oklab to interleaved linear RGB f32.
-///
-/// Alpha is handled separately by the caller.
 pub(crate) fn gather_oklab(
     l: &[f32],
     a: &[f32],
@@ -213,17 +162,13 @@ pub(crate) fn gather_oklab(
     m1_inv: &GamutMatrix,
     reference_white: f32,
 ) {
-    archmage::incant!(
-        gather_oklab_impl(l, a, b, dst, channels, m1_inv, reference_white),
-        [v3, neon, wasm128, scalar]
+    archmage::attuned!(
+        gather_oklab_tier(l, a, b, dst, channels, m1_inv, reference_white),
+        [_v3, _neon, _wasm128, _scalar]
     );
 }
 
 /// Dispatch: scatter interleaved sRGB u8 to planar Oklab (fused path).
-///
-/// Fuses sRGB→linear LUT with RGB→Oklab conversion in one SIMD pass,
-/// eliminating the intermediate linear f32 buffer.
-/// Alpha is handled separately by the caller.
 pub(crate) fn scatter_srgb_u8_to_oklab(
     src: &[u8],
     l: &mut [f32],
@@ -232,17 +177,13 @@ pub(crate) fn scatter_srgb_u8_to_oklab(
     channels: u32,
     m1: &GamutMatrix,
 ) {
-    archmage::incant!(
-        scatter_srgb_u8_to_oklab_impl(src, l, a, b, channels, m1),
-        [v3, neon, wasm128, scalar]
+    archmage::attuned!(
+        scatter_srgb_u8_to_oklab_tier(src, l, a, b, channels, m1),
+        [_v3, _neon, _wasm128, _scalar]
     );
 }
 
 /// Dispatch: gather planar Oklab to interleaved sRGB u8 (fused path).
-///
-/// Fuses Oklab→RGB conversion with linear→sRGB LUT in one SIMD pass,
-/// eliminating the intermediate linear f32 buffer.
-/// Alpha is handled separately by the caller.
 pub(crate) fn gather_oklab_to_srgb_u8(
     l: &[f32],
     a: &[f32],
@@ -251,72 +192,73 @@ pub(crate) fn gather_oklab_to_srgb_u8(
     channels: u32,
     m1_inv: &GamutMatrix,
 ) {
-    archmage::incant!(
-        gather_oklab_to_srgb_u8_impl(l, a, b, dst, channels, m1_inv),
-        [v3, neon, wasm128, scalar]
+    archmage::attuned!(
+        gather_oklab_to_srgb_u8_tier(l, a, b, dst, channels, m1_inv),
+        [_v3, _neon, _wasm128, _scalar]
     );
 }
 
 /// Dispatch: black point remap on a single plane.
 pub(crate) fn black_point_plane(plane: &mut [f32], bp: f32, inv_range: f32) {
-    archmage::incant!(
-        black_point_plane_impl(plane, bp, inv_range),
-        [v3, neon, wasm128, scalar]
+    archmage::attuned!(
+        black_point_plane_tier(plane, bp, inv_range),
+        [_v3, _neon, _wasm128, _scalar]
     );
 }
 
 /// Dispatch: 2D hue rotation on a/b planes.
 pub(crate) fn hue_rotate(a: &mut [f32], b: &mut [f32], cos_r: f32, sin_r: f32) {
-    archmage::incant!(
-        hue_rotate_impl(a, b, cos_r, sin_r),
-        [v3, neon, wasm128, scalar]
+    archmage::attuned!(
+        hue_rotate_tier(a, b, cos_r, sin_r),
+        [_v3, _neon, _wasm128, _scalar]
     );
 }
 
 /// Dispatch: highlights and shadows recovery on L plane.
 pub(crate) fn highlights_shadows(plane: &mut [f32], shadows: f32, highlights: f32) {
-    archmage::incant!(
-        highlights_shadows_impl(plane, shadows, highlights),
-        [v3, neon, wasm128, scalar]
+    archmage::attuned!(
+        highlights_shadows_tier(plane, shadows, highlights),
+        [_v3, _neon, _wasm128, _scalar]
     );
 }
 
 /// Dispatch: vibrance (smart saturation) on a/b planes.
 pub(crate) fn vibrance(a: &mut [f32], b: &mut [f32], amount: f32, protection: f32) {
-    archmage::incant!(
-        vibrance_impl(a, b, amount, protection),
-        [v3, neon, wasm128, scalar]
+    archmage::attuned!(
+        vibrance_tier(a, b, amount, protection),
+        [_v3, _neon, _wasm128, _scalar]
     );
 }
 
 /// Dispatch: subtract two planes. dst[i] = a[i] - b[i]
 pub(crate) fn subtract_planes(a: &[f32], b: &[f32], dst: &mut [f32]) {
-    archmage::incant!(subtract_planes_impl(a, b, dst), [v3, neon, wasm128, scalar]);
+    archmage::attuned!(
+        subtract_planes_tier(a, b, dst),
+        [_v3, _neon, _wasm128, _scalar]
+    );
 }
 
 /// Dispatch: square a plane. dst[i] = src[i] * src[i]
 pub(crate) fn square_plane(src: &[f32], dst: &mut [f32]) {
-    archmage::incant!(square_plane_impl(src, dst), [v3, neon, wasm128, scalar]);
+    archmage::attuned!(square_plane_tier(src, dst), [_v3, _neon, _wasm128, _scalar]);
 }
 
 /// Dispatch: wavelet soft-threshold and accumulate.
-/// result[i] += soft_threshold(current[i] - smooth[i], threshold)
 pub(crate) fn wavelet_threshold_accumulate(
     current: &[f32],
     smooth: &[f32],
     result: &mut [f32],
     threshold: f32,
 ) {
-    archmage::incant!(
-        wavelet_threshold_accumulate_impl(current, smooth, result, threshold),
-        [v3, neon, wasm128, scalar]
+    archmage::attuned!(
+        wavelet_threshold_accumulate_tier(current, smooth, result, threshold),
+        [_v3, _neon, _wasm128, _scalar]
     );
 }
 
 /// Dispatch: add two planes with clamping to zero.
-/// dst[i] = (a[i] + b[i]).max(0.0)
 pub(crate) fn add_clamped(a: &[f32], b: &[f32], dst: &mut [f32]) {
-    archmage::incant!(add_clamped_impl(a, b, dst), [v3, neon, wasm128, scalar]);
+    archmage::attuned!(add_clamped_tier(a, b, dst), [_v3, _neon, _wasm128, _scalar]);
 }
 
 /// Dispatch: adaptive sharpen per-pixel (detail extraction + energy gating).
@@ -329,8 +271,8 @@ pub(crate) fn adaptive_sharpen_apply(
     noise_floor: f32,
     masking_threshold: f32,
 ) {
-    archmage::incant!(
-        adaptive_sharpen_apply_impl(
+    archmage::attuned!(
+        adaptive_sharpen_apply_tier(
             l,
             detail,
             energy,
@@ -339,7 +281,7 @@ pub(crate) fn adaptive_sharpen_apply(
             noise_floor,
             masking_threshold
         ),
-        [v3, neon, wasm128, scalar]
+        [_v3, _neon, _wasm128, _scalar]
     );
 }
 
@@ -350,8 +292,8 @@ pub(crate) fn fused_adjust(
     b: &mut [f32],
     p: &crate::fused_params::FusedAdjustParams,
 ) {
-    archmage::incant!(
-        fused_adjust_impl(
+    archmage::attuned!(
+        fused_adjust_tier(
             l,
             a,
             b,
@@ -371,7 +313,7 @@ pub(crate) fn fused_adjust(
             p.vib_amount,
             p.vib_protection
         ),
-        [v3, neon, wasm128, scalar]
+        [_v3, _neon, _wasm128, _scalar]
     );
 }
 
@@ -387,8 +329,8 @@ pub(crate) fn fused_interleaved_adjust(
     reference_white: f32,
     p: &crate::fused_params::FusedAdjustParams,
 ) {
-    archmage::incant!(
-        fused_interleaved_adjust_impl(
+    archmage::attuned!(
+        fused_interleaved_adjust_tier(
             src,
             dst,
             channels,
@@ -412,30 +354,14 @@ pub(crate) fn fused_interleaved_adjust(
             p.vib_amount,
             p.vib_protection
         ),
-        [v3, neon, wasm128, scalar]
+        [_v3, _neon, _wasm128, _scalar]
     );
 }
 
 #[cfg(test)]
 mod scale_offset_fusion_gate {
     use alloc::vec::Vec;
-    /// The fused pass must equal `scale_plane` then `offset_plane`,
-    /// BIT-FOR-BIT.
-    ///
-    /// The risk is specifically FMA contraction. `(v*f)+o` as two roundings and
-    /// `v.mul_add(f, o)` as one give different bits for most inputs — the fused
-    /// form is *more* accurate, which is exactly why it is not acceptable here:
-    /// this fusion exists to remove a memory pass, not to change output. If a
-    /// future edit (or a compiler flag) contracts that expression, this fails.
-    /// The clamp-fused pass must equal `scale_offset_plane` then a scalar
-    /// `clamp` loop, BIT-FOR-BIT — INCLUDING for NaN.
-    ///
-    /// NaN is included because it is where a clamp can silently diverge:
-    /// `f32::clamp` returns NaN for NaN (both of its comparisons are false),
-    /// whereas an IEEE minNum/maxNum-based clamp returns `lo` or `hi`. On the
-    /// backends tested here magetypes' min/max happen to preserve NaN too — so
-    /// this test does NOT currently discriminate between the two forms — but
-    /// it pins the behaviour so a backend change cannot alter it unnoticed.
+
     #[test]
     fn fused_scale_offset_clamp_matches_two_passes() {
         let mut s = 0xC0FF_EE11u32;
@@ -480,8 +406,6 @@ mod scale_offset_fusion_gate {
     #[test]
     fn fused_scale_offset_matches_two_passes() {
         let mut s = 0x5EED_1234u32;
-        // Lengths straddle the 8-wide chunking so the scalar tail runs at every
-        // remainder, including 0.
         for n in [0usize, 1, 3, 7, 8, 9, 15, 16, 17, 31, 64, 1000] {
             let base: Vec<f32> = (0..n)
                 .map(|i| {
@@ -496,11 +420,11 @@ mod scale_offset_fusion_gate {
                 .collect();
             for &(f, o) in &[
                 (1.0f32, 0.0f32),
-                (-1.0, 1.0),  // invert.rs
-                (0.5, 0.25),  // levels.rs shape
-                (1.3, -0.15), // fused_adjust.rs shape
+                (-1.0, 1.0),
+                (0.5, 0.25),
+                (1.3, -0.15),
                 (1e-20, 1e20),
-                (3.0, 0.1), // f and o chosen so v*f+o is inexact
+                (3.0, 0.1),
             ] {
                 let mut fused = base.clone();
                 super::scale_offset_plane(&mut fused, f, o);
@@ -514,5 +438,27 @@ mod scale_offset_fusion_gate {
                 assert_eq!(a, b, "fused scale+offset diverges at n={n} f={f} o={o}");
             }
         }
+    }
+
+    #[test]
+    fn oklab_scatter_handles_negative_out_of_gamut_lms() {
+        // Out-of-gamut negative linear RGB values produce negative LMS components;
+        // verify magemath CbrtfDomain::Bounded handles them cleanly with no NaN.
+        let src: Vec<f32> = [-0.25, 0.5, 1.2, -0.05, 0.0, 0.0, 0.0, 1.0, 0.0]
+            .into_iter()
+            .cycle()
+            .take(16 * 3)
+            .collect();
+        let mut l = alloc::vec![0.0f32; 16];
+        let mut a = alloc::vec![0.0f32; 16];
+        let mut b = alloc::vec![0.0f32; 16];
+        let space =
+            zenpixels_convert::oklab::OklabSpace::for_primaries(zenpixels::Primaries::Bt709)
+                .unwrap();
+        let m1 = *space.rgb_to_lms();
+        super::scatter_oklab(&src, &mut l, &mut a, &mut b, 3, &m1, 1.0);
+        assert!(l.iter().all(|v| v.is_finite()));
+        assert!(a.iter().all(|v| v.is_finite()));
+        assert!(b.iter().all(|v| v.is_finite()));
     }
 }

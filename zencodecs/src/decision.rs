@@ -122,64 +122,12 @@ impl FormatDecision {
         !self.hints.is_empty()
     }
 
-    /// The JPEG quality, considering per-codec hint override.
+    /// Effective generic quality (0–100), honoring a `hints["quality"]` override
+    /// when present and valid, otherwise returning [`QualityIntent::quality`].
     ///
-    /// If `hints["quality"]` parses to a valid u8, use it.
-    /// Otherwise, use the calibration table value.
-    pub fn jpeg_quality(&self) -> u8 {
-        if let Some(q) = self.hints.get("quality")
-            && let Ok(v) = q.parse::<u8>()
-        {
-            return v;
-        }
-        self.quality.jpeg_quality()
-    }
-
-    /// The WebP quality, considering per-codec hint override.
-    pub fn webp_quality(&self) -> f32 {
-        if let Some(q) = self.hints.get("quality")
-            && let Ok(v) = q.parse::<f32>()
-        {
-            return v;
-        }
-        self.quality.webp_quality()
-    }
-
-    /// The JXL distance, considering per-codec hint override.
-    pub fn jxl_distance(&self) -> f32 {
-        if let Some(d) = self.hints.get("distance")
-            && let Ok(v) = d.parse::<f32>()
-        {
-            return v;
-        }
-        self.quality.jxl_distance()
-    }
-
-    /// The AVIF quality, considering per-codec hint override.
-    pub fn avif_quality(&self) -> f32 {
-        if let Some(q) = self.hints.get("quality")
-            && let Ok(v) = q.parse::<f32>()
-        {
-            return v;
-        }
-        self.quality.avif_quality()
-    }
-
-    /// The PNG quantization quality range (min, max), considering per-codec hint override.
-    pub fn png_quality_range(&self) -> (u8, u8) {
-        if let Some(q) = self.hints.get("quality")
-            && let Ok(v) = q.parse::<u8>()
-        {
-            // Single value: use as both min and max
-            return (v, v);
-        }
-        self.quality.png_quality_range()
-    }
-
-    /// The GIF quality (for quantization), considering per-codec hint override.
-    ///
-    /// Returns a generic 0-100 value used for quantizer quality settings.
-    pub fn gif_quality(&self) -> f32 {
+    /// Pass this value directly to codecs; each codec owns its own internal
+    /// quality calibration table (`#29`).
+    pub fn effective_quality(&self) -> f32 {
         if let Some(q) = self.hints.get("quality")
             && let Ok(v) = q.parse::<f32>()
         {
@@ -188,24 +136,22 @@ impl FormatDecision {
         self.quality.quality
     }
 
-    /// The JXL effort, considering per-codec hint override.
-    pub fn jxl_effort(&self) -> u8 {
+    /// Effective generic effort (higher = slower + better), honoring
+    /// `hints["effort"]` (or inverted `hints["speed"]` for AVIF) when present,
+    /// otherwise returning [`QualityIntent::effort`].
+    pub fn effective_effort(&self) -> Option<u32> {
         if let Some(e) = self.hints.get("effort")
-            && let Ok(v) = e.parse::<u8>()
+            && let Ok(v) = e.parse::<u32>()
         {
-            return v;
+            return Some(v);
         }
-        self.quality.jxl_effort()
-    }
-
-    /// The AVIF speed, considering per-codec hint override.
-    pub fn avif_speed(&self) -> u8 {
-        if let Some(s) = self.hints.get("speed")
-            && let Ok(v) = s.parse::<u8>()
+        if self.format == ImageFormat::Avif
+            && let Some(s) = self.hints.get("speed")
+            && let Ok(v) = s.parse::<u32>()
         {
-            return v;
+            return Some(10u32.saturating_sub(v));
         }
-        self.quality.avif_speed()
+        self.quality.effort
     }
 }
 
@@ -231,22 +177,7 @@ mod tests {
     }
 
     #[test]
-    fn hints_override_jpeg_quality() {
-        let mut hints = BTreeMap::new();
-        hints.insert("quality".into(), "75".into());
-        let decision = FormatDecision {
-            format: ImageFormat::Jpeg,
-            quality: QualityIntent::from_quality(73.0),
-            lossless: false,
-            hints,
-            matte: None,
-            trace: Vec::new(),
-        };
-        assert_eq!(decision.jpeg_quality(), 75);
-    }
-
-    #[test]
-    fn hints_override_webp_quality() {
+    fn hints_override_effective_quality() {
         let mut hints = BTreeMap::new();
         hints.insert("quality".into(), "80.5".into());
         let decision = FormatDecision {
@@ -257,26 +188,11 @@ mod tests {
             matte: None,
             trace: Vec::new(),
         };
-        assert!((decision.webp_quality() - 80.5).abs() < 0.01);
+        assert!((decision.effective_quality() - 80.5).abs() < 0.01);
     }
 
     #[test]
-    fn hints_override_jxl_distance() {
-        let mut hints = BTreeMap::new();
-        hints.insert("distance".into(), "1.5".into());
-        let decision = FormatDecision {
-            format: ImageFormat::Jxl,
-            quality: QualityIntent::from_quality(73.0),
-            lossless: false,
-            hints,
-            matte: None,
-            trace: Vec::new(),
-        };
-        assert!((decision.jxl_distance() - 1.5).abs() < 0.01);
-    }
-
-    #[test]
-    fn calibration_table_used_when_no_hint() {
+    fn effective_quality_falls_back_to_intent() {
         let decision = FormatDecision {
             format: ImageFormat::Jpeg,
             quality: QualityIntent::from_quality(73.0),
@@ -285,8 +201,7 @@ mod tests {
             matte: None,
             trace: Vec::new(),
         };
-        // From calibration table, generic 73 -> JPEG 73
-        assert_eq!(decision.jpeg_quality(), 73);
+        assert!((decision.effective_quality() - 73.0).abs() < 0.01);
     }
 
     #[test]
@@ -349,48 +264,7 @@ mod tests {
     }
 
     #[test]
-    fn hints_override_avif_quality() {
-        let mut hints = BTreeMap::new();
-        hints.insert("quality".into(), "65.0".into());
-        let decision = FormatDecision {
-            format: ImageFormat::Avif,
-            quality: QualityIntent::from_quality(73.0),
-            hints,
-            ..Default::default()
-        };
-        assert!((decision.avif_quality() - 65.0).abs() < 0.01);
-    }
-
-    #[test]
-    fn png_quality_range_from_calibration() {
-        let decision = FormatDecision::for_format_quality(ImageFormat::Png, 73.0);
-        let (min, max) = decision.png_quality_range();
-        assert_eq!(min, 50);
-        assert_eq!(max, 100);
-    }
-
-    #[test]
-    fn hints_override_png_quality() {
-        let mut hints = BTreeMap::new();
-        hints.insert("quality".into(), "80".into());
-        let decision = FormatDecision {
-            format: ImageFormat::Png,
-            hints,
-            ..Default::default()
-        };
-        let (min, max) = decision.png_quality_range();
-        assert_eq!(min, 80);
-        assert_eq!(max, 80);
-    }
-
-    #[test]
-    fn gif_quality_default() {
-        let decision = FormatDecision::for_format_quality(ImageFormat::Gif, 73.0);
-        assert!((decision.gif_quality() - 73.0).abs() < 0.01);
-    }
-
-    #[test]
-    fn hints_override_jxl_effort() {
+    fn hints_override_effort_and_avif_speed() {
         let mut hints = BTreeMap::new();
         hints.insert("effort".into(), "7".into());
         let decision = FormatDecision {
@@ -398,18 +272,15 @@ mod tests {
             hints,
             ..Default::default()
         };
-        assert_eq!(decision.jxl_effort(), 7);
-    }
+        assert_eq!(decision.effective_effort(), Some(7));
 
-    #[test]
-    fn hints_override_avif_speed() {
-        let mut hints = BTreeMap::new();
-        hints.insert("speed".into(), "4".into());
-        let decision = FormatDecision {
+        let mut avif_hints = BTreeMap::new();
+        avif_hints.insert("speed".into(), "4".into());
+        let avif_decision = FormatDecision {
             format: ImageFormat::Avif,
-            hints,
+            hints: avif_hints,
             ..Default::default()
         };
-        assert_eq!(decision.avif_speed(), 4);
+        assert_eq!(avif_decision.effective_effort(), Some(6));
     }
 }
