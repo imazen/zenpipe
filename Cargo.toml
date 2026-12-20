@@ -100,7 +100,7 @@ nodes-avif = ["zennode", "dep:zenavif", "zencodecs/avif-decode", "zencodecs/avif
 # AVIF backend + knob auto-tuning (`crate::avif_autotune`). OFF by default and
 # flips no default: a caller opts in by holding an `AvifAutotune`.
 avif-autotune = ["std", "dep:zenavif", "zenavif/auto-tune", "zenavif/encode", "zenavif/encode-imazen", "dep:almost-enough", "dep:imgref", "dep:rgb"]
-nodes-jxl = ["zennode", "dep:zenjxl", "zencodecs/jxl-decode"]
+nodes-jxl = ["zennode", "dep:zenjxl", "zencodecs/jxl-decode", "zencodecs/jxl-encode"]
 nodes-tiff = ["zennode", "dep:zentiff", "zencodecs/tiff"]
 nodes-bmp = ["zennode", "dep:zenbitmaps", "zencodecs/bitmaps-bmp"]
 # Geometry and resize nodes now live in zenpipe's own zennode_defs.

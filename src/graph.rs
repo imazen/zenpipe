@@ -59,9 +59,305 @@ use crate::ops::RowConverterOp;
 #[cfg(feature = "std")]
 use crate::sources::FilterSource;
 use crate::sources::{
-    CanvasFill, CompositeSource, CropSource, EdgeReplicateSource, ExpandCanvasSource, FlipHSource,
+    CanvasFill, CompositeSource, CropSource, EdgeReplicateSource, ExpandCanvasSource,
     MaterializedSource, ResizeSource, TransformSource,
 };
+
+/// Zero-copy [`Source`] wrapper that relabels strips to a compatible [`PixelFormat`]
+/// with identical byte layout (used to bracket `zenresize` for ICC profiles under
+/// `CmsMode::Preserve`).
+struct RelabelSource {
+    upstream: Box<dyn Source>,
+    format: PixelFormat,
+}
+
+impl RelabelSource {
+    fn new(upstream: Box<dyn Source>, format: PixelFormat) -> Self {
+        debug_assert_eq!(
+            upstream.format().layout().bytes_per_pixel(),
+            format.layout().bytes_per_pixel()
+        );
+        Self { upstream, format }
+    }
+}
+
+impl Source for RelabelSource {
+    fn next(&mut self) -> crate::PipeResult<Option<crate::Strip<'_>>> {
+        use crate::strip::BufferResultExt as _;
+        let Some(strip) = self.upstream.next()? else {
+            return Ok(None);
+        };
+        let relabeled = strip.with_format(&self.format).pipe_err()?;
+        Ok(Some(relabeled))
+    }
+
+    fn width(&self) -> u32 {
+        self.upstream.width()
+    }
+    fn height(&self) -> u32 {
+        self.upstream.height()
+    }
+    fn format(&self) -> PixelFormat {
+        self.format.clone()
+    }
+    fn color_origin(&self) -> Option<zenpixels::ColorOrigin> {
+        self.upstream.color_origin()
+    }
+}
+
+enum ResizeBracket {
+    None,
+    RelabelBack(PixelFormat),
+    #[cfg(feature = "std")]
+    ConvertBack(PixelFormat),
+}
+
+/// Negotiate the cheapest `zenresize 0.4`-native working format without
+/// narrowing bit depth (`U16`/`F32`) or wide-gamut primaries (`DisplayP3`,
+/// `Bt2020`, matrix+TRC ICC).
+fn negotiate_resize_format(
+    upstream: Box<dyn Source>,
+    reason: &'static str,
+    #[cfg(feature = "std")] tracer: &crate::trace::Tracer,
+) -> crate::PipeResult<(Box<dyn Source>, ResizeBracket)> {
+    let orig = upstream.format();
+    if crate::sources::is_zenresize_native(&orig) {
+        return Ok((upstream, ResizeBracket::None));
+    }
+
+    // Handle embedded ICC profiles (`CmsMode::Preserve`):
+    if let zenpixels::ColorSpace::Icc { profile, alpha, .. } = orig.color() {
+        let layout = orig.layout();
+        let layout_ok = layout.packing().is_full()
+            && matches!(
+                layout.sample(),
+                zenpixels::SampleType::U8 | zenpixels::SampleType::U16 | zenpixels::SampleType::F32
+            )
+            && matches!(
+                layout.order(),
+                zenpixels::ChannelOrder::Gray
+                    | zenpixels::ChannelOrder::Rgb
+                    | zenpixels::ChannelOrder::Bgr
+                    | zenpixels::ChannelOrder::Rgba
+                    | zenpixels::ChannelOrder::Bgra
+                    | zenpixels::ChannelOrder::Rgbx
+                    | zenpixels::ChannelOrder::Bgrx
+            );
+        if layout_ok {
+            // 1. Recognized matrix+TRC ICC (sRGB, Display-P3, BT.2020, etc.):
+            //    relabel zero-copy to its exact parametric space, resize, relabel back.
+            let parametric_color = if zenpixels::icc::IccIdentification::is_common_srgb(profile) {
+                Some(if layout.order().is_gray_family() {
+                    zenpixels::ColorSpace::gray(
+                        zenpixels::Transfer::Srgb,
+                        zenpixels::SignalRange::Full,
+                        *alpha,
+                        None,
+                    )
+                } else {
+                    zenpixels::ColorSpace::rgb(
+                        zenpixels::Primaries::Bt709,
+                        zenpixels::Transfer::Srgb,
+                        zenpixels::SignalRange::Full,
+                        *alpha,
+                        None,
+                    )
+                })
+            } else if let Some(id) = zenpixels::icc::IccIdentification::from_icc(profile)
+                && id.valid_use() == zenpixels::icc::IdentificationUse::MatrixTrcSubstitution
+                && (matches!(
+                    id.transfer(),
+                    zenpixels::Transfer::Linear
+                        | zenpixels::Transfer::Srgb
+                        | zenpixels::Transfer::Pq
+                        | zenpixels::Transfer::Hlg(zenpixels::HlgMode::Scene)
+                ) || id.transfer().is_bt709_curve())
+            {
+                if layout.order().is_gray_family() {
+                    Some(zenpixels::ColorSpace::gray(
+                        id.transfer(),
+                        zenpixels::SignalRange::Full,
+                        *alpha,
+                        orig.color().diffuse_white(),
+                    ))
+                } else if id.primaries() != zenpixels::Primaries::Unknown {
+                    Some(zenpixels::ColorSpace::rgb(
+                        id.primaries(),
+                        id.transfer(),
+                        zenpixels::SignalRange::Full,
+                        *alpha,
+                        orig.color().diffuse_white(),
+                    ))
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+
+            if let Some(color) = parametric_color
+                && let Ok(para_fmt) = PixelFormat::new(layout, color)
+                && crate::sources::is_zenresize_native(&para_fmt)
+            {
+                return Ok((
+                    Box::new(RelabelSource::new(upstream, para_fmt)),
+                    ResizeBracket::RelabelBack(orig),
+                ));
+            }
+
+            // 2. General bidirectional LUT ICC profile via Lcms -> wide-gamut BT.2020 linear F32 -> resize -> ICC.
+            //    BT.2020 encloses Display-P3, AdobeRGB, and sRGB without gamut clipping.
+            #[cfg(feature = "std")]
+            {
+                let wide_lin = format::RGBAF32_LINEAR
+                    .with_primaries(zenpixels::Primaries::Bt2020)
+                    .unwrap();
+                let to_lin =
+                    crate::ops::RowConverterOp::new(orig.clone(), wide_lin.clone()).is_some();
+                let from_lin =
+                    crate::ops::RowConverterOp::new(wide_lin.clone(), orig.clone()).is_some();
+                if to_lin && from_lin {
+                    let converted = ensure_fmt(upstream, wide_lin, reason, tracer)?;
+                    return Ok((converted, ResizeBracket::ConvertBack(orig)));
+                }
+            }
+
+            // 3. Opaque/synthetic ICC profile bytes (not parseable by CMS): preserve
+            //    encoded samples by resampling with sRGB (or linear for F32) and relabeling back.
+            let fallback_tf = if layout.sample() == zenpixels::SampleType::F32 {
+                zenpixels::Transfer::Linear
+            } else {
+                zenpixels::Transfer::Srgb
+            };
+            let fallback_color = if layout.order().is_gray_family() {
+                zenpixels::ColorSpace::gray(fallback_tf, zenpixels::SignalRange::Full, *alpha, None)
+            } else {
+                zenpixels::ColorSpace::rgb(
+                    zenpixels::Primaries::Bt709,
+                    fallback_tf,
+                    zenpixels::SignalRange::Full,
+                    *alpha,
+                    None,
+                )
+            };
+            if let Ok(para_fmt) = PixelFormat::new(layout, fallback_color)
+                && crate::sources::is_zenresize_native(&para_fmt)
+            {
+                return Ok((
+                    Box::new(RelabelSource::new(upstream, para_fmt)),
+                    ResizeBracket::RelabelBack(orig),
+                ));
+            }
+        }
+    }
+
+    // Minimal widening for formats outside zenresize's native domain (e.g. GrayA,
+    // F16, narrow range, bit-packed, Transfer::Unknown).
+    let sample = match orig.layout().sample() {
+        zenpixels::SampleType::U8 => zenpixels::SampleType::U8,
+        zenpixels::SampleType::U16 => zenpixels::SampleType::U16,
+        _ => zenpixels::SampleType::F32,
+    };
+    let order = match orig.layout().order() {
+        zenpixels::ChannelOrder::Gray => zenpixels::ChannelOrder::Gray,
+        zenpixels::ChannelOrder::Rgb | zenpixels::ChannelOrder::Bgr => orig.layout().order(),
+        zenpixels::ChannelOrder::Rgba
+        | zenpixels::ChannelOrder::Bgra
+        | zenpixels::ChannelOrder::Rgbx
+        | zenpixels::ChannelOrder::Bgrx => orig.layout().order(),
+        _ => zenpixels::ChannelOrder::Rgba,
+    };
+    let alpha = if order.has_alpha_slot() {
+        match orig.color().alpha() {
+            zenpixels::AlphaMode::None => zenpixels::AlphaMode::Opaque,
+            a => a,
+        }
+    } else {
+        zenpixels::AlphaMode::None
+    };
+    let transfer = match crate::format::effective_transfer(&orig) {
+        t @ (zenpixels::Transfer::Linear
+        | zenpixels::Transfer::Srgb
+        | zenpixels::Transfer::Pq
+        | zenpixels::Transfer::Hlg(zenpixels::HlgMode::Scene)) => t,
+        t if t.is_bt709_curve() => t,
+        _ => {
+            if sample == zenpixels::SampleType::F32 {
+                zenpixels::Transfer::Linear
+            } else {
+                zenpixels::Transfer::Srgb
+            }
+        }
+    };
+    let primaries = match crate::format::effective_primaries(&orig) {
+        zenpixels::Primaries::Unknown => zenpixels::Primaries::Bt709,
+        p => p,
+    };
+    let target_color = if order.is_gray_family() {
+        zenpixels::ColorSpace::gray(
+            transfer,
+            zenpixels::SignalRange::Full,
+            alpha,
+            orig.color().diffuse_white(),
+        )
+    } else {
+        zenpixels::ColorSpace::rgb(
+            primaries,
+            transfer,
+            zenpixels::SignalRange::Full,
+            alpha,
+            orig.color().diffuse_white(),
+        )
+    };
+    let target = PixelFormat::new(zenpixels::SampleLayout::new(sample, order), target_color)
+        .unwrap_or(format::RGBA8_SRGB);
+    let target = if crate::sources::is_zenresize_native(&target) {
+        target
+    } else {
+        format::RGBA8_SRGB
+    };
+    let converted = ensure_fmt(
+        upstream,
+        target,
+        reason,
+        #[cfg(feature = "std")]
+        tracer,
+    )?;
+    Ok((converted, ResizeBracket::None))
+}
+
+fn finish_resize_bracket(
+    source: Box<dyn Source>,
+    bracket: ResizeBracket,
+    #[cfg(feature = "std")] tracer: &crate::trace::Tracer,
+) -> crate::PipeResult<Box<dyn Source>> {
+    match bracket {
+        ResizeBracket::None => Ok(source),
+        ResizeBracket::RelabelBack(orig) => Ok(Box::new(RelabelSource::new(source, orig))),
+        #[cfg(feature = "std")]
+        ResizeBracket::ConvertBack(orig) => ensure_fmt(source, orig, "Resize(ICC restore)", tracer),
+    }
+}
+
+/// Linear RGBA F32 working format preserving upstream's RGB primaries and diffuse white.
+#[cfg(feature = "std")]
+fn linear_f32_for_upstream(fmt: &PixelFormat) -> PixelFormat {
+    let primaries = match crate::format::effective_primaries(fmt) {
+        zenpixels::Primaries::Unknown => zenpixels::Primaries::Bt709,
+        p => p,
+    };
+    PixelFormat::new(
+        zenpixels::SampleLayout::RGBAF32,
+        zenpixels::ColorSpace::rgb(
+            primaries,
+            zenpixels::Transfer::Linear,
+            zenpixels::SignalRange::Full,
+            zenpixels::AlphaMode::Straight,
+            fmt.color().diffuse_white(),
+        ),
+    )
+    .unwrap_or(format::RGBAF32_LINEAR)
+}
 
 /// Node identifier (index into the graph's node list).
 pub type NodeId = usize;
@@ -1895,31 +2191,35 @@ fn compile_layout(
     #[cfg(feature = "std")] tracer: &crate::trace::Tracer,
 ) -> crate::PipeResult<(Box<dyn Source>, Option<UpstreamMeta>)> {
     let meta = capture_meta(source.as_ref());
-    // Eight-bit sources tagged TransferFunction::Linear, which means
-    // gain-map sidecars (zenpipe#41), are resampled in their own domain:
-    // the working format keeps the Linear transfer, which zenresize maps
-    // to raw u8↔f32 with no gamma round-trip. Everything else works in
-    // sRGB, including linear f32 from a filter: narrowing that to linear
-    // u8 would crush the shadows.
-    let source_format = source.format();
-    let working = if crate::format::format_transfer(&source_format) == crate::Transfer::Linear
-        && source_format.layout().sample() == crate::SampleType::U8
-    {
-        format::RGBA8_LINEAR
-    } else {
-        format::RGBA8_SRGB
-    };
-    source = ensure_fmt(
-        source,
-        working.clone(),
-        "Layout",
-        #[cfg(feature = "std")]
-        tracer,
-    )?;
-
     // Split effects by where they run relative to the resize step.
     let (before_resize, mut after_resize): (Vec<_>, Vec<_>) =
         plan.effects.iter().cloned().partition(|e| e.before_resize);
+    let has_effects = !before_resize.is_empty() || !after_resize.is_empty();
+
+    let (negotiated, bracket) = if has_effects {
+        // EffectSource currently operates on 8-bit RGBA sRGB.
+        let s = ensure_fmt(
+            source,
+            format::RGBA8_SRGB,
+            "Layout(effects)",
+            #[cfg(feature = "std")]
+            tracer,
+        )?;
+        (s, ResizeBracket::None)
+    } else if plan.resize_is_identity {
+        // Exact identity layout (crop/orient/expand_canvas) is layout-polymorphic
+        // and needs no format conversion at all.
+        (source, ResizeBracket::None)
+    } else {
+        negotiate_resize_format(
+            source,
+            "Layout",
+            #[cfg(feature = "std")]
+            tracer,
+        )?
+    };
+    source = negotiated;
+    let working = source.format();
 
     // Apply pre-resize effects (e.g. deskew at native resolution).
     if !before_resize.is_empty() {
@@ -1965,10 +2265,35 @@ fn compile_layout(
     } else {
         let in_w = source.width();
         let in_h = source.height();
-        let resizer = crate::execute_layout::streaming_from_plan_batched(
-            in_w, in_h, &plan, working, filter, 16,
-        );
-        source = Box::new(ResizeSource::from_streaming(source, resizer, 16)?);
+        let post_orient = plan.remaining_orientation;
+        // zenresize's internal orient_buf is u8-only; for U16/F32 delegate post-resize
+        // orientation to our layout-polymorphic render_orientation_graph.
+        let external_orient =
+            working.layout().sample() != zenpixels::SampleType::U8 && !post_orient.is_identity();
+        if external_orient {
+            let mut resize_plan = plan.clone();
+            resize_plan.remaining_orientation = zenlayout::Orientation::Identity;
+            let config = crate::execute_layout::config_from_plan(
+                in_w,
+                in_h,
+                &resize_plan,
+                working.clone(),
+                filter,
+            );
+            let resizer = zenresize::StreamingResize::with_batch_hint(&config, 16);
+            source = Box::new(ResizeSource::from_streaming(source, resizer, 16)?);
+            source = crate::sources::render_orientation_graph(source, post_orient, 16)?;
+        } else {
+            let resizer = crate::execute_layout::streaming_from_plan_batched(
+                in_w,
+                in_h,
+                &plan,
+                working.clone(),
+                filter,
+                16,
+            );
+            source = Box::new(ResizeSource::from_streaming(source, resizer, 16)?);
+        }
 
         if !after_resize.is_empty() {
             source = Box::new(crate::sources::EffectSource::new(
@@ -1988,6 +2313,13 @@ fn compile_layout(
             )?);
         }
     }
+
+    source = finish_resize_bracket(
+        source,
+        bracket,
+        #[cfg(feature = "std")]
+        tracer,
+    )?;
 
     Ok((source, meta))
 }
@@ -2049,43 +2381,35 @@ fn compile_resize(
     #[cfg(feature = "std")] tracer: &crate::trace::Tracer,
 ) -> crate::PipeResult<(Box<dyn Source>, Option<UpstreamMeta>)> {
     let meta = capture_meta(upstream.as_ref());
-    let use_f32 = upstream.format() == format::RGBAF32_LINEAR;
-    let upstream = if use_f32 {
-        upstream
-    } else {
-        ensure_fmt(
-            upstream,
-            format::RGBA8_SRGB,
-            "Resize",
-            #[cfg(feature = "std")]
-            tracer,
-        )?
-    };
-
     if upstream.width() == w && upstream.height() == h && sharpen_percent.is_none() {
         return Ok((upstream, meta));
     }
 
-    let mut builder = zenresize::ResizeConfig::builder(upstream.width(), upstream.height(), w, h);
+    let (upstream, bracket) = negotiate_resize_format(
+        upstream,
+        "Resize",
+        #[cfg(feature = "std")]
+        tracer,
+    )?;
+    let working = upstream.format();
+
+    let mut builder =
+        zenresize::ResizeConfig::builder(upstream.width(), upstream.height(), w, h).format(working);
     if let Some(f) = filter {
         builder = builder.filter(f);
     }
     if let Some(pct) = sharpen_percent {
         builder = builder.resize_sharpen(pct);
     }
-
-    if use_f32 {
-        let config = builder
-            .format(zenresize::PixelFormat::RGBAF32_LINEAR)
-            .build();
-        Ok((
-            Box::new(crate::sources::ResizeF32Source::new(upstream, &config, 16)?),
-            meta,
-        ))
-    } else {
-        let config = builder.build();
-        Ok((Box::new(ResizeSource::new(upstream, &config, 16)?), meta))
-    }
+    let config = builder.build();
+    let resized: Box<dyn Source> = Box::new(ResizeSource::new(upstream, &config, 16)?);
+    let result = finish_resize_bracket(
+        resized,
+        bracket,
+        #[cfg(feature = "std")]
+        tracer,
+    )?;
+    Ok((result, meta))
 }
 
 #[inline(never)]
@@ -2117,13 +2441,6 @@ fn compile_constrain(
     };
 
     let meta = capture_meta(upstream.as_ref());
-    let upstream = ensure_fmt(
-        upstream,
-        format::RGBA8_SRGB,
-        "Constrain",
-        #[cfg(feature = "std")]
-        tracer,
-    )?;
     let in_w = upstream.width();
     let in_h = upstream.height();
 
@@ -2163,9 +2480,17 @@ fn compile_constrain(
         _ => size_differs,
     };
 
-    if !should_resample && !has_padding {
+    if !should_resample && !has_padding && plan.remaining_orientation.is_identity() {
         return Ok((upstream, meta));
     }
+
+    let (upstream, bracket) = negotiate_resize_format(
+        upstream,
+        "Constrain",
+        #[cfg(feature = "std")]
+        tracer,
+    )?;
+    let working = upstream.format();
 
     let is_downscaling = (plan_out_w as u64 * plan_out_h as u64) < (in_w as u64 * in_h as u64);
     let is_upscaling = (plan_out_w as u64 * plan_out_h as u64) > (in_w as u64 * in_h as u64);
@@ -2189,14 +2514,13 @@ fn compile_constrain(
         || post_blur.is_some()
         || up_filter.is_some();
 
+    let post_orient = plan.remaining_orientation;
+    let external_orient =
+        working.layout().sample() != zenpixels::SampleType::U8 && !post_orient.is_identity();
+
     let mut source: Box<dyn Source> = if has_advanced {
-        let mut config = crate::execute_layout::config_from_plan(
-            in_w,
-            in_h,
-            &plan,
-            zenresize::PixelFormat::RGBA8_SRGB,
-            f,
-        );
+        let mut config =
+            crate::execute_layout::config_from_plan(in_w, in_h, &plan, working.clone(), f);
         if let Some(pct) = effective_sharpen {
             config.post_sharpen = pct;
         }
@@ -2215,16 +2539,22 @@ fn compile_constrain(
         if let Some(uf) = up_filter {
             config.up_filter = Some(uf);
         }
-        Box::new(ResizeSource::new(upstream, &config, 16)?)
+        let mut s: Box<dyn Source> = Box::new(ResizeSource::new(upstream, &config, 16)?);
+        if !post_orient.is_identity() {
+            s = crate::sources::render_orientation_graph(s, post_orient, 16)?;
+        }
+        s
+    } else if external_orient {
+        let mut resize_plan = plan.clone();
+        resize_plan.remaining_orientation = zenlayout::Orientation::Identity;
+        let config =
+            crate::execute_layout::config_from_plan(in_w, in_h, &resize_plan, working.clone(), f);
+        let resizer = zenresize::StreamingResize::with_batch_hint(&config, 16);
+        let s: Box<dyn Source> = Box::new(ResizeSource::from_streaming(upstream, resizer, 16)?);
+        crate::sources::render_orientation_graph(s, post_orient, 16)?
     } else {
-        let resizer = crate::execute_layout::streaming_from_plan_batched(
-            in_w,
-            in_h,
-            &plan,
-            zenresize::PixelFormat::RGBA8_SRGB,
-            f,
-            16,
-        );
+        let resizer =
+            crate::execute_layout::streaming_from_plan_batched(in_w, in_h, &plan, working, f, 16);
         Box::new(ResizeSource::from_streaming(upstream, resizer, 16)?)
     };
 
@@ -2238,6 +2568,13 @@ fn compile_constrain(
         }
     }
 
+    source = finish_resize_bracket(
+        source,
+        bracket,
+        #[cfg(feature = "std")]
+        tracer,
+    )?;
+
     Ok((source, meta))
 }
 
@@ -2248,50 +2585,43 @@ fn compile_resize_advanced(
     #[cfg(feature = "std")] tracer: &crate::trace::Tracer,
 ) -> crate::PipeResult<(Box<dyn Source>, Option<UpstreamMeta>)> {
     let meta = capture_meta(upstream.as_ref());
-    let upstream = ensure_fmt(
+    let (upstream, bracket) = negotiate_resize_format(
         upstream,
-        format::RGBA8_SRGB,
         "ResizeAdvanced",
         #[cfg(feature = "std")]
         tracer,
     )?;
     config.in_width = upstream.width();
     config.in_height = upstream.height();
-    Ok((Box::new(ResizeSource::new(upstream, &config, 16)?), meta))
+    config.input = upstream.format();
+    config.output = upstream.format();
+    let resized: Box<dyn Source> = Box::new(ResizeSource::new(upstream, &config, 16)?);
+    let result = finish_resize_bracket(
+        resized,
+        bracket,
+        #[cfg(feature = "std")]
+        tracer,
+    )?;
+    Ok((result, meta))
 }
 
 /// Compile an orientation transform (shared by Orient and AutoOrient).
+///
+/// Layout-polymorphic: runs at the upstream's native [`PixelFormat`] (U8, U16,
+/// F32, wide gamut, HDR, ICC) using 1 stored raster + 1 output strip (or 0 held
+/// rows for `FlipH`), never coercing to `RGBA8_SRGB`.
 #[inline(never)]
 fn compile_orient_source(
     upstream: Box<dyn Source>,
     orientation: zenlayout::Orientation,
-    #[cfg(feature = "std")] tracer: &crate::trace::Tracer,
+    #[cfg(feature = "std")] _tracer: &crate::trace::Tracer,
 ) -> crate::PipeResult<(Box<dyn Source>, Option<UpstreamMeta>)> {
     let meta = capture_meta(upstream.as_ref());
     if orientation.is_identity() {
         return Ok((upstream, meta));
     }
-    let upstream = ensure_fmt(
-        upstream,
-        format::RGBA8_SRGB,
-        "Orient",
-        #[cfg(feature = "std")]
-        tracer,
-    )?;
-
-    let in_w = upstream.width();
-    let in_h = upstream.height();
     Ok((
-        Box::new(MaterializedSource::from_source_with_transform(
-            upstream,
-            move |data, w, h, _fmt| {
-                let (result, new_w, new_h) =
-                    crate::execute_layout::orient_image(data, in_w, in_h, orientation, 4);
-                *data = result;
-                *w = new_w;
-                *h = new_h;
-            },
-        )?),
+        crate::sources::render_orientation_graph(upstream, orientation, 16)?,
         meta,
     ))
 }
@@ -2335,7 +2665,8 @@ fn compile_filter_source(
     tracer: &crate::trace::Tracer,
 ) -> crate::PipeResult<(Box<dyn Source>, Option<UpstreamMeta>)> {
     let meta = capture_meta(upstream.as_ref());
-    let upstream = ensure_fmt(upstream, format::RGBAF32_LINEAR, "Filter", tracer)?;
+    let target = linear_f32_for_upstream(&upstream.format());
+    let upstream = ensure_fmt(upstream, target, "Filter", tracer)?;
     let result: Box<dyn Source> = if pipeline.has_neighborhood_filter() {
         let overlap = pipeline.max_neighborhood_radius(upstream.width(), upstream.height());
         Box::new(crate::sources::WindowedFilterSource::new(
@@ -2357,15 +2688,11 @@ fn compile_fused_resize_filter(
     tracer: &crate::trace::Tracer,
 ) -> crate::PipeResult<(Box<dyn Source>, Option<UpstreamMeta>)> {
     let meta = capture_meta(resize_upstream.as_ref());
-    let resize_upstream = ensure_fmt(
-        resize_upstream,
-        format::RGBAF32_LINEAR,
-        "Filter+Resize",
-        tracer,
-    )?;
+    let target = linear_f32_for_upstream(&resize_upstream.format());
+    let resize_upstream = ensure_fmt(resize_upstream, target.clone(), "Filter+Resize", tracer)?;
     let config =
         zenresize::ResizeConfig::builder(resize_upstream.width(), resize_upstream.height(), w, h)
-            .format(zenresize::PixelFormat::RGBAF32_LINEAR)
+            .format(target)
             .build();
     let upstream: Box<dyn Source> = Box::new(crate::sources::ResizeF32Source::new(
         resize_upstream,
@@ -2390,15 +2717,29 @@ fn compile_remove_alpha(
     #[cfg(feature = "std")] tracer: &crate::trace::Tracer,
 ) -> crate::PipeResult<(Box<dyn Source>, Option<UpstreamMeta>)> {
     let meta = capture_meta(upstream.as_ref());
-    if !crate::format::format_has_alpha(&upstream.format()) {
+    let src_fmt = upstream.format();
+    if !crate::format::format_has_alpha(&src_fmt) {
+        let target = PixelFormat::new(
+            zenpixels::SampleLayout::new(src_fmt.layout().sample(), zenpixels::ChannelOrder::Rgb),
+            src_fmt
+                .color()
+                .clone()
+                .with_alpha(zenpixels::AlphaMode::None),
+        )
+        .unwrap_or(format::RGB8_SRGB);
         let upstream = ensure_fmt(
             upstream,
-            format::RGB8_SRGB,
+            target,
             "RemoveAlpha",
             #[cfg(feature = "std")]
             tracer,
         )?;
         return Ok((upstream, meta));
+    }
+    if let Some(op) =
+        crate::ops::MatteFlattenOp::for_format(src_fmt, matte, crate::ops::MatteBlend::Linear)
+    {
+        return Ok((Box::new(TransformSource::new(upstream).push(op)), meta));
     }
     let upstream = ensure_fmt(
         upstream,
@@ -2574,20 +2915,8 @@ fn exact_identity_layout(
         source = Box::new(CropSource::new(source, t.x, t.y, t.width, t.height)?);
     }
     let orientation = plan.remaining_orientation;
-    if orientation == zenlayout::Orientation::FlipH {
-        source = Box::new(FlipHSource::new(source));
-    } else if !orientation.is_identity() {
-        let (in_w, in_h) = (source.width(), source.height());
-        source = Box::new(MaterializedSource::from_source_with_transform(
-            source,
-            move |data, w, h, _fmt| {
-                let (result, new_w, new_h) =
-                    crate::execute_layout::orient_image(data, in_w, in_h, orientation, 4);
-                *data = result;
-                *w = new_w;
-                *h = new_h;
-            },
-        )?);
+    if !orientation.is_identity() {
+        source = crate::sources::render_orientation_graph(source, orientation, 16)?;
     }
     let (canvas_w, canvas_h) = (plan.canvas.width, plan.canvas.height);
     if (canvas_w, canvas_h) != (source.width(), source.height()) || plan.placement != (0, 0) {

@@ -254,7 +254,7 @@ fn collect_rgba(pixels: &PixelBuf) -> Vec<Rgba<u8>> {
             &ConvertPolicy::permissive().with_accelerators(crate::DEFAULT_ACCELERATORS),
             None,
         )
-            .expect("conversion to RGBA8 should succeed")
+        .expect("conversion to RGBA8 should succeed")
     });
 
     let mut packed = Vec::with_capacity(w * h);

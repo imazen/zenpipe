@@ -43,10 +43,26 @@ use alloc::vec::Vec;
 use zencodec::Metadata;
 use zencodec::encode::EncodeCapabilities;
 use zenpixels::{
-    AlphaMode, ChannelOrder, Cicp, ColorSpace, DiffuseWhite, HlgMode, HlgRendering, Nits,
-    PixelBuf, PixelFormat, PixelView, Primaries, SampleType, SignalRange, Transfer,
+    AlphaMode, ChannelOrder, Cicp, ColorSpace, DiffuseWhite, HlgMode, HlgRendering, Nits, PixelBuf,
+    PixelFormat, PixelView, Primaries, SampleType, SignalRange, Transfer,
 };
 use zenpixels_convert::{ConvertPolicy, RowPlan};
+
+/// How the HDR content peak luminance is determined when tone-mapping PQ sources.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[non_exhaustive]
+pub enum ToneMapPeak {
+    /// Use declared metadata (`MaxCLL`, else mastering display max, else 1000 nits).
+    /// Identical across one-shot and streaming strip encodes. Default.
+    #[default]
+    Declared,
+    /// Measure peak luminance from the input pixels on one-shot encodes
+    /// (`zenpixels_convert::measure_content_light_level`), falling back to
+    /// [`Declared`](Self::Declared) on streaming strips or if measurement fails.
+    Measured,
+    /// Use an explicit fixed peak luminance in cd/m² (clamped to 203–10,000 nits).
+    Fixed(Nits),
+}
 
 /// What to do with HDR pixels for an SDR-only target.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -234,6 +250,8 @@ pub(crate) struct ToneMapPlan {
     pub(crate) source: Option<Result<HdrSource, String>>,
     /// The content peak the metadata gives (MaxCLL, else mastering peak).
     pub(crate) metadata_peak_nits: Option<f32>,
+    /// Caller's peak-selection policy.
+    pub(crate) peak_mode: ToneMapPeak,
     /// The metadata to encode with: the colour description and HDR
     /// luminance metadata removed, since the pixels are sRGB now.
     pub(crate) metadata: Option<Metadata>,
@@ -281,7 +299,12 @@ impl ToneMapPlan {
     pub(crate) fn peak(&self, source: HdrSource) -> f32 {
         match source.transfer {
             HdrTransfer::Hlg => HLG_REFERENCE_PEAK_NITS,
-            HdrTransfer::Pq => self.metadata_peak_nits.unwrap_or(DEFAULT_PQ_PEAK_NITS),
+            HdrTransfer::Pq => match self.peak_mode {
+                ToneMapPeak::Fixed(nits) => sanitize_peak(nits.nits()),
+                ToneMapPeak::Declared | ToneMapPeak::Measured => {
+                    self.metadata_peak_nits.unwrap_or(DEFAULT_PQ_PEAK_NITS)
+                }
+            },
         }
     }
 }
@@ -289,6 +312,7 @@ impl ToneMapPlan {
 /// Tone-map a one-shot encode's `pixels` when [`plan`] says so and they are
 /// HDR: the sRGB pixels and the metadata to encode with. `None`: encode as
 /// they are.
+#[allow(dead_code)]
 pub(crate) fn one_shot(
     pixels: &PixelView<'_>,
     metadata: Option<&Metadata>,
@@ -296,14 +320,68 @@ pub(crate) fn one_shot(
     policy: ToneMapPolicy,
     strict: bool,
 ) -> Result<Option<(PixelBuf, Option<Metadata>)>, String> {
-    let Some(plan) = plan(metadata, caps, policy, strict) else {
+    one_shot_with_peak(
+        pixels,
+        metadata,
+        caps,
+        policy,
+        ToneMapPeak::Declared,
+        strict,
+    )
+}
+
+/// Like [`one_shot`], honoring an explicit [`ToneMapPeak`] strategy.
+pub(crate) fn one_shot_with_peak(
+    pixels: &PixelView<'_>,
+    metadata: Option<&Metadata>,
+    caps: &EncodeCapabilities,
+    policy: ToneMapPolicy,
+    peak_mode: ToneMapPeak,
+    strict: bool,
+) -> Result<Option<(PixelBuf, Option<Metadata>)>, String> {
+    let Some(plan) = plan_with_peak(metadata, caps, policy, peak_mode, strict) else {
         return Ok(None);
     };
     let Some(source) = plan.source_for(pixels.format()) else {
         return Ok(None);
     };
     let source = source?;
-    let peak = plan.peak(source);
+    let peak = match (source.transfer, peak_mode) {
+        (HdrTransfer::Pq, ToneMapPeak::Measured) => {
+            let primaries = match source.primaries {
+                HdrPrimaries::Bt709 => Primaries::Bt709,
+                HdrPrimaries::DisplayP3 => Primaries::DisplayP3,
+                HdrPrimaries::Bt2020 => Primaries::Bt2020,
+            };
+            let src_desc = PixelFormat::new(
+                pixels.format().layout(),
+                ColorSpace::rgb(
+                    primaries,
+                    Transfer::Pq,
+                    SignalRange::Full,
+                    pixels.format().color().alpha(),
+                    None,
+                ),
+            );
+            let measured = src_desc
+                .ok()
+                .and_then(|d| pixels.clone().with_format(d).ok())
+                .and_then(|v| {
+                    zenpixels_convert::measure_content_light_level(
+                        &v,
+                        DiffuseWhite::BT2408,
+                        Some(HlgRendering::REFERENCE_1000_NIT),
+                        zenpixels_convert::LightLevelMethod::MaxRgb,
+                    )
+                    .ok()
+                })
+                .map(|cll| cll.max_content_light_level)
+                .filter(|&m| m > 0)
+                .map(|m| sanitize_peak(f32::from(m)));
+            measured.unwrap_or_else(|| plan.peak(source))
+        }
+        _ => plan.peak(source),
+    };
     let buf = tone_map_to_srgb8(pixels, source, peak)?;
     plan.check_alpha(&buf.as_view())?;
     Ok(Some((buf, plan.metadata)))
@@ -319,10 +397,22 @@ pub(crate) fn target_needs_tone_map(caps: &EncodeCapabilities) -> bool {
 /// `caps`. `None`: the target carries HDR, or the metadata describes a
 /// colour that isn't HDR (the pixels' format is then not consulted:
 /// the metadata is the authority).
+#[allow(dead_code)]
 pub(crate) fn plan(
     metadata: Option<&Metadata>,
     caps: &EncodeCapabilities,
     policy: ToneMapPolicy,
+    strict: bool,
+) -> Option<ToneMapPlan> {
+    plan_with_peak(metadata, caps, policy, ToneMapPeak::Declared, strict)
+}
+
+/// Like [`plan`], honoring an explicit [`ToneMapPeak`] strategy.
+pub(crate) fn plan_with_peak(
+    metadata: Option<&Metadata>,
+    caps: &EncodeCapabilities,
+    policy: ToneMapPolicy,
+    peak_mode: ToneMapPeak,
     strict: bool,
 ) -> Option<ToneMapPlan> {
     if policy == ToneMapPolicy::Preserve || !target_needs_tone_map(caps) {
@@ -391,6 +481,7 @@ pub(crate) fn plan(
     Some(ToneMapPlan {
         source,
         metadata_peak_nits,
+        peak_mode,
         metadata,
         strict,
         icc_authority: metadata_has_icc,

@@ -32,6 +32,7 @@ pub struct FilterSource {
     ctx: zenfilters::FilterContext,
     /// Output buffer for pipeline.apply().
     dst_buf: Vec<f32>,
+    format: PixelFormat,
     width: u32,
     height: u32,
 }
@@ -39,17 +40,29 @@ pub struct FilterSource {
 impl FilterSource {
     /// Wrap an upstream source with a per-pixel filter pipeline.
     ///
-    /// Upstream must produce [`Rgbaf32Linear`](format::RGBAF32_LINEAR).
+    /// Upstream must produce linear `RGBAF32` (any supported RGB primaries).
+    /// The pipeline's scatter/gather primaries are updated to match upstream
+    /// and the output strips retain the upstream's exact [`PixelFormat`].
     pub fn new(
         upstream: Box<dyn Source>,
-        pipeline: zenfilters::Pipeline,
+        mut pipeline: zenfilters::Pipeline,
     ) -> crate::PipeResult<Self> {
-        if upstream.format() != format::RGBAF32_LINEAR {
+        let fmt = upstream.format();
+        if fmt.layout() != format::RGBAF32_LINEAR.layout()
+            || format::format_transfer(&fmt) != format::Transfer::Linear
+        {
             return Err(at!(PipeError::FormatMismatch {
                 expected: Box::new(format::RGBAF32_LINEAR),
-                got: Box::new(upstream.format()),
+                got: Box::new(fmt),
             }));
         }
+        let primaries = match format::effective_primaries(&fmt) {
+            format::Primaries::Unknown => format::Primaries::Bt709,
+            p => p,
+        };
+        pipeline
+            .set_primaries(primaries)
+            .map_err(|e| at!(PipeError::Op(e.to_string())))?;
         assert!(
             !pipeline.has_neighborhood_filter(),
             "FilterSource only supports per-pixel pipelines; \
@@ -62,6 +75,7 @@ impl FilterSource {
             pipeline,
             ctx: zenfilters::FilterContext::new(),
             dst_buf: Vec::new(),
+            format: fmt,
             width: w,
             height: h,
         })
@@ -93,11 +107,12 @@ impl Source for FilterSource {
             .apply(in_f32, &mut self.dst_buf, w, h, 4, &mut self.ctx)
             .map_err(|e| at!(PipeError::Op(e.to_string())))?;
 
-        static FMT: PixelFormat = format::RGBAF32_LINEAR;
-        let stride = crate::format::aligned_stride(&FMT, w);
+        let stride = crate::format::aligned_stride(&self.format, w);
         let data: &[u8] = bytemuck::cast_slice(&self.dst_buf);
 
-        Ok(Some(Strip::new(data, w, h, stride, &FMT).pipe_err()?))
+        Ok(Some(
+            Strip::new(data, w, h, stride, &self.format).pipe_err()?,
+        ))
     }
 
     fn width(&self) -> u32 {
@@ -107,6 +122,9 @@ impl Source for FilterSource {
         self.height
     }
     fn format(&self) -> PixelFormat {
-        format::RGBAF32_LINEAR
+        self.format.clone()
+    }
+    fn color_origin(&self) -> Option<zenpixels::ColorOrigin> {
+        self.upstream.color_origin()
     }
 }

@@ -10,6 +10,7 @@ mod flip;
 mod icc_transform;
 mod mask_transform;
 mod materialize;
+mod orient;
 mod resize;
 #[cfg(feature = "std")]
 mod spool;
@@ -32,7 +33,9 @@ pub use flip::FlipHSource;
 pub use icc_transform::IccTransformSource;
 pub use mask_transform::MaskTransformSource;
 pub use materialize::MaterializedSource;
-pub use resize::{ResizeF32Source, ResizeSource};
+pub(crate) use orient::render_orientation_graph;
+pub use orient::{OrientationCost, render_orientation};
+pub use resize::{ResizeF32Source, ResizeSource, is_zenresize_native};
 #[cfg(feature = "std")]
 pub use spool::TempFileSource;
 pub use tee::{TeeCursor, TeeSource};

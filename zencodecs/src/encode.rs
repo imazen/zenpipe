@@ -70,6 +70,8 @@ pub struct EncodeRequest<'a> {
     alpha_hint: Option<bool>,
     #[cfg(feature = "tonemap")]
     tone_map_policy: crate::ToneMapPolicy,
+    #[cfg(feature = "tonemap")]
+    tone_map_peak: crate::ToneMapPeak,
     image_facts: Option<ImageFacts>,
     /// Explicit color signal to emit when the pixel descriptor can't carry it
     /// (e.g. an ICC-resolved source primary set). PNG-only today. See
@@ -108,6 +110,8 @@ impl<'a> EncodeRequest<'a> {
             alpha_hint: None,
             #[cfg(feature = "tonemap")]
             tone_map_policy: crate::ToneMapPolicy::Bt2408,
+            #[cfg(feature = "tonemap")]
+            tone_map_peak: crate::ToneMapPeak::Declared,
             image_facts: None,
             cicp: None,
             #[cfg(feature = "jpeg-ultrahdr")]
@@ -164,6 +168,8 @@ impl<'a> EncodeRequest<'a> {
             alpha_hint: None,
             #[cfg(feature = "tonemap")]
             tone_map_policy: crate::ToneMapPolicy::Bt2408,
+            #[cfg(feature = "tonemap")]
+            tone_map_peak: crate::ToneMapPeak::Declared,
             image_facts: None,
             cicp: None,
             #[cfg(feature = "jpeg-ultrahdr")]
@@ -180,6 +186,14 @@ impl<'a> EncodeRequest<'a> {
     #[cfg(feature = "tonemap")]
     pub fn with_tone_map_policy(mut self, policy: crate::ToneMapPolicy) -> Self {
         self.tone_map_policy = policy;
+        self
+    }
+
+    /// Control how the HDR content peak luminance is determined when tone-mapping
+    /// PQ sources (`Declared` default, `Measured` on one-shot, or `Fixed(Nits)`).
+    #[cfg(feature = "tonemap")]
+    pub fn with_tone_map_peak(mut self, peak: crate::ToneMapPeak) -> Self {
+        self.tone_map_peak = peak;
         self
     }
 
@@ -698,6 +712,8 @@ impl<'a> EncodeRequest<'a> {
             orientation_mode: self.orientation_mode,
             #[cfg(feature = "tonemap")]
             tone_map_policy: self.tone_map_policy,
+            #[cfg(feature = "tonemap")]
+            tone_map_peak: self.tone_map_peak,
             cicp: self.cicp,
         };
 
@@ -1044,6 +1060,8 @@ impl<'a> EncodeRequest<'a> {
             orientation_mode: self.orientation_mode,
             #[cfg(feature = "tonemap")]
             tone_map_policy: self.tone_map_policy,
+            #[cfg(feature = "tonemap")]
+            tone_map_peak: self.tone_map_peak,
             cicp: self.cicp,
         };
 

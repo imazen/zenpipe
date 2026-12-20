@@ -86,6 +86,8 @@ pub(crate) struct EncodeParams<'a> {
     pub orientation_mode: Option<zencodec::encode::EncodeOrientation>,
     #[cfg(feature = "tonemap")]
     pub tone_map_policy: crate::ToneMapPolicy,
+    #[cfg(feature = "tonemap")]
+    pub tone_map_peak: crate::ToneMapPeak,
     /// Explicit color signal to emit (e.g. a source `source_color` resolved from
     /// an ICC profile that the pixel descriptor's color-space enum can't carry).
     /// Currently honored by the PNG encoder (cICP chunk). `None` lets the encoder
@@ -221,6 +223,49 @@ fn relabel_view_zero_copy<'a>(pixels: PixelView<'a>, format: PixelFormat) -> Pix
     out
 }
 
+/// Relabel `ColorSpace::Icc` to its matching parametric carrier layout ONLY when
+/// `has_icc_meta` is true (i.e. `color_fit` retained the ICC profile on an
+/// ICC-capable target so the encoder writes the samples verbatim alongside the
+/// embedded profile). When `has_icc_meta` is false, returns `None` so `ColorSpace::Icc`
+/// is converted honestly via CMS instead of relabeled as sRGB.
+fn relabel_icc_for_carrier(fmt: &PixelFormat, has_icc_meta: bool) -> Option<PixelFormat> {
+    if !has_icc_meta {
+        return None;
+    }
+    let zenpixels::ColorSpace::Icc { alpha, .. } = *fmt.color() else {
+        return None;
+    };
+    let transfer = match fmt.layout().sample() {
+        zenpixels::SampleType::F32 => zenpixels::Transfer::Linear,
+        _ => zenpixels::Transfer::Srgb,
+    };
+    let color = if fmt.layout().order().is_gray_family() {
+        zenpixels::ColorSpace::gray(transfer, zenpixels::SignalRange::Full, alpha, None)
+    } else {
+        zenpixels::ColorSpace::rgb(
+            zenpixels::Primaries::Bt709,
+            transfer,
+            zenpixels::SignalRange::Full,
+            alpha,
+            None,
+        )
+    };
+    PixelFormat::new(fmt.layout(), color).ok()
+}
+
+/// Build the permissive conversion policy used at codec encode boundaries,
+/// with SIMD accelerators and (when enabled) the default CMS backend.
+fn encode_adapt_policy() -> zenpixels_convert::ConvertPolicy {
+    #[allow(unused_mut)]
+    let mut policy = zenpixels_convert::ConvertPolicy::permissive()
+        .with_accelerators(crate::DEFAULT_ACCELERATORS);
+    #[cfg(feature = "cms")]
+    {
+        policy = policy.with_cms(crate::cms::default_backend());
+    }
+    policy
+}
+
 /// Normalize `Transfer::Unknown` / `Primaries::Unknown` before calling
 /// `adapt_for_encode` when the encoder's `supported` list does not directly
 /// match the view's format.
@@ -342,11 +387,12 @@ where
             // tone-mapped to sRGB first (see `crate::tonemap`); the fitting
             // below then sees sRGB pixels.
             #[cfg(feature = "tonemap")]
-            let toned = crate::tonemap::one_shot(
+            let toned = crate::tonemap::one_shot_with_peak(
                 &pixels,
                 upright.as_ref(),
                 <C as zencodec::encode::EncoderConfig>::capabilities(),
                 params.tone_map_policy,
+                params.tone_map_peak,
                 strict,
             )
             .map_err(|e| {
@@ -400,15 +446,20 @@ where
                 Some(b) => b.as_view(),
                 None => pixels.reborrow(),
             };
+            let has_icc_meta = metadata.as_ref().is_some_and(|m| m.icc_profile.is_some());
+            let pixels = match relabel_icc_for_carrier(pixels.format(), has_icc_meta) {
+                Some(carrier_fmt) => relabel_view_zero_copy(pixels, carrier_fmt),
+                None => pixels,
+            };
             // Negotiate the cheapest pixel format the encoder accepts;
             // zero-copy when it already accepts these pixels.
             let pixels = normalize_unknown_for_encode(pixels, C::supported_pixel_formats());
+            let adapt_policy = encode_adapt_policy();
             let (_, adapted) = zenpixels_convert::OutputPlan::adapt_for_encode(
                 pixels,
                 &zenpixels::ColorOrigin::assumed(),
                 C::supported_pixel_formats(),
-                &zenpixels_convert::ConvertPolicy::permissive()
-            .with_accelerators(crate::DEFAULT_ACCELERATORS),
+                &adapt_policy,
                 zenpixels::PeakSource::Declared,
                 zenpixels_convert::OutputSignaling::Strip,
             )
@@ -444,8 +495,18 @@ where
             }
             let format = C::format();
             if let Some(mode) = params.orientation_mode {
-                job.try_set_orientation_mode(mode)
-                    .map_err(|e| at!(CodecError::from_codec(format, e)))?;
+                let is_exif_carrier = matches!(
+                    format,
+                    ImageFormat::Jpeg | ImageFormat::Png | ImageFormat::WebP
+                );
+                if let Err(e) = job.try_set_orientation_mode(mode) {
+                    if !(is_exif_carrier
+                        && mode == zencodec::encode::EncodeOrientation::PreserveStored
+                        && e == zencodec::UnsupportedOperation::EncodeOrientation)
+                    {
+                        return Err(at!(CodecError::from_codec(format, e)));
+                    }
+                }
             }
             if let Some(mut ep) = params.encode_policy {
                 // Color-fit strictness was enforced above, before conversion.
@@ -563,7 +624,7 @@ where
             &zenpixels::ColorOrigin::assumed(),
             C::supported_pixel_formats(),
             &zenpixels_convert::ConvertPolicy::permissive()
-            .with_accelerators(crate::DEFAULT_ACCELERATORS),
+                .with_accelerators(crate::DEFAULT_ACCELERATORS),
             zenpixels::PeakSource::Declared,
             zenpixels_convert::OutputSignaling::Strip,
         )
@@ -710,6 +771,9 @@ enum JobStreamingState {
 struct JobStreamingEncoder {
     state: JobStreamingState,
     limits: Limits,
+    supported: &'static [PixelFormat],
+    has_icc_meta: bool,
+    untag_png_meta: bool,
 }
 
 #[cfg(any(
@@ -727,11 +791,44 @@ struct JobStreamingEncoder {
     feature = "tiff"
 ))]
 impl JobStreamingEncoder {
-    fn new(job: Box<dyn zencodec::encode::DynEncodeJob + Send>, limits: Limits) -> Self {
+    fn new(
+        job: Box<dyn zencodec::encode::DynEncodeJob + Send>,
+        limits: Limits,
+        supported: &'static [PixelFormat],
+        has_icc_meta: bool,
+        untag_png_meta: bool,
+    ) -> Self {
         Self {
             state: JobStreamingState::Ready(job),
             limits,
+            supported,
+            has_icc_meta,
+            untag_png_meta,
         }
+    }
+
+    fn adapt_view<'a>(
+        supported: &'static [PixelFormat],
+        has_icc_meta: bool,
+        pixels: PixelView<'a>,
+    ) -> core::result::Result<zenpixels_convert::EncodeReady<'a>, zencodec::encode::BoxedError>
+    {
+        let pixels = match relabel_icc_for_carrier(pixels.format(), has_icc_meta) {
+            Some(carrier_fmt) => relabel_view_zero_copy(pixels, carrier_fmt),
+            None => pixels,
+        };
+        let pixels = normalize_unknown_for_encode(pixels, supported);
+        let policy = encode_adapt_policy();
+        let (_, adapted) = zenpixels_convert::OutputPlan::adapt_for_encode(
+            pixels,
+            &zenpixels::ColorOrigin::assumed(),
+            supported,
+            &policy,
+            zenpixels::PeakSource::Declared,
+            zenpixels_convert::OutputSignaling::Strip,
+        )
+        .map_err(|e| -> zencodec::encode::BoxedError { alloc::format!("{e}").into() })?;
+        Ok(adapted)
     }
 
     fn row_bytes(
@@ -770,8 +867,19 @@ impl DynStreamingEncoder for JobStreamingEncoder {
         self: Box<Self>,
         pixels: PixelView<'_>,
     ) -> core::result::Result<EncodeOutput, zencodec::encode::BoxedError> {
+        let supported = self.supported;
+        let has_icc_meta = self.has_icc_meta;
+        let untag_png_meta = self.untag_png_meta;
         match self.state {
-            JobStreamingState::Ready(job) => job.into_encoder()?.encode(pixels),
+            JobStreamingState::Ready(job) => {
+                let adapted = Self::adapt_view(supported, has_icc_meta, pixels)?;
+                let view = untag_view_for_png_metadata(
+                    adapted.pixels().as_view(),
+                    ImageFormat::Png,
+                    untag_png_meta,
+                );
+                job.into_encoder()?.encode(view)
+            }
             _ => Err("one-shot encode after row encoding started".into()),
         }
     }
@@ -780,8 +888,23 @@ impl DynStreamingEncoder for JobStreamingEncoder {
         self: Box<Self>,
         pixels: PixelViewMut<'_>,
     ) -> core::result::Result<EncodeOutput, zencodec::encode::BoxedError> {
+        let supported = self.supported;
+        let has_icc_meta = self.has_icc_meta;
+        let untag_png_meta = self.untag_png_meta;
         match self.state {
-            JobStreamingState::Ready(job) => job.into_encoder()?.encode_in_place(pixels),
+            JobStreamingState::Ready(job) => {
+                if !untag_png_meta && supported.contains(pixels.format()) {
+                    job.into_encoder()?.encode_in_place(pixels)
+                } else {
+                    let adapted = Self::adapt_view(supported, has_icc_meta, pixels.into_view())?;
+                    let view = untag_view_for_png_metadata(
+                        adapted.pixels().as_view(),
+                        ImageFormat::Png,
+                        untag_png_meta,
+                    );
+                    job.into_encoder()?.encode(view)
+                }
+            }
             _ => Err("one-shot encode after row encoding started".into()),
         }
     }
@@ -792,6 +915,19 @@ impl DynStreamingEncoder for JobStreamingEncoder {
         height: u32,
         pixel_format: PixelFormat,
     ) -> core::result::Result<zencodec::encode::OutputTiming, zencodec::encode::BoxedError> {
+        let one = alloc::vec![0u8; pixel_format.layout().bytes_per_pixel()];
+        let one_view = PixelView::new(&one, 1, 1, one.len(), &pixel_format)
+            .map_err(|e| -> zencodec::encode::BoxedError { alloc::format!("{e:?}").into() })?;
+        let adapted_fmt = Self::adapt_view(self.supported, self.has_icc_meta, one_view)?
+            .pixels()
+            .as_view()
+            .format()
+            .clone();
+        let adapted_fmt = if self.untag_png_meta {
+            untag_format_for_png_metadata(&adapted_fmt).unwrap_or(adapted_fmt)
+        } else {
+            adapted_fmt
+        };
         let job = match core::mem::replace(&mut self.state, JobStreamingState::Done) {
             JobStreamingState::Ready(job) => job,
             other => {
@@ -799,7 +935,7 @@ impl DynStreamingEncoder for JobStreamingEncoder {
                 return Err("begin after an earlier declaration or rows".into());
             }
         };
-        let declaration = zencodec::encode::EncodeDeclaration::new(width, height, pixel_format);
+        let declaration = zencodec::encode::EncodeDeclaration::new(width, height, adapted_fmt);
         let row = job.into_row_encoder(&declaration)?;
         let timing = row.plan().timing;
         self.state = JobStreamingState::Row(row);
@@ -829,6 +965,12 @@ impl DynStreamingEncoder for JobStreamingEncoder {
         &mut self,
         rows: PixelView<'_>,
     ) -> core::result::Result<(), zencodec::encode::BoxedError> {
+        let adapted = Self::adapt_view(self.supported, self.has_icc_meta, rows)?;
+        let rows = untag_view_for_png_metadata(
+            adapted.pixels().as_view(),
+            ImageFormat::Png,
+            self.untag_png_meta,
+        );
         if let JobStreamingState::Ready(_) = &self.state {
             let JobStreamingState::Ready(job) =
                 core::mem::replace(&mut self.state, JobStreamingState::Done)
@@ -1001,10 +1143,11 @@ where
     // tone-mapped to sRGB (see `crate::tonemap`). A strip can't be measured
     // up front, so the content peak comes from the metadata or the default.
     #[cfg(feature = "tonemap")]
-    let tone_map = crate::tonemap::plan(
+    let tone_map = crate::tonemap::plan_with_peak(
         upright.as_ref(),
         <C as zencodec::encode::EncoderConfig>::capabilities(),
         params.tone_map_policy,
+        params.tone_map_peak,
         strict,
     );
     #[cfg(feature = "tonemap")]
@@ -1038,6 +1181,9 @@ where
         let meta = crate::color_fit::exif_color_space(meta);
         zenmeta::metadata::filter(&meta, &params.metadata_policy)
     });
+    let has_icc_meta = filtered_meta
+        .as_ref()
+        .is_some_and(|m| m.icc_profile.is_some());
     let has_color_meta = params.cicp.is_some()
         || filtered_meta
             .as_ref()
@@ -1047,8 +1193,18 @@ where
     }
     let format = C::format();
     if let Some(mode) = params.orientation_mode {
-        job.try_set_orientation_mode(mode)
-            .map_err(|e| at!(CodecError::from_codec(format, e)))?;
+        let is_exif_carrier = matches!(
+            format,
+            ImageFormat::Jpeg | ImageFormat::Png | ImageFormat::WebP
+        );
+        if let Err(e) = job.try_set_orientation_mode(mode) {
+            if !(is_exif_carrier
+                && mode == zencodec::encode::EncodeOrientation::PreserveStored
+                && e == zencodec::UnsupportedOperation::EncodeOrientation)
+            {
+                return Err(at!(CodecError::from_codec(format, e)));
+            }
+        }
     }
     if let Some(mut ep) = params.encode_policy {
         // Color-fit strictness was enforced above, before conversion.
@@ -1064,13 +1220,10 @@ where
             .limits
             .copied()
             .unwrap_or_else(crate::limits::server_limits),
+        C::supported_pixel_formats(),
+        has_icc_meta,
+        format == ImageFormat::Png && has_color_meta,
     ));
-    let encoder: Box<dyn DynStreamingEncoder + Send> =
-        if format == ImageFormat::Png && has_color_meta {
-            Box::new(PngMetadataUntagEncoder { inner: encoder })
-        } else {
-            encoder
-        };
     let encoder: Box<dyn DynStreamingEncoder + Send> = match convert_from {
         Some(from) => Box::new(ColorConvertingEncoder {
             inner: encoder,
@@ -1118,7 +1271,6 @@ where
         Some(plan) => Box::new(ToneMappingEncoder {
             inner: encoder,
             plan,
-            supported: C::supported_pixel_formats(),
         }),
         None => encoder,
     };
@@ -1214,94 +1366,6 @@ pub(crate) fn build_job(format: ImageFormat, params: EncodeParams<'_>) -> Result
 
 /// Relabels default-sRGB strips to `ColorSpace::Untagged` before forwarding to
 /// `zenpng` when the streaming encode job carries explicit ICC/CICP metadata.
-#[cfg(any(
-    feature = "jpeg",
-    feature = "webp",
-    feature = "gif",
-    feature = "png",
-    feature = "avif-encode",
-    feature = "jxl-encode",
-    feature = "bitmaps",
-    feature = "bitmaps-bmp",
-    feature = "bitmaps-qoi",
-    feature = "bitmaps-tga",
-    feature = "bitmaps-hdr",
-    feature = "tiff"
-))]
-struct PngMetadataUntagEncoder {
-    inner: Box<dyn DynStreamingEncoder + Send>,
-}
-
-#[cfg(any(
-    feature = "jpeg",
-    feature = "webp",
-    feature = "gif",
-    feature = "png",
-    feature = "avif-encode",
-    feature = "jxl-encode",
-    feature = "bitmaps",
-    feature = "bitmaps-bmp",
-    feature = "bitmaps-qoi",
-    feature = "bitmaps-tga",
-    feature = "bitmaps-hdr",
-    feature = "tiff"
-))]
-impl DynStreamingEncoder for PngMetadataUntagEncoder {
-    fn preferred_strip_height(&self) -> u32 {
-        self.inner.preferred_strip_height()
-    }
-
-    fn encode(
-        self: Box<Self>,
-        pixels: PixelView<'_>,
-    ) -> core::result::Result<EncodeOutput, zencodec::encode::BoxedError> {
-        let pixels = untag_view_for_png_metadata(pixels, ImageFormat::Png, true);
-        self.inner.encode(pixels)
-    }
-
-    fn encode_in_place(
-        self: Box<Self>,
-        pixels: PixelViewMut<'_>,
-    ) -> core::result::Result<EncodeOutput, zencodec::encode::BoxedError> {
-        let pixels = untag_view_for_png_metadata(pixels.into_view(), ImageFormat::Png, true);
-        self.inner.encode(pixels)
-    }
-
-    fn begin(
-        &mut self,
-        width: u32,
-        height: u32,
-        pixel_format: PixelFormat,
-    ) -> core::result::Result<zencodec::encode::OutputTiming, zencodec::encode::BoxedError> {
-        let pixel_format = untag_format_for_png_metadata(&pixel_format).unwrap_or(pixel_format);
-        self.inner.begin(width, height, pixel_format)
-    }
-
-    fn pending_output(&self) -> &[u8] {
-        self.inner.pending_output()
-    }
-
-    fn consume_output(&mut self, n: usize) {
-        self.inner.consume_output(n)
-    }
-
-    fn take_output(&mut self, into: &mut alloc::vec::Vec<u8>) {
-        self.inner.take_output(into)
-    }
-
-    fn push_rows(
-        &mut self,
-        rows: PixelView<'_>,
-    ) -> core::result::Result<(), zencodec::encode::BoxedError> {
-        let rows = untag_view_for_png_metadata(rows, ImageFormat::Png, true);
-        self.inner.push_rows(rows)
-    }
-
-    fn finish(self: Box<Self>) -> core::result::Result<EncodeOutput, zencodec::encode::BoxedError> {
-        self.inner.finish()
-    }
-}
-
 /// Converts each strip to sRGB before the codec sees it, for a target that
 /// cannot carry the source colour (see `crate::color_fit`). The conversion is
 /// per pixel, so strip by strip gives what a whole-image conversion gives.
@@ -1418,26 +1482,24 @@ impl DynStreamingEncoder for ColorConvertingEncoder {
 struct ToneMappingEncoder {
     inner: Box<dyn DynStreamingEncoder + Send>,
     plan: crate::tonemap::ToneMapPlan,
-    supported: &'static [PixelFormat],
 }
 
-/// Render before adapting to the native codec's formats. Both operations
-/// retain the original row stride until an actual conversion is needed.
+/// Render HDR strips to sRGB8 before handing off to inner adapters (`ColorConvertingEncoder`,
+/// `BufferedRowEncoder`, `JobStreamingEncoder`). Non-HDR strips (including ICC-tagged SDR)
+/// pass straight through untouched so downstream color/carrier adapters see their true space.
 #[cfg(feature = "tonemap")]
 fn with_tone_mapped<R>(
     plan: &crate::tonemap::ToneMapPlan,
     pixels: PixelView<'_>,
-    supported: &[PixelFormat],
     consume: impl FnOnce(PixelView<'_>) -> core::result::Result<R, zencodec::encode::BoxedError>,
 ) -> core::result::Result<R, zencodec::encode::BoxedError> {
-    with_rendered(plan, pixels, supported, true, consume)
+    with_rendered(plan, pixels, true, consume)
 }
 
 #[cfg(feature = "tonemap")]
 fn with_rendered<R>(
     plan: &crate::tonemap::ToneMapPlan,
     pixels: PixelView<'_>,
-    supported: &[PixelFormat],
     real_pixels: bool,
     consume: impl FnOnce(PixelView<'_>) -> core::result::Result<R, zencodec::encode::BoxedError>,
 ) -> core::result::Result<R, zencodec::encode::BoxedError> {
@@ -1455,18 +1517,7 @@ fn with_rendered<R>(
     let pixels = toned
         .as_ref()
         .map_or_else(|| pixels.reborrow(), |buf| buf.as_view());
-    let pixels = normalize_unknown_for_encode(pixels, supported);
-    let (_, adapted) = zenpixels_convert::OutputPlan::adapt_for_encode(
-        pixels,
-        &zenpixels::ColorOrigin::assumed(),
-        supported,
-        &zenpixels_convert::ConvertPolicy::permissive()
-            .with_accelerators(crate::DEFAULT_ACCELERATORS),
-        zenpixels::PeakSource::Declared,
-        zenpixels_convert::OutputSignaling::Strip,
-    )
-    .map_err(|e| -> zencodec::encode::BoxedError { alloc::format!("{e}").into() })?;
-    consume(adapted.pixels().as_view())
+    consume(pixels)
 }
 
 #[cfg(feature = "tonemap")]
@@ -1479,24 +1530,16 @@ impl DynStreamingEncoder for ToneMappingEncoder {
         self: Box<Self>,
         pixels: PixelView<'_>,
     ) -> core::result::Result<EncodeOutput, zencodec::encode::BoxedError> {
-        let Self {
-            inner,
-            plan,
-            supported,
-        } = *self;
-        with_tone_mapped(&plan, pixels, supported, |p| inner.encode(p))
+        let Self { inner, plan } = *self;
+        with_tone_mapped(&plan, pixels, |p| inner.encode(p))
     }
 
     fn encode_in_place(
         self: Box<Self>,
         pixels: PixelViewMut<'_>,
     ) -> core::result::Result<EncodeOutput, zencodec::encode::BoxedError> {
-        let Self {
-            inner,
-            plan,
-            supported,
-        } = *self;
-        with_tone_mapped(&plan, pixels.into_view(), supported, |p| inner.encode(p))
+        let Self { inner, plan } = *self;
+        with_tone_mapped(&plan, pixels.into_view(), |p| inner.encode(p))
     }
 
     fn begin(
@@ -1509,7 +1552,7 @@ impl DynStreamingEncoder for ToneMappingEncoder {
         let px = PixelView::new(&one, 1, 1, one.len(), &pixel_format)
             .map_err(|e| -> zencodec::encode::BoxedError { alloc::format!("{e:?}").into() })?;
         // This pixel only finds the format, and its alpha means nothing.
-        with_rendered(&self.plan, px, self.supported, false, |p| {
+        with_rendered(&self.plan, px, false, |p| {
             self.inner.begin(width, height, p.format().clone())
         })
     }
@@ -1528,9 +1571,7 @@ impl DynStreamingEncoder for ToneMappingEncoder {
         &mut self,
         rows: PixelView<'_>,
     ) -> core::result::Result<(), zencodec::encode::BoxedError> {
-        with_tone_mapped(&self.plan, rows, self.supported, |p| {
-            self.inner.push_rows(p)
-        })
+        with_tone_mapped(&self.plan, rows, |p| self.inner.push_rows(p))
     }
 
     fn finish(self: Box<Self>) -> core::result::Result<EncodeOutput, zencodec::encode::BoxedError> {

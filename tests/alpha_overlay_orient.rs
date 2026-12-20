@@ -110,7 +110,8 @@ fn remove_alpha_transparent_white_matte() {
 
 #[test]
 fn remove_alpha_50_percent() {
-    // 50% red on white → ~(255, 127, 127)
+    // 50% red on white in linear light (default MatteBlend::Linear):
+    // G = B = linear_to_srgb(0.0 * (128/255) + 1.0 * (127/255)) ≈ 188.
     let mut g = PipelineGraph::new();
     let src = g.add_node(NodeOp::Source);
     let rm = g.add_node(NodeOp::RemoveAlpha {
@@ -126,12 +127,31 @@ fn remove_alpha_50_percent() {
     let mut pipeline = g.compile(sources).unwrap();
     let data = drain(pipeline.as_mut());
     for px in data.as_chunks::<3>().0.iter() {
-        // 255*128/255 + 255*127/255 ≈ 128 + 127 = 255 for R
         assert!(px[0] > 250, "R: {}", px[0]);
-        // 0*128/255 + 255*127/255 ≈ 127 for G
-        assert!((px[1] as i16 - 127).unsigned_abs() <= 1, "G: {}", px[1]);
-        assert!((px[2] as i16 - 127).unsigned_abs() <= 1, "B: {}", px[2]);
+        assert!((px[1] as i16 - 188).unsigned_abs() <= 1, "G: {}", px[1]);
+        assert!((px[2] as i16 - 188).unsigned_abs() <= 1, "B: {}", px[2]);
     }
+}
+
+#[test]
+fn remove_alpha_50_percent_srgb_blend_opt_in() {
+    use zenpipe::ops::{MatteBlend, MatteFlattenOp, PixelOp};
+
+    let mut op = MatteFlattenOp::new(255, 255, 255).with_blend(MatteBlend::Srgb);
+    let input = [255u8, 0, 0, 128];
+    let mut output = [0u8; 3];
+    op.apply(&input, &mut output, 1, 1);
+    assert!(output[0] > 250, "R: {}", output[0]);
+    assert!(
+        (output[1] as i16 - 127).unsigned_abs() <= 1,
+        "G: {}",
+        output[1]
+    );
+    assert!(
+        (output[2] as i16 - 127).unsigned_abs() <= 1,
+        "B: {}",
+        output[2]
+    );
 }
 
 // =========================================================================
