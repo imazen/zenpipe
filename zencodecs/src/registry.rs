@@ -139,7 +139,7 @@ const COMPILED_CUSTOM_ENCODE: u16 = 0;
 const MAX_REGISTERED_CUSTOM: usize = 4;
 
 fn registered_contains(slots: &[Option<&'static str>; MAX_REGISTERED_CUSTOM], name: &str) -> bool {
-    slots.iter().any(|s| *s == Some(name))
+    slots.contains(&Some(name))
 }
 
 fn registered_set(

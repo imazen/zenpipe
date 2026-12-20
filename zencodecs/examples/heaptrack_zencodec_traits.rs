@@ -4,6 +4,17 @@
 //!   cargo build --release --example heaptrack_zencodec_traits --features "jpeg,webp,gif,gif-quantizr,png,avif-decode,avif-encode,std"
 //!   heaptrack target/release/examples/heaptrack_zencodec_traits 2>&1 | tee /tmp/heaptrack_zencodec.log
 
+#![cfg_attr(
+    not(any(
+        feature = "jpeg",
+        feature = "webp",
+        feature = "gif",
+        feature = "png",
+        feature = "avif-decode"
+    )),
+    allow(dead_code, unused_imports, unused_variables)
+)]
+
 use std::borrow::Cow;
 
 use zencodec::decode::DecodeJob as _;

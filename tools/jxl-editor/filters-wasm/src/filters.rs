@@ -543,13 +543,9 @@ pub fn apply_zenfilters_rgba_impl(
         .is_some_and(|m| !m.kind.is_empty() && m.kind != "none");
     let original_copy = if has_mask { Some(pixels.clone()) } else { None };
 
-    let mut buf = zenpixels::PixelBuf::from_bytes(
-        pixels,
-        width,
-        height,
-        zenpixels::PixelFormat::RGBA8_SRGB,
-    )
-    .map_err(|e| e.to_string())?;
+    let mut buf =
+        zenpixels::PixelBuf::from_bytes(pixels, width, height, zenpixels::PixelFormat::RGBA8_SRGB)
+            .map_err(|e| e.to_string())?;
     let mut ctx = FilterContext::new();
 
     // Stage 1: Auto corrections
@@ -608,13 +604,9 @@ pub fn filter_rgba_compat(
     if exposure == 0.0 && contrast == 1.0 && saturation == 1.0 {
         return Ok(pixels);
     }
-    let input = zenpixels::PixelBuf::from_bytes(
-        pixels,
-        width,
-        height,
-        zenpixels::PixelFormat::RGBA8_SRGB,
-    )
-    .map_err(|e| e.to_string())?;
+    let input =
+        zenpixels::PixelBuf::from_bytes(pixels, width, height, zenpixels::PixelFormat::RGBA8_SRGB)
+            .map_err(|e| e.to_string())?;
     let mut pipeline = Pipeline::new(PipelineConfig::default()).map_err(|e| e.to_string())?;
     if exposure != 0.0 {
         let mut filter = Exposure::default();

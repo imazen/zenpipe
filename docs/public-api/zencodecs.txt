@@ -6,30 +6,30 @@
 # impls omitted; re-export duplicates annotated `[also: path]`.
 # DO NOT EDIT BY HAND — commit regenerated changes with the code.
 #
-# files: zencodecs.txt 1796 lines (supported surface) | zencodecs.features.txt 296 added (features: all,jp2-decode,metadata,tonemap,checked-transcode-async) | zencodecs.internal.txt 71 lines (71 hidden + 0 excluded-feature)
+# files: zencodecs.txt 1776 lines (supported surface) | zencodecs.features.txt 302 added (features: all,jp2-decode,metadata,tonemap,checked-transcode-async) | zencodecs.internal.txt 72 lines (72 hidden + 0 excluded-feature)
 
 ## summary
 #
 #   pub modules                                20
-#   pub types (struct/enum/trait/alias)       205
+#   pub types (struct/enum/trait/alias)       206
 #   pub consts/statics                        110
-#   free functions                             54
-#   inherent methods                          545
+#   free functions                             55
+#   inherent methods                          522
 #   struct fields                             382
 #   enum variants                             444
 #   re-exports                                 60
 #   trait roster entries (type × trait)       421
-#   conditional trait impls (verbatim)          1
+#   conditional trait impls (verbatim)          2
 #   auto-trait-complete types                  80
 #   auto-trait exceptions                      21
 #
 # per-module pub lines:
-#   (root)                          784
+#   (root)                          791
 #   bundles                          19
 #   codec_id                         34
 #   color                             3
 #   config                            1
-#   decision                         41
+#   decision                         29
 #   engine                          487
 #   estimate                         16
 #   gainmap                           4
@@ -37,14 +37,14 @@
 #   inventory                        10
 #   pixel                             8
 #   policy                           33
-#   quality                          50
+#   quality                          34
 #   routing                          71
 #   select                           38
 #   speed                            17
 #   trace                            48
 #   transcode                       102
 
-## items (1679 lines)
+## items (1658 lines)
 
 pub mod zencodecs
 pub use AnimationFrame
@@ -146,18 +146,12 @@ pub decision::FormatDecision::lossless: bool
 pub decision::FormatDecision::matte: core::option::Option<[u8; 3]>
 pub decision::FormatDecision::quality: quality::QualityIntent
 pub decision::FormatDecision::trace: alloc::vec::Vec<trace::SelectionStep>
-pub fn decision::FormatDecision::avif_quality(&self) -> f32
-pub fn decision::FormatDecision::avif_speed(&self) -> u8
+pub fn decision::FormatDecision::effective_effort(&self) -> core::option::Option<u32>
+pub fn decision::FormatDecision::effective_quality(&self) -> f32
 pub fn decision::FormatDecision::for_format(zencodec::format::ImageFormat) -> Self
 pub fn decision::FormatDecision::for_format_quality(zencodec::format::ImageFormat, f32) -> Self
-pub fn decision::FormatDecision::gif_quality(&self) -> f32
 pub fn decision::FormatDecision::has_hints(&self) -> bool
 pub fn decision::FormatDecision::hints_for_format(&self) -> &alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>
-pub fn decision::FormatDecision::jpeg_quality(&self) -> u8
-pub fn decision::FormatDecision::jxl_distance(&self) -> f32
-pub fn decision::FormatDecision::jxl_effort(&self) -> u8
-pub fn decision::FormatDecision::png_quality_range(&self) -> (u8, u8)
-pub fn decision::FormatDecision::webp_quality(&self) -> f32
 pub fn decision::FormatDecision::with_hints(self, alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>) -> Self
 pub fn decision::FormatDecision::with_lossless(self, bool) -> Self
 pub fn decision::FormatDecision::with_matte(self, [u8; 3]) -> Self
@@ -401,12 +395,12 @@ pub fn engine::Engine::probe<'io>(&self, &'io [u8], &engine::Run<'_>) -> engine:
 pub fn engine::Engine::registered_metric_scorers(&self) -> impl core::iter::traits::iterator::Iterator<Item = engine::RegisteredMetricInfo<'_>>
 pub fn engine::Engine::resolve_run(&self, &engine::Run<'_>) -> engine::EngineResult<engine::EffectiveRun>
 pub const fn engine::Engine::routing(&self) -> &routing::Routing [also: (root)]
-pub fn engine::Engine::transcode(&self, &engine::OutputIntent, &[u8], &engine::Run<'_>) -> engine::EngineResult<engine::Completion<engine::Encoded>>
 pub fn engine::Engine::with_color_services(self, zenpixels_convert::cms::ColorServices) -> Self
 pub fn engine::Engine::with_limits(self, zencodec::limits::ResourceLimits) -> engine::EngineResult<Self>
 pub fn engine::Engine::with_metric_scorer(self, alloc::rcs::arc::Arc<dyn engine::MetricScorer>, core::num::nonzero::NonZeroU32) -> engine::EngineResult<Self>
 pub fn engine::Engine::with_routing(self, routing::Routing) -> Self
 pub fn engine::Engine::with_storage_limits(self, usize, usize) -> engine::EngineResult<Self>
+pub fn engine::Engine::transcode(&self, &engine::OutputIntent, &[u8], &engine::Run<'_>) -> engine::EngineResult<engine::Completion<engine::Encoded>>
 pub fn engine::EngineError::committed_bytes(&self) -> u64
 pub fn engine::EngineError::decisions(&self) -> &zencodec::operation::policy::OperationReport
 pub fn engine::EngineError::failure(&self) -> &engine::Failure
@@ -669,17 +663,9 @@ pub fn quality::QualityProfile::to_intent_with_dpr(self, f32) -> quality::Qualit
 pub quality::QualityIntent::effort: core::option::Option<u32>
 pub quality::QualityIntent::lossless: bool
 pub quality::QualityIntent::quality: f32
-pub fn quality::QualityIntent::avif_quality(&self) -> f32
-pub fn quality::QualityIntent::avif_speed(&self) -> u8
 pub fn quality::QualityIntent::from_profile(quality::QualityProfile) -> Self
 pub fn quality::QualityIntent::from_profile_dpr(quality::QualityProfile, f32) -> Self
 pub fn quality::QualityIntent::from_quality(f32) -> Self
-pub fn quality::QualityIntent::jpeg_quality(&self) -> u8
-pub fn quality::QualityIntent::jxl_distance(&self) -> f32
-pub fn quality::QualityIntent::jxl_effort(&self) -> u8
-pub fn quality::QualityIntent::png_quality_range(&self) -> (u8, u8)
-pub fn quality::QualityIntent::webp_method(&self) -> u8
-pub fn quality::QualityIntent::webp_quality(&self) -> f32
 pub fn quality::QualityIntent::with_effort(self, u32) -> Self
 pub fn quality::QualityIntent::with_lossless(self, bool) -> Self
 pub fn quality::adjust_quality_for_dpr(f32, f32) -> f32
@@ -1215,6 +1201,8 @@ pub fn AllowedFormats::encode_set(&self) -> FormatSet
 pub fn AllowedFormats::none() -> Self
 pub fn AllowedFormats::with_decode(self, zencodec::format::ImageFormat, bool) -> Self
 pub fn AllowedFormats::with_encode(self, zencodec::format::ImageFormat, bool) -> Self
+pub fn AllowedFormats::with_registered_custom_decode(self, &'static zencodec::format::ImageFormatDefinition, bool) -> Self
+pub fn AllowedFormats::with_registered_custom_encode(self, &'static zencodec::format::ImageFormatDefinition, bool) -> Self
 #[non_exhaustive] pub struct CodecIntent [also: intent]
 pub CodecIntent::allowed: FormatSet
 pub CodecIntent::format: core::option::Option<intent::FormatChoice>
@@ -1284,6 +1272,7 @@ pub fn DecodeRequest<'a>::probe(&self) -> Result<zencodec::info::ImageInfo>
 pub fn DecodeRequest<'a>::push_decode(self, &mut dyn zencodec::sink::DecodeRowSink) -> Result<zencodec::output_info::OutputInfo>
 pub fn DecodeRequest<'a>::reconstruct_gain_map_hdr(self, core::option::Option<f32>) -> Self
 pub fn DecodeRequest<'a>::with_codec_config(self, &'a config::CodecConfig) -> Self
+pub fn DecodeRequest<'a>::with_custom_decoder(self, &'a dyn zencodec::traits::dyn_decoding::DynDecoderConfig) -> Self
 pub fn DecodeRequest<'a>::with_decode_policy(self, zencodec::policy::DecodePolicy) -> Self
 pub fn DecodeRequest<'a>::with_format(self, zencodec::format::ImageFormat) -> Self
 pub fn DecodeRequest<'a>::with_gain_map_extraction(self, bool) -> Self
@@ -1322,6 +1311,7 @@ pub fn EncodeRequest<'a>::with_alpha_hint(self, bool) -> Self
 pub fn EncodeRequest<'a>::with_cicp(self, core::option::Option<zenpixels::cicp::Cicp>) -> Self
 pub fn EncodeRequest<'a>::with_codec_config(self, &'a config::CodecConfig) -> Self
 pub fn EncodeRequest<'a>::with_color_emit_policy(self, zencodec::color::ColorEmitPolicy) -> Self
+pub fn EncodeRequest<'a>::with_custom_encoder(self, &'a dyn CustomEncoderConfig) -> Self
 pub fn EncodeRequest<'a>::with_dpr(self, f32) -> Self
 pub fn EncodeRequest<'a>::with_effort(self, u32) -> Self
 pub fn EncodeRequest<'a>::with_encode_policy(self, zencodec::policy::EncodePolicy) -> Self
@@ -1355,12 +1345,12 @@ pub fn engine::Engine::prepare_decode<'io>(&self, engine::DecodeOffer, engine::P
 pub fn engine::Engine::probe<'io>(&self, &'io [u8], &engine::Run<'_>) -> engine::EngineResult<engine::ProbedInput<'io>>
 pub fn engine::Engine::registered_metric_scorers(&self) -> impl core::iter::traits::iterator::Iterator<Item = engine::RegisteredMetricInfo<'_>>
 pub fn engine::Engine::resolve_run(&self, &engine::Run<'_>) -> engine::EngineResult<engine::EffectiveRun>
-pub fn engine::Engine::transcode(&self, &engine::OutputIntent, &[u8], &engine::Run<'_>) -> engine::EngineResult<engine::Completion<engine::Encoded>>
 pub fn engine::Engine::with_color_services(self, zenpixels_convert::cms::ColorServices) -> Self
 pub fn engine::Engine::with_limits(self, zencodec::limits::ResourceLimits) -> engine::EngineResult<Self>
 pub fn engine::Engine::with_metric_scorer(self, alloc::rcs::arc::Arc<dyn engine::MetricScorer>, core::num::nonzero::NonZeroU32) -> engine::EngineResult<Self>
 pub fn engine::Engine::with_routing(self, routing::Routing) -> Self
 pub fn engine::Engine::with_storage_limits(self, usize, usize) -> engine::EngineResult<Self>
+pub fn engine::Engine::transcode(&self, &engine::OutputIntent, &[u8], &engine::Run<'_>) -> engine::EngineResult<engine::Completion<engine::Encoded>>
 pub struct EngineError(_) [also: engine]
 pub fn engine::EngineError::committed_bytes(&self) -> u64
 pub fn engine::EngineError::decisions(&self) -> &zencodec::operation::policy::OperationReport
@@ -1381,18 +1371,12 @@ pub FormatDecision::lossless: bool
 pub FormatDecision::matte: core::option::Option<[u8; 3]>
 pub FormatDecision::quality: quality::QualityIntent
 pub FormatDecision::trace: alloc::vec::Vec<trace::SelectionStep>
-pub fn decision::FormatDecision::avif_quality(&self) -> f32
-pub fn decision::FormatDecision::avif_speed(&self) -> u8
+pub fn decision::FormatDecision::effective_effort(&self) -> core::option::Option<u32>
+pub fn decision::FormatDecision::effective_quality(&self) -> f32
 pub fn decision::FormatDecision::for_format(zencodec::format::ImageFormat) -> Self
 pub fn decision::FormatDecision::for_format_quality(zencodec::format::ImageFormat, f32) -> Self
-pub fn decision::FormatDecision::gif_quality(&self) -> f32
 pub fn decision::FormatDecision::has_hints(&self) -> bool
 pub fn decision::FormatDecision::hints_for_format(&self) -> &alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>
-pub fn decision::FormatDecision::jpeg_quality(&self) -> u8
-pub fn decision::FormatDecision::jxl_distance(&self) -> f32
-pub fn decision::FormatDecision::jxl_effort(&self) -> u8
-pub fn decision::FormatDecision::png_quality_range(&self) -> (u8, u8)
-pub fn decision::FormatDecision::webp_quality(&self) -> f32
 pub fn decision::FormatDecision::with_hints(self, alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>) -> Self
 pub fn decision::FormatDecision::with_lossless(self, bool) -> Self
 pub fn decision::FormatDecision::with_matte(self, [u8; 3]) -> Self
@@ -1514,17 +1498,9 @@ pub fn engine::ProbedInput<'io>::inspection(&self) -> &engine::Inspection
 pub QualityIntent::effort: core::option::Option<u32>
 pub QualityIntent::lossless: bool
 pub QualityIntent::quality: f32
-pub fn quality::QualityIntent::avif_quality(&self) -> f32
-pub fn quality::QualityIntent::avif_speed(&self) -> u8
 pub fn quality::QualityIntent::from_profile(quality::QualityProfile) -> Self
 pub fn quality::QualityIntent::from_profile_dpr(quality::QualityProfile, f32) -> Self
 pub fn quality::QualityIntent::from_quality(f32) -> Self
-pub fn quality::QualityIntent::jpeg_quality(&self) -> u8
-pub fn quality::QualityIntent::jxl_distance(&self) -> f32
-pub fn quality::QualityIntent::jxl_effort(&self) -> u8
-pub fn quality::QualityIntent::png_quality_range(&self) -> (u8, u8)
-pub fn quality::QualityIntent::webp_method(&self) -> u8
-pub fn quality::QualityIntent::webp_quality(&self) -> f32
 pub fn quality::QualityIntent::with_effort(self, u32) -> Self
 pub fn quality::QualityIntent::with_lossless(self, bool) -> Self
 pub struct RegisteredMetricInfo<'a> [also: engine]
@@ -1667,6 +1643,8 @@ pub trait AnyEncoder: core::marker::Send + core::marker::Sync
 pub fn AnyEncoder::encode_pixels(&self, zenpixels::pixel::view::PixelView<'_>, core::option::Option<zencodec::metadata::Metadata>, core::option::Option<&zencodec::limits::ResourceLimits>, how_far::pulse::SharedPulse) -> Result<zencodec::output::EncodeOutput>
 pub fn AnyEncoder::format(&self) -> zencodec::format::ImageFormat
 pub fn AnyEncoder::supported_pixel_formats(&self) -> &'static [zenpixels::color::PixelFormat]
+pub trait CustomEncoderConfig: zencodec::traits::dyn_encoding::DynEncoderConfig
+pub fn CustomEncoderConfig::dyn_send_job(&self) -> alloc::boxed::Box<(dyn zencodec::traits::dyn_encoding::DynEncodeJob + core::marker::Send)>
 pub trait DynStreamingEncoder: core::marker::Send
 pub fn DynStreamingEncoder::begin(&mut self, u32, u32, zenpixels::color::PixelFormat) -> core::result::Result<zencodec::output::OutputTiming, zencodec::traits::BoxedError>
 pub fn DynStreamingEncoder::consume_output(&mut self, usize)
@@ -1699,6 +1677,7 @@ pub fn decode_full_frame(&[u8], &AllowedFormats) -> Result<zencodec::output::Dec
 pub fn decode_gain_map_source(&zencodec::gainmap::GainMapSource, core::option::Option<&zencodec::limits::ResourceLimits>, how_far::pulse::SharedPulse, &AllowedFormats) -> Result<zencodec::gainmap::DecodedGainMap> [also: gainmap]
 pub fn decode_info(&[u8]) -> Result<zencodec::info::ImageInfo>
 pub fn decode_info_with_config(&[u8], core::option::Option<&config::CodecConfig>) -> Result<zencodec::info::ImageInfo>
+pub fn enable_simd_accelerators()
 pub fn estimate_animation_transcode(zencodec::format::ImageFormat, &decision::FormatDecision, u64, &zencodec::estimate::ImageCharacteristics, &zencodec::estimate::ComputeEnvironment) -> Result<zencodec::estimate::ResourceEstimate> [also: transcode]
 pub fn estimate_decode(zencodec::format::ImageFormat, &zencodec::estimate::ImageCharacteristics, &zencodec::estimate::ComputeEnvironment) -> zencodec::estimate::ResourceEstimate [also: estimate]
 pub fn estimate_encode(zencodec::format::ImageFormat, &quality::QualityIntent, core::option::Option<&config::CodecConfig>, &zencodec::estimate::ImageCharacteristics, &zencodec::estimate::ComputeEnvironment) -> Result<zencodec::estimate::ResourceEstimate> [also: estimate]
@@ -1823,6 +1802,7 @@ transcode::TranscodeOutput: Clone, Debug
 transcode::TranscodeSink<'_>: zencodec::sink::DecodeRowSink
 zencodec::info::SourceColor: color::SourceColorExt
 impl<C> AnyEncoder for C where C: zencodec::traits::encoding::EncoderConfig, <<C as zencodec::traits::encoding::EncoderConfig>::Job as zencodec::traits::encoding::EncodeJob>::Enc: zencodec::traits::encoder::Encoder + core::marker::Send
+impl<C> CustomEncoderConfig for C where C: zencodec::traits::encoding::EncoderConfig + 'static, <C as zencodec::traits::encoding::EncoderConfig>::Job: core::marker::Send + 'static, <<C as zencodec::traits::encoding::EncoderConfig>::Job as zencodec::traits::encoding::EncodeJob>::Enc: core::marker::Send, <<C as zencodec::traits::encoding::EncoderConfig>::Job as zencodec::traits::encoding::EncodeJob>::RowEnc: core::marker::Send
 
 ## auto traits
 

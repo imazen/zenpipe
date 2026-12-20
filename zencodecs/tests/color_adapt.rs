@@ -240,7 +240,17 @@ fn a_converted_encode_describes_the_written_pixels() {
                     continue;
                 }
             };
-            let d = DecodeRequest::new(&bytes).decode_full_frame().unwrap();
+            let mut dec = DecodeRequest::new(&bytes);
+            #[cfg(feature = "jxl-decode")]
+            let jxl_level10 = zencodecs::config::CodecConfig::default().with_jxl_decoder(
+                zencodecs::JxlDecoderConfig::new()
+                    .with_max_still_codestream_level(zencodecs::JxlCodestreamLevel::Level10),
+            );
+            #[cfg(feature = "jxl-decode")]
+            {
+                dec = dec.with_codec_config(&jxl_level10);
+            }
+            let d = dec.decode_full_frame().unwrap();
             let label = format!(
                 "{} -> {f:?} (decoded {:?}, declares {:?})",
                 case.name,

@@ -282,11 +282,12 @@ fn graph_auto_converts_p3_to_srgb_for_resize() {
     let mut pipeline = g.compile(sources).unwrap();
     assert_eq!(pipeline.width(), 2);
     assert_eq!(pipeline.height(), 2);
-    // Resize output is RGBA8_SRGB (BT.709) since the resizer is sRGB-internal.
-    assert_eq!(pipeline.format(), format::RGBA8_SRGB);
+    // Resize preserves Display P3 natively under zenpixels 0.6 / zenresize 0.4.
+    assert_eq!(pipeline.format(), P3_RGBA8_SRGB);
 
     let data = drain(pipeline.as_mut());
     assert_eq!(data.len(), 2 * 2 * 4);
+    assert_eq!(&data[0..4], &[128, 64, 32, 255]);
 }
 
 #[test]

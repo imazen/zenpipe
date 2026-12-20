@@ -102,7 +102,7 @@ zencodecs/
 │   ├── codec_id.rs       # CodecId — identifies specific codec implementations
 │   ├── color.rs          # ICC profile classification, sRGB detection (hash-based)
 │   ├── format_set.rs     # FormatSet — bitflag set of ImageFormat values
-│   ├── quality.rs        # QualityIntent, QualityProfile, calibration tables
+│   ├── quality.rs        # QualityIntent, QualityProfile, provisional DPR adjustment (codec-owned calibration)
 │   ├── policy.rs         # CodecPolicy — per-request killbits/allowlist/preferences
 │   ├── select.rs         # Format auto-selection engine (ImageFacts + preferences)
 │   ├── trace.rs          # SelectionTrace — audit trail for decisions
@@ -164,7 +164,9 @@ zencodecs/
 - Passed to `EncodeRequest::with_metadata(meta)`; the **retention policy** is set separately via `EncodeRequest::with_metadata_policy(MetadataPolicy)` (default `PreserveExact`) and applied at the codec boundary with `EncodeJob::with_metadata_policy` (zencodec 0.1.21). See the dated section below.
 - **Decode extraction**: JPEG (ICC/EXIF/XMP via zenjpeg extras), WebP (ICC/EXIF/XMP via demuxer), PNG (ICC/EXIF/XMP via iTXt), JXL (ICC from codestream, EXIF/XMP from container Exif/xml boxes), AVIF (ICC/EXIF/XMP — the raw EXIF blob round-trips since the zenavif git-main 0.1.7 re-pin, zenpipe#36 gap 4 closed; orientation from irot/imir; CICP primaries/transfer/range from the nclx `colr` box, `matrix_coefficients` reported as coded = BT.601, see `tests/metadata_conformance.rs` `cicp_color`), GIF (none)
 - **Encode embedding**: JPEG (ICC/EXIF/XMP), WebP (ICC/EXIF/XMP via mux), PNG (ICC/EXIF/XMP via iTXt), JXL (ICC/EXIF/XMP via container boxes), AVIF (ICC/EXIF/XMP; orientation via irot/imir; `Metadata::cicp` → nclx `colr` through `zencodec::resolve_color_emit`), GIF (none)
-- **Orientation field**: every `EncodeRequest` encode (one-shot, streaming, animation) applies a non-identity `Metadata::orientation` to the pixels and writes orientation 1 (`src/orient_fit.rs`): the field becomes `Identity` and a non-identity EXIF Orientation tag is rewritten to 1. The reader-compatibility matrix (imazen/zencodec#132) found orientation metadata ignored by common readers on every target format. Streaming encodes buffer the image to rotate it.
+- **Orientation field**: `EncodeRequest` defaults to `EncodeOrientation::Bake` (applies non-identity `Metadata::orientation` to pixels and writes orientation 1 via `src/orient_fit.rs` for universal reader compatibility, imazen/zencodec#132). Callers that want zero-materialization streaming when the target carrier honors EXIF/container orientation opt into `EncodeOrientation::PreserveStored` (`EncodeRequest::with_orientation_mode`).
+- **Custom format gating & encoding**: `AllowedFormats` gates custom decoders and encoders symmetrically (`with_registered_custom_decode` / `with_registered_custom_encode`), and `EncodeRequest::with_custom_encoder` accepts any `CustomEncoderConfig` (one-shot or streaming, `no_std`-compatible).
+- **Module layout & media streaming**: `engine/` (`mod.rs`, `types.rs`, `ops.rs`, `transcode.rs`, `helpers.rs`, `tests.rs`) and `media/pump/` (`mod.rs`, `driver.rs`, `poster.rs`, `video_encode.rs`, including O(1)-frame `encode_frame_stream_to_video`).
 
 ### zencodec 0.1.21 adoption + lossless JPEG↔JXL transcode (2026-06-08)
 
@@ -194,13 +196,7 @@ transcode APIs.
 - New dep: `zenjxl-decoder` (optional, `jpeg` feature for the JBRD box); patched to the local
   0.3.8 at the zenpipe workspace root.
 
-**Verified** (2026-06-08): 243 lib tests pass; the reconstruct + lossless round-trip tests pass;
-every transcode route compiles against the live codec crates. **Known**: 2 `metadata_conformance`
-orientation assertions (`orientation_from_exif_tag`,
-`transcode_orientation_transfer_matches_carrier_support`) trip because the *concurrent, uncommitted*
-zenpng decode-orientation sweep closes a gap the stale verdict table still marks open (zenpipe#36) —
-not caused by this work; they pass against committed zenpng main. Re-derive the verdict table when
-that sweep lands.
+**Verified**: `metadata_conformance` orientation assertions pass against committed `zenpng`/`zenavif`/`zenjpeg`/`zenwebp`/`zenjxl` main (the earlier uncommitted `zenpng` decode-orientation drift noted in zenpipe#36 is resolved).
 
 ### Pixel Conversions
 - `PixelBuffer` provides pixel format conversion, byte access, and dimension accessors via zenpixels
@@ -208,7 +204,7 @@ that sweep lands.
 ### v2 Additions (2026-03-16)
 - **CodecId**: identifies specific codec implementations for policy targeting
 - **FormatSet**: public bitflag set of formats (web_safe, modern_web, custom)
-- **QualityIntent + QualityProfile**: named quality presets with per-codec calibration tables from imageflow, DPR adjustment
+- **QualityIntent + QualityProfile**: named quality presets using codec-owned `Fidelity::codec_quality` calibration (`FormatDecision::effective_quality()` / `effective_effort()`; legacy 8-anchor per-codec tables deleted), plus provisional `adjust_quality_for_dpr` pending CVVDP/zensim calibration (#29, #30, #31)
 - **CodecPolicy**: per-request killbits, allowlist, preference ordering, format restrictions, composable via merge()
 - **SelectionTrace**: audit trail for format/encoder/decoder selection decisions
 - **Format auto-selection engine**: imageflow-derived preference hierarchy (JXL > AVIF > JPEG > WebP > PNG with scenario-specific reordering)
@@ -276,7 +272,7 @@ is retained (it references no depth types). See CHANGELOG.
 - **Top-level `transcode(data, decision, opts, registry)`**: Convenience for decode→encode
 - **`ImageFacts::from_image_info(info)`**: Build facts from probe result for format selection
 - **`select_format_from_intent(intent, facts, registry, policy)`**: The oracle — resolves CodecIntent + ImageFacts into FormatDecision
-- **`FormatDecision` quality accessors**: `jpeg_quality()`, `webp_quality()`, `jxl_distance()`, `avif_quality()`, `png_quality_range()`, `gif_quality()`, `jxl_effort()`, `avif_speed()`
+- **`FormatDecision` quality accessors**: `effective_quality()`, `effective_effort()` (codec-agnostic; legacy per-codec 8-anchor table getters deleted in #29)
 - **`FormatDecision` constructors**: `Default`, `for_format(fmt)`, `for_format_quality(fmt, q)`
 - **`QualityIntentNode`** (feature `zennode`): Node with `to_codec_intent()` for pipeline integration
 - **`StreamingEncoder`**: Contains `Box<dyn DynEncoder>` + supported pixel descriptors + format

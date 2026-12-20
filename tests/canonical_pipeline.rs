@@ -121,7 +121,7 @@ fn canonical_json_v1_rejects_unknown_keys_and_cycles_and_runs_still_dag_with_p3_
         make_gradient_rgb8(64, 48, 20).into_vec().unwrap(),
         64,
         48,
-        PixelFormat::new(SampleLayout::RGB8, ColorSpace::DISPLAY_P3),
+        PixelFormat::new(SampleLayout::RGB8, ColorSpace::DISPLAY_P3).unwrap(),
     )
     .unwrap();
     let overlay = make_gradient_rgb8(16, 16, 120);
@@ -701,7 +701,8 @@ fn canonical_pr5_regressions_strict_json_limits_fit_pad_multiply_and_selection()
     let p3_rgba_fmt = PixelFormat::new(
         SampleLayout::RGBA8,
         ColorSpace::DISPLAY_P3.with_alpha(zenpixels::AlphaMode::Straight),
-    );
+    )
+    .unwrap();
     let src_p3_rgba = PixelBuf::from_bytes(
         vec![
             250, 12, 77, 255, 11, 240, 33, 200, 99, 88, 77, 150, 5, 6, 7, 255,
@@ -766,9 +767,11 @@ fn canonical_pr5_regressions_strict_json_limits_fit_pad_multiply_and_selection()
     //     silently rescaling 1/1023 codes onto a 1/65535 full-width grid!
     let u10_fmt = PixelFormat::new(
         SampleLayout::new(zenpixels::SampleType::U16, zenpixels::ChannelOrder::Rgb)
-            .with_packing(zenpixels::BitPacking::U10_LSB),
+            .try_with_packing(zenpixels::BitPacking::U10_LSB)
+            .unwrap(),
         ColorSpace::SRGB,
-    );
+    )
+    .unwrap();
     let src_u10 = PixelBuf::from_bytes(vec![1u8, 0, 2, 0, 3, 0], 1, 1, u10_fmt).unwrap();
     let u10_err = rt
         .prepare(
@@ -1064,9 +1067,11 @@ fn prepared_job_run_with_pulse_cancels_and_preserves_typed_target_unmet() {
     use enough::{Stop, StopReason};
     use std::num::NonZeroU32;
     use std::sync::Arc;
-    use zencodec::{CodecSet, JobResources, SharedPulse};
+    use zencodec::{CodecSet, SharedPulse};
     use zencodecs::bundles;
-    use zencodecs::engine::{EngineError, EngineResult, Failure, Metric, MetricScorer};
+    use zencodecs::engine::{
+        EngineError, EngineResult, Failure, JobResources, Metric, MetricScorer,
+    };
     use zenpixels::{PixelFormat, PixelView};
 
     struct ConstantLowScorer;
@@ -1364,7 +1369,7 @@ fn prepared_job_run_with_pulse_cancels_and_preserves_typed_target_unmet() {
             self.probes.fetch_add(1, Ordering::SeqCst);
             self.inner.probe_full(data)
         }
-        fn set_crop_hint(&mut self, crop: zencodec::Rect) {
+        fn set_crop_hint(&mut self, crop: zenpixels::PixelRect) {
             self.inner.set_crop_hint(crop);
         }
         fn set_orientation(&mut self, hint: zencodec::OrientationHint) {
@@ -1462,17 +1467,17 @@ fn prepared_job_run_with_pulse_cancels_and_preserves_typed_target_unmet() {
     let dec_trip_flag = Arc::new(AtomicBool::new(false));
     let real_jpeg_dec = engine
         .codecs()
-        .factories::<zencodec::ImageDecodeRole>(&zencodec::ImageFormat::Jpeg)
+        .factories::<zencodec::advanced::ImageDecodeRole>(&zencodec::ImageFormat::Jpeg)
         .next()
         .expect("zenjpeg registered")
         .factory
         .clone();
-    let trip_dec_id = zencodec::RegistrationId::new("org.test.jpeg.trip_decode").unwrap();
+    let trip_dec_id = zencodec::advanced::RegistrationId::new("org.test.jpeg.trip_decode").unwrap();
     let dec_set = bundles::register_all_enabled(CodecSet::new())
         .unwrap()
-        .with_role::<zencodec::ImageDecodeRole>(
+        .with_role::<zencodec::advanced::ImageDecodeRole>(
             vec![zencodec::ImageFormat::Jpeg],
-            zencodec::NamedFactory::<zencodec::ImageDecodeRole>::new(
+            zencodec::advanced::NamedFactory::<zencodec::advanced::ImageDecodeRole>::new(
                 trip_dec_id.clone(),
                 "test-1",
                 Arc::new(TripOnDecodeConfig {
@@ -1637,4 +1642,107 @@ fn prepared_job_run_with_pulse_cancels_and_preserves_typed_target_unmet() {
     assert!(aim_v2.outputs[0].aim_estimated_quality.is_some());
     assert_eq!(aim_v2.outputs[0].verified_score, None);
     assert_eq!(aim_v2.outputs[0].verified_score_f64, None);
+}
+
+#[cfg(feature = "media")]
+#[test]
+fn canonical_video_geometry_transcode_streams_within_single_frame_memory_budget() {
+    use zencodec::time::FrameDuration;
+
+    let set = bundles::register_all_enabled(CodecSet::new()).unwrap();
+    let engine = Arc::new(
+        Engine::new(set)
+            .unwrap()
+            .with_color_services(bundles::lcms_color_services()),
+    );
+    let rt_unlimited = PipelineRuntime::new(
+        engine.clone(),
+        HostServices::new().with_workspace_policy(WorkspacePolicy::BestEffort),
+    );
+
+    // Synthesize a 48-frame 256x256 VP8 WebM clip.
+    // Materializing all 48 decoded RGB8 frames at once would require
+    // 48 * 256 * 256 * 3 = 9,437,184 B (~9.44 MB).
+    let base_frames: Vec<PixelBuf> = (0..4)
+        .map(|i| make_gradient_rgb8(256, 256, (i * 50) as u8))
+        .collect();
+    let dur = FrameDuration::from_millis(40);
+    let frame_count = 48usize;
+    let views: Vec<_> = (0..frame_count)
+        .map(|i| (base_frames[i % base_frames.len()].as_view(), dur))
+        .collect();
+
+    let encode_src_json = br#"{
+        "steps": [
+            {"decode": {"input": "anim"}},
+            {"encode": {
+                "output": "src_webm",
+                "format": "webm",
+                "video_codec": "vp8",
+                "sequence": {"preserve": {
+                    "timing": {"quantize_endpoints": {"max_boundary_error": {"numerator": 1, "denominator": 1000}}},
+                    "loops": {"set": {"plays": 1}}
+                }}
+            }}
+        ]
+    }"#;
+    let src_job = parse_pipeline_json(encode_src_json, WireLimitConfig::default()).unwrap();
+    let src_res = rt_unlimited
+        .prepare(
+            &src_job,
+            Bindings::new()
+                .with_frames("anim", views, LoopCount::once())
+                .unwrap(),
+        )
+        .unwrap()
+        .run()
+        .unwrap();
+    let src_webm = src_res.artifact("src_webm").unwrap().bytes.clone();
+
+    // Transcode 48x 256x256 -> 128x128 VP8 WebM under a strict memory cap strictly below
+    // half of the 48-frame materialized footprint (9.44 MB). Only O(1) per-frame streaming
+    // can succeed under this budget.
+    let all_frames_bytes = (frame_count as u64) * 256 * 256 * 3;
+    let cap = 4_000_000u64;
+    assert!(
+        cap * 2 < all_frames_bytes,
+        "cap ({cap}) must be strictly below half of all_frames_bytes ({all_frames_bytes})"
+    );
+
+    let rt_bounded = PipelineRuntime::new(
+        engine,
+        HostServices::new()
+            .with_workspace_policy(WorkspacePolicy::BestEffort)
+            .with_limits(zencodec::ResourceLimits::default().with_max_memory(cap)),
+    );
+    let transcode_json = br#"{
+        "steps": [
+            {"decode": {"input": "clip"}},
+            {"geometry": {"resize": {"width": 128, "height": 128, "kernel": "robidoux"}}},
+            {"encode": {
+                "output": "out_webm",
+                "format": "webm",
+                "video_codec": "vp8",
+                "sequence": {"preserve": {
+                    "timing": {"quantize_endpoints": {"max_boundary_error": {"numerator": 1, "denominator": 1000}}},
+                    "loops": {"set": {"plays": 1}}
+                }},
+                "publication": "verified"
+            }}
+        ]
+    }"#;
+    let job = parse_pipeline_json(transcode_json, WireLimitConfig::default()).unwrap();
+    let res = rt_bounded
+        .prepare(&job, Bindings::new().with_bytes("clip", &src_webm).unwrap())
+        .unwrap()
+        .run()
+        .expect("48-frame video geometry transcode must stream within 4 MB budget");
+    let art = res.artifact("out_webm").unwrap();
+    assert_eq!(art.kind, "video");
+    assert_eq!(art.mime, "video/webm");
+    assert_eq!(art.video_codec.as_deref(), Some("vp8"));
+    assert_eq!((art.width, art.height), (128, 128));
+    assert_eq!(art.frames, Some(frame_count as u64));
+    let (c, w, h, n) = ffprobe_video(&art.bytes, "webm");
+    assert_eq!((c.as_str(), w, h, n), ("vp8", 128, 128, frame_count as u32));
 }

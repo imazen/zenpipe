@@ -8,7 +8,10 @@ fuzz_target!(|data: &[u8]| {
         .with_carrier_limit(4096)
         .plan()
     {
-        assert_eq!(plan.output_len(), plan.chunks().map(<[u8]>::len).sum::<usize>());
+        assert_eq!(
+            plan.output_len(),
+            plan.chunks().map(<[u8]>::len).sum::<usize>()
+        );
         for entry in plan.report() {
             assert!(entry.source_range().end <= data.len());
         }

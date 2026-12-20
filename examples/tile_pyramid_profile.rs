@@ -44,8 +44,10 @@ static ALLOC_BYTES: AtomicUsize = AtomicUsize::new(0);
 static LIVE: AtomicUsize = AtomicUsize::new(0);
 static PEAK: AtomicUsize = AtomicUsize::new(0);
 
+#[allow(dead_code)]
 struct Counting;
 
+#[allow(dead_code)]
 impl Counting {
     fn record_alloc(size: usize) {
         ALLOCS.fetch_add(1, Ordering::Relaxed);
@@ -93,6 +95,7 @@ unsafe impl GlobalAlloc for Counting {
     }
 }
 
+#[cfg(not(feature = "imageflow-compat"))]
 #[global_allocator]
 static ALLOCATOR: Counting = Counting;
 

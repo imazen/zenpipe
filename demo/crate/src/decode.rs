@@ -34,17 +34,14 @@ mod tests {
 
     #[test]
     fn detect_jpeg() {
-        let format = zeneditor::decode::detect_format(
-            &[0xFF, 0xD8, 0xFF, 0xE0, 0, 0, 0, 0, 0, 0, 0, 0],
-        );
+        let format =
+            zeneditor::decode::detect_format(&[0xFF, 0xD8, 0xFF, 0xE0, 0, 0, 0, 0, 0, 0, 0, 0]);
         assert_eq!(format, Some(zencodec::ImageFormat::Jpeg));
     }
 
     #[test]
     fn detect_jxl_codestream() {
-        let format = zeneditor::decode::detect_format(
-            &[0xFF, 0x0A, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-        );
+        let format = zeneditor::decode::detect_format(&[0xFF, 0x0A, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
         assert_eq!(format, Some(zencodec::ImageFormat::Jxl));
     }
 

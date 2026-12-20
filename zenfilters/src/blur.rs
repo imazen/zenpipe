@@ -1,6 +1,6 @@
 /// Maximum supported kernel radius. Sigma 50 → radius 150 → 301 weights.
 /// This covers any realistic blur sigma.
-#[cfg(test)]
+#[cfg(any(test, feature = "experimental"))]
 use crate::prelude::*;
 const MAX_KERNEL_SIZE: usize = 512;
 
@@ -76,7 +76,7 @@ impl GaussianKernel {
 }
 
 /// Pad a row with edge replication for the blur boundary.
-#[cfg(test)]
+#[cfg(any(test, feature = "experimental"))]
 fn pad_row(src: &[f32], radius: usize, padded: &mut Vec<f32>) {
     padded.clear();
     let edge_l = src[0];
@@ -108,7 +108,7 @@ pub fn gaussian_blur_plane(
 ///
 /// For sigma >= threshold, dispatches to stackblur (O(1)/pixel, 2.4× faster than box blur).
 /// For smaller sigma, uses direct FIR convolution (kernel is tiny).
-#[cfg(test)]
+#[cfg(any(test, feature = "experimental"))]
 pub fn gaussian_blur_plane_scalar(
     src: &[f32],
     dst: &mut [f32],
@@ -217,7 +217,7 @@ pub fn kernel_sigma(kernel: &GaussianKernel) -> f32 {
 ///
 /// Accuracy is between single box blur and 3-pass extended box blur.
 /// The pyramid kernel has no zeros in its frequency response (unlike box blur).
-#[cfg(test)]
+#[cfg(any(test, feature = "experimental"))]
 pub fn stackblur_plane(
     src: &[f32],
     dst: &mut [f32],

@@ -606,13 +606,13 @@ mod core_tests {
     use core::any::Any;
 
     // A mock NodeInstance backed by a BTreeMap of params.
-    struct MockNode {
+    pub(super) struct MockNode {
         schema: &'static zennode::NodeSchema,
         params: zennode::ParamMap,
     }
 
     impl MockNode {
-        fn boxed(
+        pub(super) fn boxed(
             schema: &'static zennode::NodeSchema,
             params: zennode::ParamMap,
         ) -> Box<dyn NodeInstance> {
@@ -786,7 +786,7 @@ mod core_tests {
         inputs: &[],
     };
 
-    static DECODE_SCHEMA: zennode::NodeSchema = zennode::NodeSchema {
+    pub(super) static DECODE_SCHEMA: zennode::NodeSchema = zennode::NodeSchema {
         id: "zennode.decode",
         label: "Decode",
         description: "Decode",
@@ -1473,7 +1473,11 @@ mod tests {
     use super::*;
     use zennode::NodeDef;
 
-    use zenresize::zennode_defs as resize_nodes;
+    use crate::zennode_defs as resize_nodes;
+
+    fn mock_decode_node(params: zennode::ParamMap) -> Box<dyn NodeInstance> {
+        super::core_tests::MockNode::boxed(&super::core_tests::DECODE_SCHEMA, params)
+    }
 
     #[test]
     fn compile_empty() {
@@ -1491,7 +1495,7 @@ mod tests {
         params.insert("w".into(), zennode::ParamValue::U32(100));
         params.insert("h".into(), zennode::ParamValue::U32(80));
 
-        let crop_node = zenlayout::zennode_defs::CROP_NODE.create(&params).unwrap();
+        let crop_node = crate::zennode_defs::CROP_NODE.create(&params).unwrap();
         let nodes: Vec<Box<dyn NodeInstance>> = vec![crop_node];
         let result = compile_nodes(&nodes, &[], 0, 0, None).unwrap();
         assert!(result.encode_nodes.is_empty());
@@ -1503,9 +1507,7 @@ mod tests {
         let mut params = zennode::ParamMap::new();
         params.insert("orientation".into(), zennode::ParamValue::I32(6));
 
-        let orient_node = zenlayout::zennode_defs::ORIENT_NODE
-            .create(&params)
-            .unwrap();
+        let orient_node = crate::zennode_defs::ORIENT_NODE.create(&params).unwrap();
         let nodes: Vec<Box<dyn NodeInstance>> = vec![orient_node];
         let result = compile_nodes(&nodes, &[], 0, 0, None).unwrap();
         assert!(result.encode_nodes.is_empty());
@@ -1527,7 +1529,7 @@ mod tests {
 
     #[test]
     fn decode_nodes_separated() {
-        let decode_node = zennode::nodes::DECODE_NODE.create_default().unwrap();
+        let decode_node = mock_decode_node(zennode::ParamMap::new());
         let nodes: Vec<Box<dyn NodeInstance>> = vec![decode_node];
         let result = compile_nodes(&nodes, &[], 0, 0, None).unwrap();
         assert_eq!(result.decode_nodes.len(), 1);
@@ -1542,10 +1544,8 @@ mod tests {
 
     #[test]
     fn order_preserved() {
-        let rot90 = zenlayout::zennode_defs::ROTATE90_NODE
-            .create_default()
-            .unwrap();
-        let rot270 = zenlayout::zennode_defs::ROTATE270_NODE
+        let rot90 = crate::zennode_defs::ROTATE90_NODE.create_default().unwrap();
+        let rot270 = crate::zennode_defs::ROTATE270_NODE
             .create_default()
             .unwrap();
 
@@ -1612,7 +1612,7 @@ mod tests {
 
     #[test]
     fn decode_config_from_default_node() {
-        let decode_node = zennode::nodes::DECODE_NODE.create_default().unwrap();
+        let decode_node = mock_decode_node(zennode::ParamMap::new());
         let nodes: Vec<Box<dyn NodeInstance>> = vec![decode_node];
         let config = DecodeConfig::from_nodes(&nodes);
         assert_eq!(config.hdr_mode, "sdr_only");
@@ -1633,7 +1633,7 @@ mod tests {
         );
         params.insert("min_size".into(), zennode::ParamValue::U32(400));
 
-        let decode_node = zennode::nodes::DECODE_NODE.create(&params).unwrap();
+        let decode_node = mock_decode_node(params);
         let nodes: Vec<Box<dyn NodeInstance>> = vec![decode_node];
         let config = DecodeConfig::from_nodes(&nodes);
         assert_eq!(config.hdr_mode, "hdr_reconstruct");
@@ -1659,7 +1659,7 @@ mod tests {
         );
         params.insert("min_size".into(), zennode::ParamValue::U32(256));
 
-        let decode_node = zennode::nodes::DECODE_NODE.create(&params).unwrap();
+        let decode_node = mock_decode_node(params);
         let nodes: Vec<Box<dyn NodeInstance>> = vec![decode_node];
         let result = compile_nodes(&nodes, &[], 0, 0, None).unwrap();
         assert_eq!(result.decode_config.hdr_mode, "preserve");
@@ -1699,16 +1699,14 @@ mod tests {
 
     #[test]
     fn full_flow_decode_crop_encode() {
-        let decode_node = zennode::nodes::DECODE_NODE.create_default().unwrap();
+        let decode_node = mock_decode_node(zennode::ParamMap::new());
 
         let mut crop_params = zennode::ParamMap::new();
         crop_params.insert("x".into(), zennode::ParamValue::U32(0));
         crop_params.insert("y".into(), zennode::ParamValue::U32(0));
         crop_params.insert("w".into(), zennode::ParamValue::U32(200));
         crop_params.insert("h".into(), zennode::ParamValue::U32(150));
-        let crop_node = zenlayout::zennode_defs::CROP_NODE
-            .create(&crop_params)
-            .unwrap();
+        let crop_node = crate::zennode_defs::CROP_NODE.create(&crop_params).unwrap();
 
         let nodes: Vec<Box<dyn NodeInstance>> = vec![decode_node, crop_node];
         let result = compile_nodes(&nodes, &[], 0, 0, None).unwrap();

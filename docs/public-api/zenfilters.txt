@@ -6,7 +6,7 @@
 # impls omitted; re-export duplicates annotated `[also: path]`.
 # DO NOT EDIT BY HAND — commit regenerated changes with the code.
 #
-# files: zenfilters.txt 1120 lines (supported surface) | zenfilters.features.txt 853 added (features: experimental,local-darktable,local-fixtures,local-vips,serde,srgb-compat,srgb-filters,zennode,zenquant) | zenfilters.internal.txt 65 lines (73 hidden + 0 excluded-feature)
+# files: zenfilters.txt 1121 lines (supported surface) | zenfilters.features.txt 853 added (features: experimental,local-darktable,local-fixtures,local-vips,serde,srgb-compat,srgb-filters,zennode,zenquant) | zenfilters.internal.txt 65 lines (73 hidden + 0 excluded-feature)
 
 ## summary
 #
@@ -14,7 +14,7 @@
 #   pub types (struct/enum/trait/alias)       133
 #   pub consts/statics                         44
 #   free functions                             30
-#   inherent methods                          209
+#   inherent methods                          210
 #   struct fields                             400
 #   enum variants                             177
 #   trait roster entries (type × trait)       502
@@ -23,7 +23,7 @@
 #   auto-trait exceptions                       4
 #
 # per-module pub lines:
-#   (root)                          220
+#   (root)                          221
 #   analysis                         37
 #   filter_compat                    45
 #   filters                         435
@@ -36,7 +36,7 @@
 #   resize_pipeline                   2
 #   slider                           14
 
-## items (994 lines)
+## items (995 lines)
 
 pub mod zenfilters
 pub mod analysis
@@ -989,6 +989,7 @@ pub fn Pipeline::max_neighborhood_radius(&self, u32, u32) -> u32
 pub fn Pipeline::new(PipelineConfig) -> core::result::Result<Self, whereat::at::At<PipelineError>>
 pub fn Pipeline::push(&mut self, alloc::boxed::Box<dyn Filter>)
 pub fn Pipeline::scale_to_width(&mut self, u32)
+pub fn Pipeline::set_primaries(&mut self, zenpixels::color::Primaries) -> core::result::Result<(), whereat::at::At<PipelineError>>
 pub fn Pipeline::split_for_resize(self) -> (Self, Self)
 pub fn Pipeline::split_scaled(self, u32, u32) -> (Self, Self)
 pub fn Pipeline::total_halo(&self, u32, u32) -> u32

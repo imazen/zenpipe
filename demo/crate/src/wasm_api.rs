@@ -214,10 +214,7 @@ impl WasmEditor {
         film_preset: Option<String>,
     ) -> Result<WasmRenderResult, JsError> {
         apply_adjustments_json(&mut self.inner, adjustments_json, film_preset.as_deref())?;
-        let out = self
-            .inner
-            .render_overview()
-            .map_err(|e| JsError::new(&e))?;
+        let out = self.inner.render_overview().map_err(|e| JsError::new(&e))?;
         Ok(WasmRenderResult {
             data: out.data,
             width: out.width,
@@ -238,10 +235,7 @@ impl WasmEditor {
     ) -> Result<WasmRenderResult, JsError> {
         apply_adjustments_json(&mut self.inner, adjustments_json, film_preset.as_deref())?;
         self.inner.region.set(x, y, w, h);
-        let out = self
-            .inner
-            .render_detail()
-            .map_err(|e| JsError::new(&e))?;
+        let out = self.inner.render_detail().map_err(|e| JsError::new(&e))?;
         Ok(WasmRenderResult {
             data: out.data,
             width: out.width,
@@ -383,16 +377,17 @@ fn apply_adjustments_json(
     film_preset: Option<&str>,
 ) -> Result<(), JsError> {
     // Parse the nested JSON format: {"zenfilters.exposure": {"stops": 1.5}, ...}
-    let adj: std::collections::BTreeMap<String, serde_json::Value> = if json.is_empty() || json == "{}" {
-        std::collections::BTreeMap::new()
-    } else {
-        let value: serde_json::Value = serde_json::from_str(json)
-            .map_err(|e| JsError::new(&format!("Invalid JSON: {e}")))?;
-        let obj = value
-            .as_object()
-            .ok_or_else(|| JsError::new("Adjustments must be a JSON object"))?;
-        obj.iter().map(|(k, v)| (k.clone(), v.clone())).collect()
-    };
+    let adj: std::collections::BTreeMap<String, serde_json::Value> =
+        if json.is_empty() || json == "{}" {
+            std::collections::BTreeMap::new()
+        } else {
+            let value: serde_json::Value = serde_json::from_str(json)
+                .map_err(|e| JsError::new(&format!("Invalid JSON: {e}")))?;
+            let obj = value
+                .as_object()
+                .ok_or_else(|| JsError::new("Adjustments must be a JSON object"))?;
+            obj.iter().map(|(k, v)| (k.clone(), v.clone())).collect()
+        };
 
     // Flatten into the EditorState's AdjustmentModel.
     // For each node, set each param's adjust_key.
@@ -435,10 +430,7 @@ fn apply_adjustments_json(
     // Film preset
     state.adjustments.film_preset = film_preset.map(|s| s.to_string());
     // Extract intensity from adjustments if present
-    if let Some(intensity) = adj
-        .get("film_look_strength")
-        .and_then(|v| v.as_f64())
-    {
+    if let Some(intensity) = adj.get("film_look_strength").and_then(|v| v.as_f64()) {
         state.adjustments.film_preset_intensity = intensity as f32;
     }
 
@@ -449,8 +441,7 @@ fn parse_options(json: &str) -> Result<serde_json::Value, JsError> {
     if json.is_empty() || json == "{}" {
         Ok(serde_json::Value::Object(serde_json::Map::new()))
     } else {
-        serde_json::from_str(json)
-            .map_err(|e| JsError::new(&format!("Invalid options JSON: {e}")))
+        serde_json::from_str(json).map_err(|e| JsError::new(&format!("Invalid options JSON: {e}")))
     }
 }
 

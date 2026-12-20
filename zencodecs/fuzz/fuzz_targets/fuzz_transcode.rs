@@ -29,5 +29,10 @@ fuzz_target!(|input: TranscodeInput| {
 
     let decision = FormatDecision::for_format_quality(target_format, quality);
 
-    let _ = transcode(&input.data, &decision, &TranscodeOptions::default(), &AllowedFormats::all());
+    let _ = transcode(
+        &input.data,
+        &decision,
+        &TranscodeOptions::default(),
+        &AllowedFormats::all(),
+    );
 });

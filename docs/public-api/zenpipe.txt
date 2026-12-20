@@ -6,38 +6,38 @@
 # impls omitted; re-export duplicates annotated `[also: path]`.
 # DO NOT EDIT BY HAND — commit regenerated changes with the code.
 #
-# files: zenpipe.txt 885 lines (supported surface) | zenpipe.features.txt 1074 added (features: job,job-ultrahdr,nodes-all,io-tokio,json-schema) | zenpipe.internal.txt 42 lines (42 hidden + 0 excluded-feature)
+# files: zenpipe.txt 910 lines (supported surface) | zenpipe.features.txt 1085 added (features: job,job-ultrahdr,nodes-all,io-tokio,json-schema) | zenpipe.internal.txt 44 lines (44 hidden + 0 excluded-feature)
 
 ## summary
 #
 #   pub modules                                15
-#   pub types (struct/enum/trait/alias)       114
-#   pub consts/statics                         16
-#   free functions                              8
-#   inherent methods                          217
-#   struct fields                             281
-#   enum variants                             138
+#   pub types (struct/enum/trait/alias)       116
+#   pub consts/statics                         17
+#   free functions                             11
+#   inherent methods                          224
+#   struct fields                             288
+#   enum variants                             140
 #   re-exports                                 29
-#   trait roster entries (type × trait)       199
-#   auto-trait-complete types                  52
-#   auto-trait exceptions                      23
+#   trait roster entries (type × trait)       210
+#   auto-trait-complete types                  53
+#   auto-trait exceptions                      24
 #
 # per-module pub lines:
-#   (root)                           95
+#   (root)                           96
 #   animation                        23
 #   cache                            18
 #   canonical                       291
 #   codec                            14
-#   format                           18
+#   format                           20
 #   graph                           109
 #   limits                           39
-#   ops                              15
+#   ops                              21
 #   sidecar                          25
-#   sources                          63
-#   tiles                            73
+#   sources                          75
+#   tiles                            74
 #   watermark                        35
 
-## items (790 lines)
+## items (812 lines)
 
 pub mod zenpipe
 pub use AlphaMode
@@ -391,12 +391,14 @@ pub use format::SampleLayout
 pub use format::SampleType
 pub use format::SignalRange
 pub use format::Transfer
+pub const format::DEFAULT_ACCELERATORS: zenpixels_convert::accelerators::Accelerators
 pub const format::RGB8_SRGB: zenpixels::color::PixelFormat
 pub const format::RGBA8_LINEAR: zenpixels::color::PixelFormat
 pub const format::RGBA8_SRGB: zenpixels::color::PixelFormat
 pub const format::RGBAF32_LINEAR: zenpixels::color::PixelFormat
 pub const format::RGBAF32_LINEAR_PREMUL: zenpixels::color::PixelFormat
 pub const format::RGBAF32_SRGB: zenpixels::color::PixelFormat
+pub fn format::enable_simd_accelerators()
 pub mod graph
 pub enum graph::EdgeKind
 pub graph::EdgeKind::Canvas
@@ -529,8 +531,13 @@ pub fn limits::checked_buffer_size(u32, u32, usize) -> PipeResult<usize>
 pub fn limits::checked_dim_add(u32, u32) -> PipeResult<u32>
 pub fn limits::checked_stride_buffer(usize, u32) -> PipeResult<usize>
 pub mod ops
+#[non_exhaustive] pub enum ops::MatteBlend
+pub ops::MatteBlend::Linear
+pub ops::MatteBlend::Srgb
 pub struct ops::MatteFlattenOp
+pub fn ops::MatteFlattenOp::for_format(zenpixels::color::PixelFormat, [u8; 3], ops::MatteBlend) -> core::option::Option<Self>
 pub fn ops::MatteFlattenOp::new(u8, u8, u8) -> Self
+pub fn ops::MatteFlattenOp::with_blend(self, ops::MatteBlend) -> Self
 pub struct ops::RowConverterOp
 pub fn ops::RowConverterOp::from_plan(zenpixels_convert::plan::RowPlan) -> Self
 pub fn ops::RowConverterOp::must(zenpixels::color::PixelFormat, zenpixels::color::PixelFormat) -> Self
@@ -541,6 +548,7 @@ pub struct ops::ScaleAlphaOp
 pub fn ops::ScaleAlphaOp::new(f32) -> Self
 pub trait ops::PixelOp: core::marker::Send
 pub fn ops::PixelOp::apply(&mut self, &[u8], &mut [u8], u32, u32)
+pub fn ops::PixelOp::apply_at(&mut self, u32, &[u8], &mut [u8], u32, u32)
 pub fn ops::PixelOp::as_row_plan(&self) -> core::option::Option<&zenpixels_convert::plan::RowPlan>
 pub fn ops::PixelOp::input_format(&self) -> zenpixels::color::PixelFormat
 pub fn ops::PixelOp::output_format(&self) -> zenpixels::color::PixelFormat
@@ -617,6 +625,16 @@ pub fn sources::MaterializedSource::into_data(self) -> alloc::vec::Vec<u8>
 pub fn sources::MaterializedSource::row(&self, u32) -> &[u8]
 pub fn sources::MaterializedSource::stride(&self) -> usize
 pub fn sources::MaterializedSource::with_strip_height(self, u32) -> Self
+#[non_exhaustive] pub struct sources::OrientationCost
+pub sources::OrientationCost::height: u32
+pub sources::OrientationCost::held_bytes: core::option::Option<u64>
+pub sources::OrientationCost::held_rows: u32
+pub sources::OrientationCost::orientation: zenpixels::orientation::Orientation
+pub sources::OrientationCost::reverses_rows: bool
+pub sources::OrientationCost::swaps_axes: bool
+pub sources::OrientationCost::width: u32
+pub fn sources::OrientationCost::new(zenpixels::orientation::Orientation, u32, u32, zenpixels::color::PixelFormat) -> Self
+pub fn sources::OrientationCost::streams(&self) -> bool
 pub struct sources::ResizeF32Source
 pub fn sources::ResizeF32Source::new(alloc::boxed::Box<dyn Source>, &zenresize::pixel::ResizeConfig, u32) -> PipeResult<Self>
 pub struct sources::ResizeSource
@@ -635,6 +653,8 @@ pub struct sources::TransformSource
 pub fn sources::TransformSource::new(alloc::boxed::Box<dyn Source>) -> Self
 pub fn sources::TransformSource::push(self, impl ops::PixelOp + 'static) -> Self
 pub fn sources::TransformSource::push_boxed(self, alloc::boxed::Box<dyn ops::PixelOp>) -> Self
+pub fn sources::is_zenresize_native(&zenpixels::color::PixelFormat) -> bool
+pub fn sources::render_orientation(alloc::boxed::Box<dyn Source>, zenpixels::orientation::Orientation, &zencodec::storage::StorageBudget, u32) -> PipeResult<alloc::boxed::Box<dyn Source>>
 pub mod tiles
 #[non_exhaustive] pub enum tiles::PyramidGeometry
 pub tiles::PyramidGeometry::PaddedSquare
@@ -705,6 +725,7 @@ pub fn tiles::TileStore::put(&mut self, &str, &[u8]) -> PipeResult<()>
 pub trait tiles::TileWriter: core::marker::Send
 pub fn tiles::TileWriter::begin(&mut self, &[tiles::LevelInfo], tiles::TilePyramidConfig, zenpixels::color::PixelFormat) -> PipeResult<()>
 pub fn tiles::TileWriter::finish(&mut self) -> PipeResult<()>
+pub fn tiles::TileWriter::wants_tile_rows(&self) -> bool
 pub fn tiles::TileWriter::write_tile(&mut self, tiles::TileRef<'_>) -> PipeResult<()>
 pub fn tiles::TileWriter::write_tile_row(&mut self, &[tiles::TileRef<'_>]) -> PipeResult<()>
 pub type tiles::StoredTile = (u32, u32, alloc::vec::Vec<u8>)
@@ -807,6 +828,7 @@ pub fn StripBuf::filled_data(&self) -> &[u8]
 pub fn StripBuf::filled_data_mut(&mut self) -> &mut [u8]
 pub fn StripBuf::new(u32, u32, zenpixels::color::PixelFormat) -> Self
 pub fn StripBuf::push_row(&mut self, &[u8]) -> bool
+pub fn StripBuf::push_row_with(&mut self, impl core::ops::function::FnOnce(&mut [u8]) -> bool) -> bool
 pub fn StripBuf::reconfigure(&mut self, u32, u32, zenpixels::color::PixelFormat)
 pub fn StripBuf::reset(&mut self)
 pub fn StripBuf::row(&self, u32) -> &[u8]
@@ -830,7 +852,7 @@ pub fn execute_with_pulse(&mut dyn Source, &mut dyn Sink, core::option::Option<&
 pub type PipeResult<T> = core::result::Result<T, whereat::at::At<PipeError>>
 pub type Strip<'a> = zenpixels::pixel::view::PixelView<'a>
 
-## trait impls (71 types)
+## trait impls (73 types)
 
 PipeError: Debug, Display, Error, From<enough::reason::StopReason>
 alloc::boxed::Box<S>: Source
@@ -867,6 +889,7 @@ graph::PipelineGraph: Default
 graph::ResourceEstimate: Clone, Debug, Default
 graph::SourceInfo: Clone, Debug
 limits::Limits: Clone, Copy, Debug, Default
+ops::MatteBlend: Clone, Copy, Debug, Default, Eq, PartialEq
 ops::MatteFlattenOp: ops::PixelOp
 ops::RowConverterOp: ops::PixelOp
 ops::ScaleAlphaOp: ops::PixelOp
@@ -883,6 +906,7 @@ sources::FlipHSource: Source
 sources::IccTransformSource: Source
 sources::MaskTransformSource: Source
 sources::MaterializedSource: Clone, Source
+sources::OrientationCost: Clone, Copy, Debug, Eq, PartialEq
 sources::ResizeF32Source: Source
 sources::ResizeSource: Source
 sources::TeeCursor: Source
@@ -906,7 +930,7 @@ watermark::WatermarkPlacement: Clone, Debug, Eq, PartialEq
 
 ## auto traits
 
-52 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
+53 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
 PipeError: !RefUnwindSafe !UnwindSafe
 animation::FrameSink: !RefUnwindSafe !Sync !UnwindSafe
 animation::FrameSource: !RefUnwindSafe !Sync !UnwindSafe
@@ -914,6 +938,7 @@ codec::DecoderSource<'a>: !RefUnwindSafe !Sync !UnwindSafe
 codec::EncoderSink<'a>: !RefUnwindSafe !Sync !UnwindSafe
 graph::NodeOp: !RefUnwindSafe !Sync !UnwindSafe
 graph::PipelineGraph: !RefUnwindSafe !Sync !UnwindSafe
+ops::MatteFlattenOp: !RefUnwindSafe !UnwindSafe
 ops::RowConverterOp: !RefUnwindSafe !UnwindSafe
 sidecar::SidecarPlan: !RefUnwindSafe !UnwindSafe
 sidecar::SidecarStream: !RefUnwindSafe !Sync !UnwindSafe
