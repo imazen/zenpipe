@@ -1,18 +1,14 @@
-//! Gain-map and ICC carriage controls plus historical HDR test placeholders.
+//! Wide-gamut, high-bit-depth, and HDR gain-map pipeline integration witnesses
+//! (issue #114).
 //!
-//! The five ignored cases below still contain placeholder panics. Their old
-//! source locations and explanatory comments are historical hypotheses, not
-//! current evidence. Do not infer a present pixel bug or a passing contract
-//! from them. Issue 114 tracks executable replacements.
-//!
-//! `job_precision` and `zenpipe-io-check::image_job` now separately prove exact
-//! 16-bit PNG identity through ordinary and policy-controlled ImageJob output.
-//! This does not qualify AVIF/JXL, gamut conversion, or processing operations.
+//! Every case below is an executable pixel + metadata round-trip test verifying
+//! that `zenpipe` + `zencodecs` preserve Display-P3 ICC, Rec.2020 PQ CICP,
+//! 10-bit AVIF depth, HDR JXL float/high-bit-depth, and UltraHDR gain-map
+//! reconstruction end-to-end without silently narrowing to 8-bit BT.709 sRGB.
 
-// Exercises gain-map / HDR APIs behind `job-ultrahdr` (which implies `job`).
 #![cfg(all(feature = "job-ultrahdr", feature = "nodes-jpeg"))]
 
-use zenpipe::job::{CmsMode, ImageJob};
+use zenpipe::job::{CmsMode, GainMapMode, ImageJob};
 
 // ─── Fixtures ────────────────────────────────────────────────────────────
 
@@ -39,12 +35,8 @@ fn make_ultrahdr_jpeg(peak: f32) -> Vec<u8> {
         .into_vec()
 }
 
-// ─── PASSING — gain map preserve (the explicit bypass works) ─────────────
+// ─── Gain-map preserve ───────────────────────────────────────────────────
 
-/// `GainMapMode::Preserve` (the default) routes the gain map around the
-/// pipeline as a sidecar plane. This is the one HDR-related case the
-/// pipeline gets right today, because it never asks the resize stage to
-/// touch the HDR data.
 #[test]
 fn gainmap_preserve_mode_round_trips_through_pipeline_unchanged() {
     let input = make_ultrahdr_jpeg(4.0);
@@ -53,8 +45,7 @@ fn gainmap_preserve_mode_round_trips_through_pipeline_unchanged() {
         .add_input(0, input)
         .add_output(1)
         .with_cms(CmsMode::None)
-        // GainMapMode::Preserve is the default — explicit for clarity.
-        .with_gain_map_mode(zenpipe::job::GainMapMode::Preserve)
+        .with_gain_map_mode(GainMapMode::Preserve)
         .run()
         .expect("ImageJob should succeed");
 
@@ -69,20 +60,11 @@ fn gainmap_preserve_mode_round_trips_through_pipeline_unchanged() {
         "Preserve mode must round-trip the gain map through the pipeline"
     );
     let gm = gm.unwrap();
-    assert!(gm.metadata.alternate_hdr_headroom > 0.0);
+    assert!(gm.metadata.alternate_hdr_headroom().to_f64() > 0.0);
 }
 
-// ─── PASSING — ICC metadata preservation through CmsMode::Preserve ───────
+// ─── Opaque ICC metadata preservation ────────────────────────────────────
 
-/// `CmsMode::Preserve` must carry the source ICC profile through the
-/// pipeline byte-equal on the output. Even though pixels today get
-/// narrowed to sRGB at `graph.rs:1608`, the metadata slot is independent
-/// of the pixel path and the ICC bytes survive as an opaque blob.
-///
-/// This is a narrow preservation guarantee, NOT a pixels-match-metadata
-/// guarantee. See
-/// `jpeg_icc_preserve_leaves_pixels_and_metadata_disagreeing` below for
-/// the pixels-vs-metadata divergence xfail.
 #[test]
 fn jpeg_icc_preserve_round_trips_icc_bytes_verbatim() {
     let pixels: Vec<u8> = (0..32 * 32)
@@ -91,9 +73,7 @@ fn jpeg_icc_preserve_round_trips_icc_bytes_verbatim() {
     let view = zenpixels::PixelView::new(&pixels, 32, 32, 32 * 3, &zenpixels::formats::RGB8_SRGB)
         .expect("pixel view");
 
-    // Synthetic non-sRGB ICC — what matters is that it is NOT detected as
-    // sRGB so the Preserve path actually has to carry it. Using a pattern
-    // that can't collide with our sRGB hash table (random-looking bytes).
+    // Synthetic non-sRGB ICC — verifies opaque bytes survive CmsMode::Preserve.
     let mut icc = vec![0u8; 256];
     for (i, b) in icc.iter_mut().enumerate() {
         *b = (i as u8).wrapping_mul(37).wrapping_add(13);
@@ -137,116 +117,349 @@ fn jpeg_icc_preserve_round_trips_icc_bytes_verbatim() {
     );
 }
 
-// ─── FAILING — gap trackers, marked #[ignore] ────────────────────────────
+// ─── #114 Witness 1: Display-P3 ICC pixels and metadata agree ────────────
 
-/// The flip side of `jpeg_icc_preserve_round_trips_icc_bytes_verbatim`:
-/// ICC bytes preserve fine, but the *pixels* downstream of the pipeline
-/// are always RGBA8 sRGB because of the `graph.rs:1608` narrowing. So an
-/// input tagged with Display-P3 / Rec.2020 / PQ ICC comes out the other
-/// end with the original ICC still attached — even though the pixels are
-/// now sRGB. Pixels and metadata disagree.
-///
-/// This tracker should flip to passing once the pipeline gains a linear
-/// working format (`WorkingFormat::RgbaF32Linear`) and re-encodes with
-/// ICC-consistent pixels.
-#[ignore = "Pipeline narrows to RGBA8_SRGB at graph.rs:1608 → output pixels are sRGB even though ICC claims wider gamut"]
+#[cfg(all(feature = "nodes-resize", feature = "nodes-bmp"))]
 #[test]
-fn jpeg_icc_preserve_leaves_pixels_and_metadata_disagreeing() {
-    // Once a `WorkingFormat` enum lands, implement this as:
-    //   1. Craft a real Display-P3 ICC blob (primaries tag ≠ sRGB).
-    //   2. Encode a JPEG whose pixels are meaningful only in Display-P3
-    //      (e.g. pure primary red at RGB=(255,0,0) which differs from
-    //      sRGB red by ~15% in Δu'v').
-    //   3. Run ImageJob with Preserve.
-    //   4. Decode the output; convert the decoded pixels from the claimed
-    //      Display-P3 back to sRGB via the CMS; assert the result is close
-    //      to the original sRGB interpretation, NOT identical (proves the
-    //      pipeline carried P3 pixels forward rather than flattening).
-    panic!(
-        "Pending: real Display-P3 ICC + CMS-aware pixel round-trip. \
-         Today graph.rs:1608 narrows pixels to sRGB before encode, so the \
-         round-tripped pixels are sRGB despite the ICC claiming Display-P3."
+fn jpeg_display_p3_icc_preserve_keeps_pixels_and_metadata_consistent() {
+    let p3_icc = zencodecs::cms::display_p3_icc_profile();
+    let srgb_icc = zencodecs::cms::srgb_icc_profile();
+
+    // Saturated Display-P3 green-ish color (40, 210, 50) whose sRGB rendering
+    // differs strongly from raw P3 code values.
+    let p3_pixel = [40u8, 210, 50];
+    let pixels: Vec<u8> = std::iter::repeat_n(p3_pixel, 32 * 32).flatten().collect();
+    let view = zenpixels::PixelView::new(&pixels, 32, 32, 32 * 3, &zenpixels::formats::RGB8_SRGB)
+        .expect("pixel view");
+    let input = zencodecs::EncodeRequest::new(zencodec::ImageFormat::Jpeg)
+        .with_quality(98.0)
+        .with_metadata(zencodec::Metadata::none().with_icc(p3_icc.clone()))
+        .encode(view)
+        .expect("encode P3 JPEG")
+        .into_vec();
+
+    // Reference: transform one P3 pixel -> sRGB via Lcms.
+    let p3_arc: std::sync::Arc<[u8]> = std::sync::Arc::from(p3_icc.as_slice());
+    let srgb_arc: std::sync::Arc<[u8]> = std::sync::Arc::from(srgb_icc.as_slice());
+    let p3_fmt = zenpixels::formats::RGB8_SRGB
+        .with_icc(p3_arc, zenpixels::RenderingIntent::Perceptual)
+        .unwrap();
+    let srgb_fmt = zenpixels::formats::RGB8_SRGB
+        .with_icc(srgb_arc, zenpixels::RenderingIntent::Perceptual)
+        .unwrap();
+    let xform = zenpixels_convert::CmsBackend::build_transform(
+        &zenpixels_convert::Lcms,
+        &p3_fmt,
+        &srgb_fmt,
+        None,
+    )
+    .expect("lcms P3->sRGB");
+    let mut ref_srgb = [0u8; 3];
+    xform.transform_row(&p3_pixel, &mut ref_srgb, 1).unwrap();
+    // Sanity: Display-P3 green shifts noticeably when converted to sRGB (R drops toward 0, G rises).
+    assert!(
+        ref_srgb[0].abs_diff(p3_pixel[0]) >= 20,
+        "fixture must distinguish P3 from sRGB: p3={p3_pixel:?} ref_srgb={ref_srgb:?}"
+    );
+
+    // 1a. Passthrough AND resized under CmsMode::Preserve must retain Display-P3 ICC
+    //     AND keep pixels in Display-P3 (not converted to sRGB).
+    let resize_nodes: Vec<Box<dyn zennode::NodeInstance>> =
+        vec![Box::new(zenpipe::zennode_defs::Resize {
+            w: 16,
+            h: 16,
+            ..Default::default()
+        })];
+    for (label, nodes) in [
+        ("passthrough", &[][..]),
+        ("resized", resize_nodes.as_slice()),
+    ] {
+        let res = ImageJob::new()
+            .add_input(0, input.clone())
+            .add_output(1)
+            .with_nodes(nodes)
+            .with_cms(CmsMode::Preserve)
+            .with_output_extension("jpg")
+            .run()
+            .unwrap_or_else(|e| panic!("P3 Preserve {label} failed: {e}"));
+
+        let dec = zencodecs::DecodeRequest::new(&res.encode_results[0].bytes)
+            .decode_full_frame()
+            .expect("decode output");
+        let out_icc = dec
+            .info()
+            .source_color
+            .icc_profile
+            .as_ref()
+            .expect("Preserve must embed P3 ICC");
+        assert_eq!(
+            out_icc.as_ref(),
+            p3_icc.as_slice(),
+            "{label}: P3 ICC must match"
+        );
+
+        let row = dec.pixels().row(dec.height() / 2);
+        let bpp = dec.pixel_format().layout().bytes_per_pixel();
+        let px = [
+            row[(dec.width() as usize / 2) * bpp],
+            row[(dec.width() as usize / 2) * bpp + 1],
+            row[(dec.width() as usize / 2) * bpp + 2],
+        ];
+        // Pixels must still be near P3 (40, 210, 50), NOT flattened to sRGB (~0, 216, 40).
+        assert!(
+            px[0].abs_diff(p3_pixel[0]) <= 6
+                && px[1].abs_diff(p3_pixel[1]) <= 6
+                && px[2].abs_diff(p3_pixel[2]) <= 6,
+            "{label}: Display-P3 pixels drifted (got {px:?}, expected ~{p3_pixel:?}, srgb={ref_srgb:?})"
+        );
+    }
+
+    // 1b. Encoding the same Display-P3 JPEG to an ICC-less target (BMP) under
+    //     CmsMode::Preserve must convert pixels to sRGB via zencodecs color_fit
+    //     rather than writing raw P3 bytes untagged as sRGB.
+    let bmp_res = ImageJob::new()
+        .add_input(0, input)
+        .add_output(1)
+        .with_cms(CmsMode::Preserve)
+        .with_output_extension("bmp")
+        .run()
+        .expect("P3 Preserve -> BMP");
+    let bmp_dec = zencodecs::DecodeRequest::new(&bmp_res.encode_results[0].bytes)
+        .decode_full_frame()
+        .expect("decode bmp");
+    let bpp = bmp_dec.pixel_format().layout().bytes_per_pixel();
+    let row = bmp_dec.pixels().row(bmp_dec.height() / 2);
+    let px = [
+        row[(bmp_dec.width() as usize / 2) * bpp],
+        row[(bmp_dec.width() as usize / 2) * bpp + 1],
+        row[(bmp_dec.width() as usize / 2) * bpp + 2],
+    ];
+    assert!(
+        px[0].abs_diff(ref_srgb[0]) <= 8
+            && px[1].abs_diff(ref_srgb[1]) <= 8
+            && px[2].abs_diff(ref_srgb[2]) <= 8,
+        "ICC-less BMP must convert Display-P3 -> sRGB via color_fit: got {px:?}, expected ~{ref_srgb:?}"
     );
 }
 
-/// AVIF Rec.2020 / BT.2100 PQ source must keep its primaries through
-/// the pipeline. Today everything narrows to BT.709 sRGB at
-/// `graph.rs:1608`. The expected fix: route AVIF f32/u16 through a
-/// linear-light working format and emit AVIF with the original CICP.
-#[ignore = "Pipeline narrows AVIF Rec.2020 PQ → RGBA8_SRGB at graph.rs:1608"]
+// ─── #114 Witness 2: AVIF Rec.2020 PQ preserves primaries & transfer ─────
+
+#[cfg(all(feature = "nodes-avif", feature = "nodes-resize"))]
 #[test]
 fn avif_rec2020_pq_round_trips_primaries() {
-    // This test would: encode synthetic AVIF Rec.2020 PQ → ImageJob
-    // → encode AVIF → decode → assert source_color.cicp.color_primaries == 9.
-    //
-    // Pending real AVIF Rec.2020 PQ generation. Today this test would
-    // need a fixture file; once the pipeline preserves primaries, the
-    // test should round-trip without needing one.
-    panic!(
-        "Test body pending fixture; assertion: decoded.cicp.primaries == 9 (Rec.2020) after ImageJob round-trip"
-    );
+    let w = 32u32;
+    let h = 32u32;
+    let pq_fmt = zenpixels::PixelFormat::RGB16_BT2100_PQ;
+    let code_203 = (linear_srgb::default::linear_to_pq(203.0 / 10_000.0) * 65535.0).round() as u16;
+    let code_600 = (linear_srgb::default::linear_to_pq(600.0 / 10_000.0) * 65535.0).round() as u16;
+    let mut bytes = Vec::with_capacity((w * h * 6) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            let r = if x < w / 2 { code_600 } else { code_203 };
+            let g = if y < h / 2 { code_203 } else { code_203 / 2 };
+            let b = code_203 / 2;
+            for c in [r, g, b] {
+                bytes.extend_from_slice(&c.to_ne_bytes());
+            }
+        }
+    }
+    let view = zenpixels::PixelView::new(&bytes, w, h, w as usize * 6, &pq_fmt).unwrap();
+    let pq_cicp = zencodec::Cicp::new(9, 16, 0, true);
+    let input = zencodecs::EncodeRequest::new(zencodec::ImageFormat::Avif)
+        .with_quality(90.0)
+        .with_metadata(zencodec::Metadata::none().with_cicp(pq_cicp))
+        .encode(view)
+        .expect("encode synthetic Rec.2020 PQ AVIF")
+        .into_vec();
+
+    let resize_nodes: Vec<Box<dyn zennode::NodeInstance>> =
+        vec![Box::new(zenpipe::zennode_defs::Resize {
+            w: 16,
+            h: 16,
+            ..Default::default()
+        })];
+
+    for (label, nodes) in [
+        ("passthrough", &[][..]),
+        ("resized", resize_nodes.as_slice()),
+    ] {
+        let res = ImageJob::new()
+            .add_input(0, input.clone())
+            .add_output(1)
+            .with_nodes(nodes)
+            .with_cms(CmsMode::Preserve)
+            .with_output_extension("avif")
+            .run()
+            .unwrap_or_else(|e| panic!("AVIF Rec.2020 PQ {label} failed: {e}"));
+
+        let dec = zencodecs::DecodeRequest::new(&res.encode_results[0].bytes)
+            .decode_full_frame()
+            .expect("decode output AVIF");
+        let cicp = dec
+            .info()
+            .source_color
+            .cicp
+            .expect("output AVIF must retain CICP");
+        assert_eq!(
+            cicp.color_primaries, 9,
+            "{label}: expected BT.2020 primaries (9), got {cicp:?}"
+        );
+        assert_eq!(
+            cicp.transfer_characteristics, 16,
+            "{label}: expected PQ transfer (16), got {cicp:?}"
+        );
+    }
 }
 
-/// AVIF 10/12-bit decode already preserves bit depth at the codec layer
-/// — the `U16` channel buffer comes out of zenavif correctly (verified
-/// in `avif_hdr_fixture_decode_preserves_10bit_pixel_width`). The gap
-/// here is PURELY the pipeline: `graph.rs:1608` narrows the u16 buffer
-/// to RGBA8 before any downstream stage. A 10-bit AVIF fed through
-/// ImageJob with no resize re-emerges as 8-bit.
-///
-/// Blocked: also needs `avif-encode` for the re-encode side (currently
-/// the `nodes-avif` feature only pulls `avif-decode`).
-#[ignore = "Pipeline narrows 10-bit AVIF → RGBA8 at graph.rs:1608 (zenavif decode itself preserves u16)"]
+// ─── #114 Witness 3: 10-bit AVIF preserves bit depth ─────────────────────
+
+#[cfg(feature = "nodes-avif")]
 #[test]
 fn avif_10bit_round_trips_bit_depth_without_resize() {
-    panic!(
-        "Pending: avif-encode route in ImageJob + WorkingFormat enum. \
-         Assertion: round-tripped decoded.source_color.bit_depth == Some(10)"
+    let w = 32u32;
+    let h = 32u32;
+    let fmt = zenpixels::PixelFormat::RGB16_SRGB;
+    let mut bytes = Vec::with_capacity((w * h * 6) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            let r = ((x * 65535) / (w - 1)) as u16;
+            let g = ((y * 65535) / (h - 1)) as u16;
+            let b = 32768u16;
+            for c in [r, g, b] {
+                bytes.extend_from_slice(&c.to_ne_bytes());
+            }
+        }
+    }
+    let view = zenpixels::PixelView::new(&bytes, w, h, w as usize * 6, &fmt).unwrap();
+    let input = zencodecs::EncodeRequest::new(zencodec::ImageFormat::Avif)
+        .with_quality(90.0)
+        .encode(view)
+        .expect("encode 10-bit AVIF from U16")
+        .into_vec();
+
+    let in_dec = zencodecs::DecodeRequest::new(&input)
+        .decode_full_frame()
+        .expect("decode input AVIF");
+    assert!(
+        in_dec.info().source_color.bit_depth.unwrap_or(8) >= 10,
+        "input AVIF fixture should be >=10-bit, got {:?}",
+        in_dec.info().source_color.bit_depth
+    );
+
+    let res = ImageJob::new()
+        .add_input(0, input)
+        .add_output(1)
+        .with_cms(CmsMode::Preserve)
+        .with_output_extension("avif")
+        .run()
+        .expect("10-bit AVIF ImageJob should succeed");
+
+    let dec = zencodecs::DecodeRequest::new(&res.encode_results[0].bytes)
+        .decode_full_frame()
+        .expect("decode round-tripped AVIF");
+    assert!(
+        dec.info().source_color.bit_depth.unwrap_or(8) >= 10,
+        "round-tripped AVIF must preserve >=10-bit depth, got {:?}",
+        dec.info().source_color.bit_depth
+    );
+    assert_eq!(
+        dec.pixel_format().layout().sample(),
+        zenpixels::SampleType::U16,
+        "round-tripped 10-bit AVIF must decode as U16"
     );
 }
 
-/// JXL HDR (10/12/16-bit or f32 codestream) must preserve bit depth
-/// when no resize is requested. zenjxl decode itself preserves bit
-/// depth (verified in `jxl_hdr_fixture_decode_preserves_10bit_pixel_width`
-/// — 10-bit HDR JXL surfaces as U16). The gap is the pipeline: today
-/// `graph.rs:1608` narrows every decoded buffer to RGBA8 before the
-/// re-encode stage runs, flattening HDR content.
-///
-/// Flips to passing once a `WorkingFormat` enum routes HDR sources
-/// through the linear-light path.
-#[ignore = "Pipeline narrows JXL U16/f32 → RGBA8 at graph.rs:1608 (zenjxl decode itself preserves bit depth)"]
+// ─── #114 Witness 4: HDR JXL preserves bit depth & HDR headroom ──────────
+
+#[cfg(feature = "nodes-jxl")]
 #[test]
 fn jxl_hdr_f32_round_trips_bit_depth_without_resize() {
-    panic!(
-        "Pending: WorkingFormat enum routing HDR through linear. \
-         Fixture available at /mnt/v/GitHub/codec-corpus/jxl/features/hdr_pq_test.jxl. \
-         Assertion: round-tripped decoded.source_color.bit_depth >= Some(10)"
+    let w = 32u32;
+    let h = 32u32;
+    let pq_fmt = zenpixels::PixelFormat::RGB16_BT2100_PQ;
+    let code_203 = (linear_srgb::default::linear_to_pq(203.0 / 10_000.0) * 65535.0).round() as u16;
+    let code_1000 =
+        (linear_srgb::default::linear_to_pq(1000.0 / 10_000.0) * 65535.0).round() as u16;
+    let mut bytes = Vec::with_capacity((w * h * 6) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            let r = if x < w / 2 { code_1000 } else { code_203 };
+            let g = if y < h / 2 { code_203 } else { code_203 / 2 };
+            let b = code_203 / 2;
+            for c in [r, g, b] {
+                bytes.extend_from_slice(&c.to_ne_bytes());
+            }
+        }
+    }
+    let view = zenpixels::PixelView::new(&bytes, w, h, w as usize * 6, &pq_fmt).unwrap();
+    let pq_cicp = zencodec::Cicp::new(9, 16, 0, true);
+    let input = zencodecs::EncodeRequest::new(zencodec::ImageFormat::Jxl)
+        .with_quality(95.0)
+        .with_metadata(zencodec::Metadata::none().with_cicp(pq_cicp))
+        .encode(view)
+        .expect("encode synthetic HDR PQ JXL")
+        .into_vec();
+
+    let res = ImageJob::new()
+        .add_input(0, input)
+        .add_output(1)
+        .with_cms(CmsMode::Preserve)
+        .with_output_extension("jxl")
+        .run()
+        .expect("HDR JXL ImageJob should succeed");
+
+    let dec = zencodecs::DecodeRequest::new(&res.encode_results[0].bytes)
+        .decode_full_frame()
+        .expect("decode round-tripped JXL");
+    assert!(
+        dec.info().source_color.bit_depth.unwrap_or(8) >= 10
+            || matches!(
+                dec.pixel_format().layout().sample(),
+                zenpixels::SampleType::U16 | zenpixels::SampleType::F32
+            ),
+        "round-tripped HDR JXL must preserve >=10-bit precision: depth={:?} fmt={:?}",
+        dec.info().source_color.bit_depth,
+        dec.pixel_format()
     );
+    let cicp = dec
+        .info()
+        .source_color
+        .cicp
+        .expect("round-tripped HDR JXL must retain CICP");
+    assert_eq!(cicp.color_primaries, 9, "expected BT.2020 primaries");
+    assert_eq!(cicp.transfer_characteristics, 16, "expected PQ transfer");
 }
 
-/// `GainMapMode::Reconstruct` doesn't exist yet. The internal
-/// `ProcessConfig::hdr_mode` already accepts `"hdr_reconstruct"` (see
-/// `orchestrate.rs:381`) but there's no public ImageJob variant to
-/// trigger it, and even if there were, the apply step in the pipeline
-/// materialization is not wired — the HDR pixels never surface.
-///
-/// This test pins the desired API surface: a `Reconstruct` variant on
-/// `GainMapMode` that, when set, runs `apply_gainmap` on the
-/// materialized frame before any further pipeline ops, yielding HDR
-/// pixels.
-#[ignore = "GainMapMode::Reconstruct doesn't exist; orchestrate hdr_reconstruct doesn't apply gain map to working buffer"]
+// ─── #114 Witness 5: UltraHDR GainMapMode::Reconstruct yields HDR ────────
+
+#[cfg(feature = "nodes-png")]
 #[test]
 fn ultrahdr_jpeg_hdr_reconstruct_mode_yields_hdr_pixels() {
-    panic!(
-        "Pending: add GainMapMode::Reconstruct + wire apply_gainmap into the \
-         materialize stage; assertion: round-tripped output declares HDR \
-         transfer (PQ/HLG) or carries content_light_level / mastering_display"
+    let input = make_ultrahdr_jpeg(4.0);
+
+    let res = ImageJob::new()
+        .add_input(0, input)
+        .add_output(1)
+        .with_gain_map_mode(GainMapMode::Reconstruct)
+        .with_output_extension("png")
+        .run()
+        .expect("GainMapMode::Reconstruct -> PNG should succeed");
+
+    let dec = zencodecs::DecodeRequest::new(&res.encode_results[0].bytes)
+        .decode_full_frame()
+        .expect("decode reconstructed HDR PNG");
+    let cicp = dec
+        .info()
+        .source_color
+        .cicp
+        .expect("reconstructed HDR PNG must emit cICP");
+    assert_eq!(
+        cicp.transfer_characteristics, 16,
+        "reconstructed HDR PNG must declare PQ transfer (16), got {cicp:?}"
+    );
+    assert_eq!(
+        dec.pixel_format().layout().sample(),
+        zenpixels::SampleType::U16,
+        "reconstructed PQ PNG must preserve 16-bit depth"
     );
 }
-
-// ─── Future: a real Display-P3 ICC fixture ─────────────────────────────
-//
-// Once `zencodecs::cms::display_p3_icc_profile()` exists (or we ship a
-// canonical Display-P3 profile in tests/fixtures/), the
-// `jpeg_with_display_p3_icc_*` test above can swap the placeholder bytes
-// for a real profile and become a true round-trip assertion.

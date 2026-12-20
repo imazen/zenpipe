@@ -186,27 +186,27 @@ impl<'request, J: PreparedJob> Execution<'request, J> {
                     return Err(Refusal::HdrRendering.into());
                 }
                 let origin = info.source_color.authoritative_origin();
-                let (dst_format, mut policy, signaling) =
-                    if let Some((dst, policy)) = &self.request.output {
-                        (
-                            dst.clone(),
-                            policy.clone(),
-                            self.request
-                                .signaling
-                                .clone()
-                                .unwrap_or(OutputSignaling::Auto),
-                        )
-                    } else {
-                        (
-                            source_format.clone(),
-                            ConvertPolicy::lossless()
-                                .with_accelerators(crate::DEFAULT_ACCELERATORS),
-                            self.request
-                                .signaling
-                                .clone()
-                                .unwrap_or(OutputSignaling::PreserveOrigin),
-                        )
-                    };
+                let (dst_format, mut policy, signaling) = if let Some((dst, policy)) =
+                    &self.request.output
+                {
+                    (
+                        dst.clone(),
+                        policy.clone(),
+                        self.request
+                            .signaling
+                            .clone()
+                            .unwrap_or(OutputSignaling::Auto),
+                    )
+                } else {
+                    (
+                        source_format.clone(),
+                        ConvertPolicy::lossless().with_accelerators(crate::DEFAULT_ACCELERATORS),
+                        self.request
+                            .signaling
+                            .clone()
+                            .unwrap_or(OutputSignaling::PreserveOrigin),
+                    )
+                };
                 if policy.cms().is_none()
                     && let Some(cms) = &self.request.cms
                 {

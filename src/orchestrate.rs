@@ -57,6 +57,26 @@ use zenresize::Filter;
 
 /// Configuration for image processing via the orchestration layer.
 ///
+/// How EXIF/container orientation is handled across the pipeline.
+///
+/// - [`Bake`](Self::Bake) (default): rotate/flip pixels upright and clear the
+///   output orientation tag to [`Orientation::Identity`](zencodec::Orientation::Identity).
+/// - [`PreserveCarrier`](Self::PreserveCarrier): keep stored row order through
+///   streaming decode, transform transposable crop/resize coordinates into
+///   stored space, and emit the original orientation tag on carrier-capable
+///   targets (`JPEG`, `PNG`, `WebP`, `AVIF`, `JXL`, `TIFF`), avoiding full-frame
+///   rotation materialization. Falls back transparently to [`Bake`](Self::Bake)
+///   when the target has no orientation carrier or an op cannot transpose cleanly.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum OrientationMode {
+    /// Bake EXIF/container orientation into upright pixels (default).
+    #[default]
+    Bake,
+    /// Preserve stored row order and carry the orientation tag on capable targets.
+    PreserveCarrier,
+}
+
 /// Groups the zenode node list, extension converters, and source metadata
 /// needed to compile and execute a pixel pipeline.
 #[non_exhaustive]
@@ -77,6 +97,9 @@ pub struct ProcessConfig<'a> {
     /// "preserve" — track gain map as sidecar for re-embedding.
     pub hdr_mode: &'a str,
 
+    /// Orientation handling mode (`Bake` default, or `PreserveCarrier`).
+    pub orientation_mode: OrientationMode,
+
     /// Source image metadata from probing (dimensions, format, supplements).
     pub source_info: &'a SourceImageInfo,
 
@@ -93,7 +116,8 @@ pub struct ProcessConfig<'a> {
 
 impl<'a> ProcessConfig<'a> {
     /// Create a processing configuration with default converters (`&[]`),
-    /// `hdr_mode = "sdr_only"`, no trace config, and no resource limits.
+    /// `hdr_mode = "sdr_only"`, `orientation_mode = OrientationMode::Bake`,
+    /// no trace config, and no resource limits.
     pub fn new(
         nodes: &'a [Box<dyn zennode::NodeInstance>],
         source_info: &'a SourceImageInfo,
@@ -102,11 +126,18 @@ impl<'a> ProcessConfig<'a> {
             nodes,
             converters: &[],
             hdr_mode: "sdr_only",
+            orientation_mode: OrientationMode::Bake,
             source_info,
             #[cfg(feature = "std")]
             trace_config: None,
             limits: None,
         }
+    }
+
+    /// Set how EXIF/container orientation is handled (`Bake` or `PreserveCarrier`).
+    pub fn with_orientation_mode(mut self, mode: OrientationMode) -> Self {
+        self.orientation_mode = mode;
+        self
     }
 
     /// Set extension node converters (e.g. zenfilters).
@@ -644,6 +675,7 @@ mod tests {
             converters: &[],
             source_info: &info,
             hdr_mode: "sdr_only",
+            orientation_mode: OrientationMode::Bake,
             #[cfg(feature = "std")]
             trace_config: None,
             limits: None,
@@ -663,6 +695,7 @@ mod tests {
             converters: &[],
             source_info: &info,
             hdr_mode: "sdr_only",
+            orientation_mode: OrientationMode::Bake,
             #[cfg(feature = "std")]
             trace_config: None,
             limits: None,
@@ -680,6 +713,7 @@ mod tests {
             converters: &[],
             source_info: &info,
             hdr_mode: "sdr_only",
+            orientation_mode: OrientationMode::Bake,
             #[cfg(feature = "std")]
             trace_config: None,
             limits: None,
@@ -702,6 +736,7 @@ mod tests {
             converters: &[],
             source_info: &info,
             hdr_mode: "sdr_only",
+            orientation_mode: OrientationMode::Bake,
             #[cfg(feature = "std")]
             trace_config: None,
             limits: None,
@@ -719,6 +754,7 @@ mod tests {
             converters: &[],
             source_info: &info,
             hdr_mode: "sdr_only",
+            orientation_mode: OrientationMode::Bake,
             #[cfg(feature = "std")]
             trace_config: None,
             limits: None,
@@ -739,6 +775,7 @@ mod tests {
             converters: &[],
             source_info: &info,
             hdr_mode: "sdr_only",
+            orientation_mode: OrientationMode::Bake,
             #[cfg(feature = "std")]
             trace_config: None,
             limits: None,
@@ -767,6 +804,7 @@ mod tests {
             converters: &[],
             source_info: &info,
             hdr_mode: "preserve",
+            orientation_mode: OrientationMode::Bake,
             #[cfg(feature = "std")]
             trace_config: None,
             limits: None,
@@ -795,6 +833,7 @@ mod tests {
             converters: &[],
             source_info: &info,
             hdr_mode: "preserve",
+            orientation_mode: OrientationMode::Bake,
             #[cfg(feature = "std")]
             trace_config: None,
             limits: None,
@@ -812,6 +851,7 @@ mod tests {
             converters: &[],
             source_info: &info,
             hdr_mode: "sdr_only",
+            orientation_mode: OrientationMode::Bake,
             #[cfg(feature = "std")]
             trace_config: None,
             limits: None,
@@ -833,6 +873,7 @@ mod tests {
             converters: &[],
             source_info: &info,
             hdr_mode: "sdr_only",
+            orientation_mode: OrientationMode::Bake,
             #[cfg(feature = "std")]
             trace_config: None,
             limits: None,
@@ -862,6 +903,7 @@ mod tests {
             converters: &[],
             source_info: &info,
             hdr_mode: "preserve",
+            orientation_mode: OrientationMode::Bake,
             #[cfg(feature = "std")]
             trace_config: None,
             limits: None,
@@ -894,6 +936,7 @@ mod tests {
             converters: &[],
             source_info: &info,
             hdr_mode: "sdr_only",
+            orientation_mode: OrientationMode::Bake,
             #[cfg(feature = "std")]
             trace_config: None,
             limits: None,

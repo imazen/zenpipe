@@ -619,7 +619,7 @@ pub fn transcode(
                                 &toned.as_view(),
                                 &PixelFormat::RGBA8_SRGB,
                                 &zenpixels_convert::ConvertPolicy::permissive()
-                .with_accelerators(crate::DEFAULT_ACCELERATORS),
+                                    .with_accelerators(crate::DEFAULT_ACCELERATORS),
                             )
                             .map_err(|e| at!(CodecError::ColorManagement(alloc::format!("{e}"))))?
                         };

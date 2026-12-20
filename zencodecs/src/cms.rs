@@ -78,6 +78,27 @@ pub fn srgb_icc_profile() -> Vec<u8> {
     build_srgb_icc()
 }
 
+fn build_display_p3_icc() -> Vec<u8> {
+    synthesize_icc_from_cicp(zencodec::Cicp::new(12, 13, 0, true))
+        .expect("Display-P3 CICP (12/13/0/full) has a built-in ICC profile")
+}
+
+/// Get a canonical Display-P3 matrix+TRC ICC profile (CICP 12/13/0/full).
+///
+/// Cached after first call.
+#[cfg(feature = "std")]
+pub fn display_p3_icc_profile() -> Vec<u8> {
+    use std::sync::OnceLock;
+    static P3: OnceLock<Vec<u8>> = OnceLock::new();
+    P3.get_or_init(build_display_p3_icc).clone()
+}
+
+/// Get a canonical Display-P3 matrix+TRC ICC profile (non-cached, `no_std` version).
+#[cfg(not(feature = "std"))]
+pub fn display_p3_icc_profile() -> Vec<u8> {
+    build_display_p3_icc()
+}
+
 // ─── Structural sRGB detection ───
 
 /// Largest per-channel difference, in 16-bit code values, for an RGB profile

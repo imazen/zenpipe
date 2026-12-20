@@ -37,9 +37,7 @@ pub(crate) fn build_encoding(
     let has_native_encoder = codec_config
         .and_then(|cfg| cfg.avif_encoder.as_ref())
         .is_some();
-    let has_explicit_backend = codec_config
-        .and_then(|cfg| cfg.avif_backend)
-        .is_some();
+    let has_explicit_backend = codec_config.and_then(|cfg| cfg.avif_backend).is_some();
 
     // Default to Zenav1Svt when compiled in and the caller did not supply an
     // explicit backend or full native AvifEncoderConfig.

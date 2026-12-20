@@ -44,6 +44,7 @@ use whereat::at_crate;
 
 use crate::error::PipeError;
 use crate::limits::Limits;
+pub use crate::orchestrate::OrientationMode;
 
 // ─── I/O slot model ───
 
@@ -327,6 +328,13 @@ pub enum GainMapMode {
 
     /// Discard the gain map. Output is SDR only.
     Discard,
+
+    /// Reconstruct full-range HDR pixels by applying the embedded gain map
+    /// at decode time (producing extended linear float or PQ HDR pixels).
+    ///
+    /// Use [`ImageJob::with_gain_map_headroom`] to clamp the target display
+    /// headroom in stops (`None` = full alternate HDR headroom).
+    Reconstruct,
 }
 
 // ─── Defaults presets ───
@@ -394,6 +402,10 @@ pub struct ImageJob<'a> {
     cms_mode: CmsMode,
     /// Gain map handling mode.
     gain_map_mode: GainMapMode,
+    /// Optional target headroom (in stops) for [`GainMapMode::Reconstruct`].
+    gain_map_headroom: Option<f32>,
+    /// Orientation handling mode (`Bake` default, or `PreserveCarrier`).
+    orientation_mode: OrientationMode,
     /// Metadata retention policy.
     metadata_policy: MetadataPolicy,
     /// Resource limits.
@@ -432,6 +444,8 @@ impl<'a> ImageJob<'a> {
             policy: zencodecs::CodecPolicy::default(),
             cms_mode: CmsMode::default(),
             gain_map_mode: GainMapMode::default(),
+            gain_map_headroom: None,
+            orientation_mode: OrientationMode::default(),
             metadata_policy: MetadataPolicy::Web,
             limits: None,
             pulse: None,
@@ -560,9 +574,30 @@ impl<'a> ImageJob<'a> {
     /// Set the gain map handling mode.
     ///
     /// Default: [`GainMapMode::Preserve`] — gain maps round-trip automatically.
-    /// Use [`GainMapMode::Discard`] to strip gain maps from the output.
+    /// Use [`GainMapMode::Discard`] to strip gain maps from the output, or
+    /// [`GainMapMode::Reconstruct`] to apply the gain map and output HDR pixels.
     pub fn with_gain_map_mode(mut self, mode: GainMapMode) -> Self {
         self.gain_map_mode = mode;
+        self
+    }
+
+    /// Set the target display headroom (in stops) for [`GainMapMode::Reconstruct`].
+    ///
+    /// `None` (default) reconstructs at the gain map's full alternate HDR headroom.
+    pub fn with_gain_map_headroom(mut self, headroom_stops: f32) -> Self {
+        self.gain_map_headroom = Some(headroom_stops);
+        self
+    }
+
+    /// Set how EXIF/container orientation is handled.
+    ///
+    /// Default: [`OrientationMode::Bake`] — orient pixels upright.
+    /// [`OrientationMode::PreserveCarrier`] keeps stored row order and carries
+    /// the orientation tag on carrier-capable targets (`JPEG`, `PNG`, `WebP`,
+    /// `AVIF`, `JXL`, `TIFF`), avoiding full-frame rotation materialization
+    /// when all operations transpose cleanly.
+    pub fn with_orientation_mode(mut self, mode: OrientationMode) -> Self {
+        self.orientation_mode = mode;
         self
     }
 
@@ -867,12 +902,10 @@ impl<'a> ImageJob<'a> {
         let effective_gain_map_mode = match hdr_directive.as_ref().map(|(m, _)| m.as_str()) {
             Some("strip") => GainMapMode::Discard,
             Some("preserve") => GainMapMode::Preserve,
+            Some("reconstruct") => GainMapMode::Reconstruct,
             _ => self.gain_map_mode,
         };
-        let want_reconstruct = matches!(
-            hdr_directive.as_ref().map(|(m, _)| m.as_str()),
-            Some("reconstruct")
-        );
+        let want_reconstruct = effective_gain_map_mode == GainMapMode::Reconstruct;
         let try_extract_gainmap =
             effective_gain_map_mode == GainMapMode::Preserve && format_may_have_gainmap;
 
@@ -880,13 +913,18 @@ impl<'a> ImageJob<'a> {
         // encode/decode lives behind `zencodecs/jpeg-ultrahdr`). Without it we
         // always take the plain decode path — gain maps are simply not carried,
         // and hdr=reconstruct fails loudly rather than silently returning SDR.
+        let mut image_info = image_info;
         #[cfg(feature = "job-ultrahdr")]
         let (source, gain_map_sidecar) = if want_reconstruct {
-            let headroom = hdr_directive.as_ref().map(|(_, h)| *h).filter(|h| *h > 0.0);
-            (
-                self.decode_source_reconstruct_hdr(input_bytes, headroom)?,
-                None,
-            )
+            let headroom = hdr_directive
+                .as_ref()
+                .map(|(_, h)| *h)
+                .filter(|h| *h > 0.0)
+                .or(self.gain_map_headroom);
+            let (hdr_source, reconstructed_info) =
+                self.decode_source_reconstruct_hdr(input_bytes, headroom)?;
+            image_info = reconstructed_info;
+            (hdr_source, None)
         } else if try_extract_gainmap {
             self.decode_source_with_gainmap(input_bytes)?
         } else {
@@ -897,7 +935,8 @@ impl<'a> ImageJob<'a> {
             let _ = try_extract_gainmap;
             if want_reconstruct {
                 return Err(at!(PipeError::Op(
-                    "hdr=reconstruct requires the `job-ultrahdr` feature".into()
+                    "GainMapMode::Reconstruct / hdr=reconstruct requires the `job-ultrahdr` feature"
+                        .into()
                 )));
             }
             (self.decode_source(input_bytes, &image_info)?, None)
@@ -905,18 +944,40 @@ impl<'a> ImageJob<'a> {
 
         let has_gain_map = gain_map_sidecar.is_some();
 
+        // Decide whether `OrientationMode::PreserveCarrier` can stream stored
+        // rows end-to-end without materializing a rotated raster.
+        let transposed_nodes = if self.orientation_mode == OrientationMode::PreserveCarrier
+            && image_info.orientation != zencodec::Orientation::Identity
+            && !self.renders_orientation()
+            && target_supports_orientation_carrier(decision.format)
+        {
+            transpose_nodes_for_stored_orientation(
+                self.nodes,
+                image_info.orientation,
+                source.width(),
+                source.height(),
+            )
+        } else {
+            None
+        };
+        let preserve_carrier_active = transposed_nodes.is_some();
+        let active_nodes: &[Box<dyn zennode::NodeInstance>] = match transposed_nodes.as_deref() {
+            Some(transposed) => transposed,
+            None => self.nodes,
+        };
+
         // 6. Apply CMS transform if needed.
         // When CMS is None, preserve the source color space (P3, Rec.2020, etc.)
         // — don't force conversion to sRGB.
         // RIAPI `ignoreicc=true` (the IccDirectives node) discards the embedded
         // profile entirely: no transform, and no ICC in the output metadata.
-        let discard_icc = self.nodes.iter().any(|n| {
+        let discard_icc = active_nodes.iter().any(|n| {
             n.schema().id == "zenpipe.riapi.icc"
                 && n.get_param("discard_profile")
                     .and_then(|v| v.as_bool())
                     .unwrap_or(false)
         });
-        let source = if discard_icc {
+        let source = if discard_icc || want_reconstruct {
             source
         } else {
             self.apply_cms(source, &image_info, input_bytes)?
@@ -927,6 +988,15 @@ impl<'a> ImageJob<'a> {
         let source = ensure_rgba(source)?;
 
         // 8. Build source info for orchestration.
+        let is_hdr = want_reconstruct
+            || matches!(
+                crate::format::effective_transfer(&source.format()),
+                crate::Transfer::Pq | crate::Transfer::Hlg(_)
+            )
+            || image_info
+                .source_color
+                .cicp
+                .is_some_and(|c| matches!(c.transfer_characteristics, 16 | 18));
         let source_info = crate::orchestrate::SourceImageInfo {
             width: source.width(),
             height: source.height(),
@@ -934,10 +1004,14 @@ impl<'a> ImageJob<'a> {
             has_alpha: image_info.has_alpha,
             has_animation: image_info.is_animation(),
             has_gain_map,
-            is_hdr: false, // handled by CMS
+            is_hdr,
             exif_orientation: image_info.orientation.to_exif(),
             metadata: Some({
                 let mut m = image_info.metadata();
+                if want_reconstruct {
+                    // Base SDR JPEG ICC does not describe reconstructed HDR pixels.
+                    m.icc_profile = None;
+                }
                 // Display-critical, not descriptive: set orientation BEFORE
                 // filtering so `Metadata::filtered` reconciles any retained EXIF
                 // orientation tag against what the pipeline actually rendered.
@@ -947,7 +1021,7 @@ impl<'a> ImageJob<'a> {
                     image_info.orientation
                 };
                 let mut m = zencodecs::filter_metadata(&m, &self.metadata_policy);
-                if discard_icc {
+                if discard_icc || want_reconstruct {
                     m.icc_profile = None;
                 }
                 m
@@ -957,13 +1031,24 @@ impl<'a> ImageJob<'a> {
         // 9. Run the pipeline via orchestrate::stream().
         // When preserving gain maps, set hdr_mode to "preserve" so the sidecar
         // is tracked through geometry transforms (crop, resize, orientation).
-        let hdr_mode = if has_gain_map { "preserve" } else { "sdr_only" };
+        let hdr_mode = if want_reconstruct {
+            "hdr_reconstruct"
+        } else if has_gain_map {
+            "preserve"
+        } else {
+            "sdr_only"
+        };
 
         let config = crate::orchestrate::ProcessConfig {
-            nodes: self.nodes,
+            nodes: active_nodes,
             converters: self.converters,
             source_info: &source_info,
             hdr_mode,
+            orientation_mode: if preserve_carrier_active {
+                OrientationMode::PreserveCarrier
+            } else {
+                OrientationMode::Bake
+            },
             trace_config: self.trace_config,
             limits: self.limits.as_ref(),
         };
@@ -972,11 +1057,14 @@ impl<'a> ImageJob<'a> {
             crate::orchestrate::stream_with_memory(source, &config, gain_map_sidecar, |graph| {
                 let decode = at_crate!(self.decode_request(input_bytes).estimate())
                     .map_err_at(codec_err_to_pipe)?;
-                let encode = at_crate!(self.encode_request(&decision).estimate(
-                    graph.output_width,
-                    graph.output_height,
-                    graph.output_format.clone(),
-                ))
+                let encode = at_crate!(
+                    self.encode_request(&decision, preserve_carrier_active)
+                        .estimate(
+                            graph.output_width,
+                            graph.output_height,
+                            graph.output_format.clone(),
+                        )
+                )
                 .map_err_at(codec_err_to_pipe)?;
                 // The job retains its encoded input and a streaming decoder
                 // can keep its own copy until the last strip is consumed.
@@ -1000,7 +1088,8 @@ impl<'a> ImageJob<'a> {
         let trace = output.trace.take();
 
         // 10. Encode the output.
-        let encode_result = self.stream_encode(output, &decision)?;
+        let encode_result =
+            self.stream_encode(output, &decision, preserve_carrier_active, want_reconstruct)?;
 
         let trace = trace.map(|mut t| {
             t.finish_execution();
@@ -1035,7 +1124,11 @@ impl<'a> ImageJob<'a> {
         at_crate!(self.decode_request(input).probe()).map_err_at(codec_err_to_pipe)
     }
 
-    fn encode_request(&self, decision: &zencodecs::FormatDecision) -> zencodecs::EncodeRequest<'_> {
+    fn encode_request(
+        &self,
+        decision: &zencodecs::FormatDecision,
+        preserve_carrier_orientation: bool,
+    ) -> zencodecs::EncodeRequest<'_> {
         let (hint_q, hint_e) = decision_hint_overrides(decision);
         let mut request = zencodecs::EncodeRequest::new(decision.format)
             .with_quality(hint_q.unwrap_or(decision.quality.quality))
@@ -1043,6 +1136,10 @@ impl<'a> ImageJob<'a> {
             .with_metadata_policy(self.metadata_policy)
             .with_registry(self.registry)
             .with_pulse(self.control());
+        if preserve_carrier_orientation {
+            request =
+                request.with_orientation_mode(zencodec::encode::EncodeOrientation::PreserveStored);
+        }
         if let Some(effort) = hint_e.or(decision.quality.effort) {
             request = request.with_effort(effort);
         }
@@ -1577,7 +1674,7 @@ impl<'a> ImageJob<'a> {
         &self,
         data: &[u8],
         target_headroom: Option<f32>,
-    ) -> crate::PipeResult<Box<dyn Source>> {
+    ) -> crate::PipeResult<(Box<dyn Source>, zencodec::ImageInfo)> {
         let codec_limits = self.limits.as_ref().map(Limits::to_codec_limits);
         let mut request = zencodecs::DecodeRequest::new(data)
             .with_registry(self.registry)
@@ -1590,8 +1687,9 @@ impl<'a> ImageJob<'a> {
         }
         request = request.with_pulse(self.control());
         let decoded = at_crate!(request.decode_full_frame()).map_err_at(codec_err_to_pipe)?;
+        let info = decoded.info().clone();
         let source = crate::sources::MaterializedSource::from_pixel_buf(decoded.into_buffer())?;
-        Ok(Box::new(source))
+        Ok((Box::new(source), info))
     }
 
     /// Decode source AND extract gain map in one call.
@@ -1707,16 +1805,24 @@ impl<'a> ImageJob<'a> {
         let cms_mode = match self.cms_mode {
             CmsMode::None => return Ok(source),
             CmsMode::Preserve => {
-                // In Preserve mode, skip CMS for known wide gamut profiles.
-                // CICP tells us the primaries — if it's P3 or Rec.2020, preserve.
+                // In Preserve mode, keep wide-gamut CICP (BT.2020 / Display-P3)
+                // and any embedded ICC profile untouched so pixels and embedded
+                // color metadata stay consistent through the pipeline (and
+                // `zencodecs::color_fit` converts for ICC-less targets).
                 if let Some(cicp) = info.source_color.cicp {
                     match cicp.color_primaries {
                         9 | 12 => return Ok(source), // BT.2020 or Display P3
                         _ => {}
                     }
                 }
-                // For unknown ICC profiles, still convert to sRGB (strict mode)
-                // to avoid color shifts from unrecognized vendor profiles.
+                if info
+                    .source_color
+                    .icc_profile
+                    .as_deref()
+                    .is_some_and(|b| !b.is_empty())
+                {
+                    return Ok(source);
+                }
                 zencodecs::CmsMode::SceneReferred
             }
             CmsMode::SrgbCompat => zencodecs::CmsMode::Compat,
@@ -1778,8 +1884,10 @@ impl<'a> ImageJob<'a> {
     /// Encode the streaming pipeline output.
     fn stream_encode(
         &self,
-        output: crate::orchestrate::StreamingOutput,
+        mut output: crate::orchestrate::StreamingOutput,
         decision: &zencodecs::FormatDecision,
+        preserve_carrier_orientation: bool,
+        reconstructed_hdr: bool,
     ) -> crate::PipeResult<EncodeResult> {
         let mut source = output.source;
         let w = source.width();
@@ -1788,6 +1896,50 @@ impl<'a> ImageJob<'a> {
 
         // Handle alpha removal for formats that don't support it (JPEG).
         let target_format = decision.format;
+        // Reconstructed linear-float HDR targeted at integer-PQ HDR formats
+        // (PNG / AVIF) encodes as 16-bit BT.2100 PQ (CICP 9/16/0/full).
+        if reconstructed_hdr
+            && format.layout().sample() == zenpixels::SampleType::F32
+            && crate::format::format_transfer(&format) == crate::Transfer::Linear
+            && matches!(
+                target_format,
+                zencodec::ImageFormat::Png | zencodec::ImageFormat::Avif
+            )
+        {
+            let white = format
+                .diffuse_white()
+                .unwrap_or(zenpixels::DiffuseWhite::BT2408);
+            let (pq_layout, pq_alpha) = if crate::format::format_has_alpha(&format) {
+                (
+                    zenpixels::SampleLayout::RGBA16,
+                    zenpixels::AlphaMode::Straight,
+                )
+            } else {
+                (zenpixels::SampleLayout::RGB16, zenpixels::AlphaMode::None)
+            };
+            let pq_fmt = zenpixels::PixelFormat::new(
+                pq_layout,
+                zenpixels::ColorSpace::rgb(
+                    zenpixels::Primaries::Bt2020,
+                    zenpixels::Transfer::Pq,
+                    zenpixels::SignalRange::Full,
+                    pq_alpha,
+                    None,
+                ),
+            )
+            .map_err(|e| at!(PipeError::Op(e.to_string())))?;
+            if let Some(conv) =
+                crate::ops::RowConverterOp::with_diffuse_white(format.clone(), pq_fmt, white)
+            {
+                source = Box::new(
+                    crate::sources::TransformSource::new(source).push_boxed(Box::new(conv)),
+                );
+                let meta = output.metadata.get_or_insert_with(zencodec::Metadata::none);
+                meta.icc_profile = None;
+                meta.cicp = Some(zencodec::Cicp::new(9, 16, 0, true));
+            }
+        }
+        let format = source.format();
         // HDR keeps its alpha for now. zencodecs tone-maps inside the encoder, and a matte
         // only means something after that. Opaque HDR encodes, translucent HDR refuses.
         let hdr = matches!(
@@ -1802,23 +1954,32 @@ impl<'a> ImageJob<'a> {
         if needs_alpha_removal {
             let matte = decision.matte.unwrap_or([255, 255, 255]);
             if format_has_alpha {
-                // Composite onto the requested matte color, then drop alpha
-                // (MatteFlattenOp: RGBA8 → RGB8). The old path was a bare
-                // RGBA→RGB conversion that ignored the configured matte.
-                if format != crate::format::RGBA8_SRGB {
-                    let conv =
-                        crate::ops::RowConverterOp::new(format.clone(), crate::format::RGBA8_SRGB)
-                            .ok_or_else(|| {
-                                at!(PipeError::Op(alloc::format!(
-                                    "no conversion from {format:?} to composite on a matte"
-                                )))
-                            })?;
-                    source = Box::new(
-                        crate::sources::TransformSource::new(source).push_boxed(Box::new(conv)),
-                    );
+                // Composite onto the requested matte color in linear light while
+                // preserving native bit depth and primaries when possible.
+                if let Some(op) = crate::ops::MatteFlattenOp::for_format(
+                    format.clone(),
+                    matte,
+                    crate::ops::MatteBlend::Linear,
+                ) {
+                    source = Box::new(crate::sources::TransformSource::new(source).push(op));
+                } else {
+                    if format != crate::format::RGBA8_SRGB {
+                        let conv = crate::ops::RowConverterOp::new(
+                            format.clone(),
+                            crate::format::RGBA8_SRGB,
+                        )
+                        .ok_or_else(|| {
+                            at!(PipeError::Op(alloc::format!(
+                                "no conversion from {format:?} to composite on a matte"
+                            )))
+                        })?;
+                        source = Box::new(
+                            crate::sources::TransformSource::new(source).push_boxed(Box::new(conv)),
+                        );
+                    }
+                    let op = crate::ops::MatteFlattenOp::new(matte[0], matte[1], matte[2]);
+                    source = Box::new(crate::sources::TransformSource::new(source).push(op));
                 }
-                let op = crate::ops::MatteFlattenOp::new(matte[0], matte[1], matte[2]);
-                source = Box::new(crate::sources::TransformSource::new(source).push(op));
             } else {
                 // Opaque 4-channel pixels (AlphaMode::Opaque): strip the unused
                 // alpha slot while preserving the source color space (including
@@ -1849,7 +2010,7 @@ impl<'a> ImageJob<'a> {
         let src_format = source.format();
         let control = self.control();
 
-        let mut encode_request = self.encode_request(decision);
+        let mut encode_request = self.encode_request(decision, preserve_carrier_orientation);
         if let Some(meta) = output.metadata.clone() {
             encode_request = encode_request.with_metadata(meta);
         }
@@ -1951,50 +2112,10 @@ impl<'a> ImageJob<'a> {
                 }
             }
         };
-        // Capture whether the metadata going to the encoder carries the same
-        // ICC profile already attached to `src_format` (e.g. `CmsMode::Preserve`
-        // pass-through). Codec `supported_pixel_formats()` cannot enumerate
-        // runtime `ColorSpace::Icc`, so relabeling to the matching sRGB layout
-        // lets the encoder write the samples verbatim alongside the embedded
-        // ICC profile (and lets `zencodecs` `color_fit` convert/drop for
-        // ICC-less targets).
-        let encoded_icc = output.metadata.as_ref().and_then(|m| m.icc_profile.clone());
-        let encode_format = match src_format.color() {
-            zenpixels::ColorSpace::Icc { profile, alpha, .. }
-                if encoded_icc.as_deref() == Some(profile.as_ref()) =>
-            {
-                let transfer = match src_format.layout().sample() {
-                    zenpixels::SampleType::F32 => zenpixels::Transfer::Linear,
-                    _ => zenpixels::Transfer::Srgb,
-                };
-                zenpixels::PixelFormat::new(
-                    src_format.layout(),
-                    if src_format.layout().order().is_gray_family() {
-                        zenpixels::ColorSpace::gray(
-                            transfer,
-                            zenpixels::SignalRange::Full,
-                            *alpha,
-                            None,
-                        )
-                    } else {
-                        zenpixels::ColorSpace::rgb(
-                            zenpixels::Primaries::Bt709,
-                            transfer,
-                            zenpixels::SignalRange::Full,
-                            *alpha,
-                            None,
-                        )
-                    },
-                )
-                .map_err(|error| at!(PipeError::Op(error.to_string())))?
-            }
-            _ => src_format.clone(),
-        };
-
         match streaming_result {
             Some(streaming_enc) => {
                 let mut sink =
-                    crate::codec::EncoderSink::from_streaming(streaming_enc.encoder, encode_format);
+                    crate::codec::EncoderSink::from_streaming(streaming_enc.encoder, src_format);
                 crate::execute_with_pulse(source.as_mut(), &mut sink, Some(control.as_pulse()))?;
                 let encode_output = sink
                     .take_output()
@@ -2022,11 +2143,12 @@ impl<'a> ImageJob<'a> {
                     materialized.width(),
                     materialized.height(),
                     materialized.stride(),
-                    &encode_format,
+                    &src_format,
                 ))
                 .map_err_at(|e| PipeError::Codec(Box::new(e)))?;
 
-                let mut oneshot_request = self.encode_request(decision);
+                let mut oneshot_request =
+                    self.encode_request(decision, preserve_carrier_orientation);
                 if let Some(meta) = output.metadata {
                     oneshot_request = oneshot_request.with_metadata(meta);
                 }
@@ -2062,6 +2184,191 @@ impl<'a> ImageJob<'a> {
 ///
 /// Adding alpha must not quantize an identity job before the encoder receives it.
 /// Processing nodes remain responsible for their own format negotiation.
+/// Whether `format` carries an orientation tag (`EXIF` / container transform)
+/// so [`OrientationMode::PreserveCarrier`] can avoid raster rotation.
+fn target_supports_orientation_carrier(format: zencodec::ImageFormat) -> bool {
+    matches!(
+        format,
+        zencodec::ImageFormat::Jpeg
+            | zencodec::ImageFormat::Png
+            | zencodec::ImageFormat::WebP
+            | zencodec::ImageFormat::Avif
+            | zencodec::ImageFormat::Jxl
+            | zencodec::ImageFormat::Tiff
+    )
+}
+
+/// Map an upright pixel coordinate `(x, y)` back to stored raster coordinates
+/// for a stored image of size `(stored_w, stored_h)`.
+fn upright_to_stored_pos(
+    o: zencodec::Orientation,
+    x: u32,
+    y: u32,
+    stored_w: u32,
+    stored_h: u32,
+) -> (u32, u32) {
+    match o {
+        zencodec::Orientation::FlipH => (stored_w - 1 - x, y),
+        zencodec::Orientation::Rotate180 => (stored_w - 1 - x, stored_h - 1 - y),
+        zencodec::Orientation::FlipV => (x, stored_h - 1 - y),
+        zencodec::Orientation::Transpose => (y, x),
+        zencodec::Orientation::Rotate90 => (y, stored_h - 1 - x),
+        zencodec::Orientation::Rotate270 => (stored_w - 1 - y, x),
+        zencodec::Orientation::Transverse => (stored_w - 1 - y, stored_h - 1 - x),
+        _ => (x, y),
+    }
+}
+
+/// Transpose transposable nodes from upright display coordinates into stored-row
+/// coordinates for [`OrientationMode::PreserveCarrier`].
+///
+/// Returns `None` if any node cannot cleanly commute with `orientation` (e.g.
+/// overlays, watermarks, asymmetric spatial ops, or explicit orientation nodes),
+/// causing the job to fall back transparently to [`OrientationMode::Bake`].
+fn transpose_nodes_for_stored_orientation(
+    nodes: &[Box<dyn zennode::NodeInstance>],
+    orientation: zencodec::Orientation,
+    mut cur_stored_w: u32,
+    mut cur_stored_h: u32,
+) -> Option<Vec<Box<dyn zennode::NodeInstance>>> {
+    let swaps = orientation.swaps_axes();
+    let mut out = Vec::with_capacity(nodes.len());
+
+    for node in nodes {
+        let id = node.schema().id;
+        let mut cloned = node.clone_boxed();
+
+        match id {
+            // Pure resize / constrain: swap target width/height when orientation swaps axes.
+            "zenresize.resize" | "zenresize.constrain" | "zenlayout.constrain" => {
+                // Non-default asymmetric gravity or padding cannot commute cleanly without
+                // transforming gravity; only commute plain resize/constrain without gravity.
+                if cloned
+                    .get_param("gravity")
+                    .as_ref()
+                    .and_then(|v| v.as_str())
+                    .is_some_and(|s| !s.is_empty())
+                {
+                    return None;
+                }
+                if swaps {
+                    for (wk, hk) in [("w", "h"), ("width", "height"), ("maxwidth", "maxheight")] {
+                        let w = cloned.get_param(wk);
+                        let h = cloned.get_param(hk);
+                        if w.is_some() || h.is_some() {
+                            if let Some(hv) = h {
+                                cloned.set_param(wk, hv);
+                            }
+                            if let Some(wv) = w {
+                                cloned.set_param(hk, wv);
+                            }
+                        }
+                    }
+                }
+                if let Some(w) = cloned
+                    .get_param("w")
+                    .or_else(|| cloned.get_param("width"))
+                    .and_then(|v| v.as_u32())
+                    .filter(|&v| v > 0)
+                {
+                    cur_stored_w = w;
+                }
+                if let Some(h) = cloned
+                    .get_param("h")
+                    .or_else(|| cloned.get_param("height"))
+                    .and_then(|v| v.as_u32())
+                    .filter(|&v| v > 0)
+                {
+                    cur_stored_h = h;
+                }
+            }
+            // Pixel-unit crop: map upright rect into stored coordinates via D4 inverse.
+            "zenlayout.crop" => {
+                let units_param = cloned.get_param("units");
+                let units_is_px = units_param
+                    .as_ref()
+                    .and_then(|v| v.as_str())
+                    .is_none_or(|u| u.is_empty() || u == "px" || u == "pixels");
+                if !units_is_px {
+                    return None;
+                }
+                let x_param = cloned.get_param("x")?;
+                let y_param = cloned.get_param("y")?;
+                let ux = x_param
+                    .as_u32()
+                    .or_else(|| x_param.as_i32().and_then(|v| u32::try_from(v).ok()))?;
+                let uy = y_param
+                    .as_u32()
+                    .or_else(|| y_param.as_i32().and_then(|v| u32::try_from(v).ok()))?;
+                let (w_key, w) = if let Some(v) = cloned.get_param("w").and_then(|v| v.as_u32()) {
+                    ("w", v)
+                } else {
+                    ("width", cloned.get_param("width").and_then(|v| v.as_u32())?)
+                };
+                let (h_key, h) = if let Some(v) = cloned.get_param("h").and_then(|v| v.as_u32()) {
+                    ("h", v)
+                } else {
+                    (
+                        "height",
+                        cloned.get_param("height").and_then(|v| v.as_u32())?,
+                    )
+                };
+                if w == 0 || h == 0 || cur_stored_w == 0 || cur_stored_h == 0 {
+                    return None;
+                }
+                let (up_w, up_h) = orientation.output_dimensions(cur_stored_w, cur_stored_h);
+                if ux.checked_add(w)? > up_w || uy.checked_add(h)? > up_h {
+                    return None;
+                }
+                let p0 = upright_to_stored_pos(orientation, ux, uy, cur_stored_w, cur_stored_h);
+                let p1 = upright_to_stored_pos(
+                    orientation,
+                    ux + w - 1,
+                    uy + h - 1,
+                    cur_stored_w,
+                    cur_stored_h,
+                );
+                let sx = p0.0.min(p1.0);
+                let sy = p0.1.min(p1.1);
+                let sw = p0.0.abs_diff(p1.0) + 1;
+                let sh = p0.1.abs_diff(p1.1) + 1;
+                if x_param.as_u32().is_some() {
+                    cloned.set_param("x", zennode::ParamValue::U32(sx));
+                    cloned.set_param("y", zennode::ParamValue::U32(sy));
+                } else {
+                    cloned.set_param("x", zennode::ParamValue::I32(sx as i32));
+                    cloned.set_param("y", zennode::ParamValue::I32(sy as i32));
+                }
+                cloned.set_param(w_key, zennode::ParamValue::U32(sw));
+                cloned.set_param(h_key, zennode::ParamValue::U32(sh));
+                cur_stored_w = sw;
+                cur_stored_h = sh;
+            }
+            // Per-pixel / codec / directive nodes commute freely with orientation.
+            "zenpipe.remove_alpha"
+            | "zenpipe.add_alpha"
+            | "zenpipe.riapi.icc"
+            | "zenpipe.riapi.hdr"
+            | "zenpipe.riapi.frame"
+            | "zenjpeg.encode"
+            | "zenpng.encode"
+            | "zenwebp.encode"
+            | "zenwebp.encode_lossy"
+            | "zenwebp.encode_lossless"
+            | "zenavif.encode"
+            | "zenjxl.encode"
+            | "zentiff.encode" => {}
+            // Any other node (orient, overlay, watermark, asymmetric spatial filter,
+            // canvas extend, etc.) falls back cleanly to Bake.
+            _ => return None,
+        }
+
+        out.push(cloned);
+    }
+
+    Some(out)
+}
+
 fn ensure_rgba(source: Box<dyn Source>) -> crate::PipeResult<Box<dyn Source>> {
     let src_format = source.format();
 

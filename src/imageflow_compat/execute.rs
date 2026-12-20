@@ -792,8 +792,7 @@ fn resolve_input_overlay(
     security: &imageflow_types::ExecutionSecurity,
     depth: u32,
 ) -> Result<Box<dyn zennode::NodeInstance>, ZenError> {
-    let branch =
-        resolve_graph_branch(graph, preds, input_pred, io_buffers, security, depth + 1)?;
+    let branch = resolve_graph_branch(graph, preds, input_pred, io_buffers, security, depth + 1)?;
     let (mut pixels, mut width, mut height) =
         execute_branch_to_rgba8(&branch, io_buffers, security)?;
 
@@ -1290,16 +1289,16 @@ fn stream_encode(
         let matte = decision.matte.unwrap_or([255, 255, 255]);
         let policy = zenpixels_convert::ConvertPolicy::permissive()
             .with_accelerators(crate::format::DEFAULT_ACCELERATORS)
-            .with_alpha(
-            zenpixels_convert::AlphaPolicy::CompositeOnto(zenpixels::Color::linear(
-                [
-                    linear_srgb::default::srgb_u8_to_linear(matte[0]),
-                    linear_srgb::default::srgb_u8_to_linear(matte[1]),
-                    linear_srgb::default::srgb_u8_to_linear(matte[2]),
-                ],
-                zenpixels::Primaries::Bt709,
-            )),
-        );
+            .with_alpha(zenpixels_convert::AlphaPolicy::CompositeOnto(
+                zenpixels::Color::linear(
+                    [
+                        linear_srgb::default::srgb_u8_to_linear(matte[0]),
+                        linear_srgb::default::srgb_u8_to_linear(matte[1]),
+                        linear_srgb::default::srgb_u8_to_linear(matte[2]),
+                    ],
+                    zenpixels::Primaries::Bt709,
+                ),
+            ));
         let from = source.format();
         let to = crate::format::RGB8_SRGB;
         if let Some(op) = crate::ops::RowConverterOp::new_explicit(from, to, &policy) {

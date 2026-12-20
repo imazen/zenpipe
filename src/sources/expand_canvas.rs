@@ -138,6 +138,42 @@ impl PendingStrip {
     }
 }
 
+/// Convert a 1-pixel sRGB RGBA8 fill color into the target `format`'s native byte representation.
+fn solid_pixel_bytes(bg_pixel: [u8; 4], fmt: &PixelFormat) -> Vec<u8> {
+    let bpp = fmt.layout().bytes_per_pixel();
+    if *fmt == crate::format::RGBA8_SRGB {
+        return bg_pixel.to_vec();
+    }
+    let mut dst = vec![0u8; bpp];
+    #[allow(unused_mut)]
+    let mut policy = zenpixels_convert::ConvertPolicy::permissive()
+        .with_accelerators(crate::format::DEFAULT_ACCELERATORS);
+    #[cfg(feature = "std")]
+    {
+        policy = policy.with_cms(alloc::sync::Arc::new(zenpixels_convert::Lcms));
+    }
+    if let Ok(plan) =
+        zenpixels_convert::RowPlan::build(&crate::format::RGBA8_SRGB, fmt, &policy, None)
+        && plan.convert_row(&bg_pixel, &mut dst, 1).is_ok()
+    {
+        return dst;
+    }
+    // Fallback for opaque/untagged formats where no direct plan exists.
+    let copy_len = bpp.min(4);
+    dst[..copy_len].copy_from_slice(&bg_pixel[..copy_len]);
+    dst
+}
+
+fn fill_bg_row(bg_row: &mut [u8], pixel: &[u8]) {
+    let bpp = pixel.len();
+    if bpp == 0 {
+        return;
+    }
+    for dst in bg_row.chunks_exact_mut(bpp) {
+        dst.copy_from_slice(pixel);
+    }
+}
+
 impl ExpandCanvasSource {
     /// Place upstream content on a `canvas_w × canvas_h` canvas at offset
     /// `(place_x, place_y)`. Negative offsets crop the content; positive
@@ -191,29 +227,9 @@ impl ExpandCanvasSource {
                 e = e.error()
             )))
         })?;
-        let mut bg_row = vec![0u8; row_len];
-        match bpp {
-            4 => {
-                for chunk in bg_row.as_chunks_mut::<4>().0.iter_mut() {
-                    chunk.copy_from_slice(&bg_pixel);
-                }
-            }
-            3 => {
-                for chunk in bg_row.as_chunks_mut::<3>().0.iter_mut() {
-                    chunk.copy_from_slice(&bg_pixel[..3]);
-                }
-            }
-            2 => {
-                for chunk in bg_row.as_chunks_mut::<2>().0.iter_mut() {
-                    chunk.copy_from_slice(&bg_pixel[..2]);
-                }
-            }
-            1 => bg_row.fill(bg_pixel[0]),
-            // Wider pixels (U16/F32 multi-channel) — leave as zero rather
-            // than reinterpret a u8 4-tuple. Caller should not depend on a
-            // specific non-zero background for these formats.
-            _ => {}
-        }
+        let mut bg_row = crate::format::try_alloc_bytes(row_len, "ExpandCanvas bg_row")?;
+        let px_bytes = solid_pixel_bytes(bg_pixel, &fmt);
+        fill_bg_row(&mut bg_row, &px_bytes);
 
         let sh = 16u32.min(canvas_h);
         let buf = StripBuf::try_new(canvas_w, sh, fmt.clone())?;
@@ -260,30 +276,9 @@ impl ExpandCanvasSource {
     /// placement crop). Empty content falls back to the solid background.
     pub fn with_fill(mut self, fill: CanvasFill) -> Self {
         if let CanvasFill::Solid(px) = fill {
-            // Rebuild the background row for the new color.
-            let bpp = self.format.layout().bytes_per_pixel();
-            match bpp {
-                4 => self
-                    .bg_row
-                    .as_chunks_mut::<4>()
-                    .0
-                    .iter_mut()
-                    .for_each(|c| c.copy_from_slice(&px)),
-                3 => self
-                    .bg_row
-                    .as_chunks_mut::<3>()
-                    .0
-                    .iter_mut()
-                    .for_each(|c| c.copy_from_slice(&px[..3])),
-                2 => self
-                    .bg_row
-                    .as_chunks_mut::<2>()
-                    .0
-                    .iter_mut()
-                    .for_each(|c| c.copy_from_slice(&px[..2])),
-                1 => self.bg_row.fill(px[0]),
-                _ => {}
-            }
+            // Rebuild the background row for the new color in the upstream's native format.
+            let px_bytes = solid_pixel_bytes(px, &self.format);
+            fill_bg_row(&mut self.bg_row, &px_bytes);
         }
         self.fill = fill;
         let top = self.place_y;

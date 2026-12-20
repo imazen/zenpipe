@@ -59,6 +59,7 @@ pub struct WindowedFilterSource {
 
     /// Output strip buffer (u8 view of f32 data).
     out_strip: StripBuf,
+    format: PixelFormat,
 
     /// Current output y position.
     output_y: u32,
@@ -99,15 +100,25 @@ impl WindowedFilterSource {
     /// Upstream must produce [`Rgbaf32Linear`](format::RGBAF32_LINEAR).
     pub fn new(
         upstream: Box<dyn Source>,
-        pipeline: zenfilters::Pipeline,
+        mut pipeline: zenfilters::Pipeline,
         overlap: u32,
     ) -> crate::PipeResult<Self> {
-        if upstream.format() != format::RGBAF32_LINEAR {
+        let fmt = upstream.format();
+        if fmt.layout() != format::RGBAF32_LINEAR.layout()
+            || format::format_transfer(&fmt) != format::Transfer::Linear
+        {
             return Err(at!(PipeError::FormatMismatch {
                 expected: Box::new(format::RGBAF32_LINEAR),
-                got: Box::new(upstream.format()),
+                got: Box::new(fmt),
             }));
         }
+        let primaries = match format::effective_primaries(&fmt) {
+            format::Primaries::Unknown => format::Primaries::Bt709,
+            p => p,
+        };
+        pipeline
+            .set_primaries(primaries)
+            .map_err(|e| at!(PipeError::Op(e.to_string())))?;
 
         let width = upstream.width();
         let height = upstream.height();
@@ -158,7 +169,7 @@ impl WindowedFilterSource {
             )))
         })?;
 
-        let out_strip = StripBuf::try_new(width, strip_height, format::RGBAF32_LINEAR)?;
+        let out_strip = StripBuf::try_new(width, strip_height, fmt.clone())?;
         let row_buf = crate::format::try_alloc_f32(total_f32, "WindowedFilter row_buf")?;
         let out_f32 = crate::format::try_alloc_f32(total_f32, "WindowedFilter out_f32")?;
 
@@ -176,6 +187,7 @@ impl WindowedFilterSource {
             buf_rows: 0,
             out_f32,
             out_strip,
+            format: fmt,
             output_y: 0,
             upstream_y: 0,
             upstream_done: false,
@@ -316,7 +328,7 @@ impl Source for WindowedFilterSource {
         // Extract center rows into output strip
         let actual_rows = output_rows.min(window_height.saturating_sub(output_offset));
         self.out_strip
-            .reconfigure(self.width, actual_rows, format::RGBAF32_LINEAR);
+            .try_reconfigure(self.width, actual_rows, self.format.clone())?;
         self.out_strip.reset();
 
         for r in 0..actual_rows {
@@ -343,7 +355,10 @@ impl Source for WindowedFilterSource {
         self.total_height
     }
     fn format(&self) -> PixelFormat {
-        format::RGBAF32_LINEAR
+        self.format.clone()
+    }
+    fn color_origin(&self) -> Option<zenpixels::ColorOrigin> {
+        self.upstream.color_origin()
     }
 }
 

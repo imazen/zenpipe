@@ -243,6 +243,28 @@ impl Pipeline {
         })
     }
 
+    /// Reconfigure the RGB primaries used for scatter/gather and gamut mapping.
+    ///
+    /// Preserves all pushed filters while updating the RGB↔LMS matrices and
+    /// Oklab soft-compression boundary for the given `primaries`.
+    #[track_caller]
+    pub fn set_primaries(&mut self, primaries: Primaries) -> Result<(), At<PipelineError>> {
+        if self.config.primaries == primaries {
+            return Ok(());
+        }
+        let space = OklabSpace::for_primaries(primaries)
+            .ok_or_else(|| at!(PipelineError::UnsupportedPrimaries(primaries)))?;
+        self.config.primaries = primaries;
+        self.m1 = *space.rgb_to_lms();
+        self.m1_inv = *space.lms_to_rgb();
+        self.soft_compress = match self.config.gamut_mapping {
+            GamutMapping::SoftCompress { knee } => Some(SoftCompress::new(&space, knee)),
+            GamutMapping::ChromaReduce { .. } => Some(SoftCompress::new(&space, 1.0)),
+            _ => None,
+        };
+        Ok(())
+    }
+
     /// Access the pipeline configuration.
     pub fn config(&self) -> &PipelineConfig {
         &self.config

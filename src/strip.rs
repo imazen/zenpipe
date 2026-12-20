@@ -76,6 +76,21 @@ impl StripBuf {
         true
     }
 
+    /// Fill the next row slot in-place; advances `rows_filled` only if `fill` returns `true`.
+    #[inline]
+    pub fn push_row_with(&mut self, fill: impl FnOnce(&mut [u8]) -> bool) -> bool {
+        if self.rows_filled >= self.capacity_rows {
+            return false;
+        }
+        let start = self.rows_filled as usize * self.stride;
+        if fill(&mut self.data[start..start + self.stride]) {
+            self.rows_filled += 1;
+            true
+        } else {
+            false
+        }
+    }
+
     /// Number of rows currently in the buffer.
     #[inline]
     pub fn rows_filled(&self) -> u32 {

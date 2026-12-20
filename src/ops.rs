@@ -26,7 +26,14 @@ pub trait PixelOp: Send {
     ///
     /// Row-position-dependent ops (e.g. ordered dithering in [`RowConverterOp`])
     /// override this so strip boundaries match full-frame processing bit-for-bit.
-    fn apply_at(&mut self, y_offset: u32, input: &[u8], output: &mut [u8], width: u32, height: u32) {
+    fn apply_at(
+        &mut self,
+        y_offset: u32,
+        input: &[u8],
+        output: &mut [u8],
+        width: u32,
+        height: u32,
+    ) {
         let _ = y_offset;
         self.apply(input, output, width, height);
     }
@@ -123,7 +130,14 @@ impl PixelOp for RowConverterOp {
         self.apply_at(0, input, output, width, height);
     }
 
-    fn apply_at(&mut self, y_offset: u32, input: &[u8], output: &mut [u8], width: u32, height: u32) {
+    fn apply_at(
+        &mut self,
+        y_offset: u32,
+        input: &[u8],
+        output: &mut [u8],
+        width: u32,
+        height: u32,
+    ) {
         let src_stride = aligned_stride(&self.from, width);
         let dst_stride = aligned_stride(&self.to, width);
         for r in 0..height {
@@ -155,43 +169,197 @@ impl PixelOp for RowConverterOp {
 // Alpha operations
 // =========================================================================
 
-/// Composite RGBA8 onto a solid sRGB matte, producing RGB8.
+/// Blending domain for [`MatteFlattenOp`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum MatteBlend {
+    /// Physically accurate linear-light compositing via `zenpixels-convert`
+    /// (`AlphaPolicy::CompositeOnto`). Default.
+    #[default]
+    Linear,
+    /// Legacy sRGB-encoded integer blend (`(src * a + matte * (255 - a) + 127) / 255`),
+    /// matching browser CSS/canvas gamma-space compositing.
+    Srgb,
+}
+
+enum MatteImpl {
+    Plan(zenpixels_convert::RowPlan),
+    SrgbU8([u8; 3]),
+}
+
+/// Composite an alpha-bearing format onto a solid matte color, dropping alpha.
 ///
-/// Blends in sRGB-encoded space (i.e. no gamma decode), matching browser
-/// CSS/canvas compositing behavior.
-///
-/// Formula per channel: `out = (src * alpha + matte * (255 - alpha) + 127) / 255`
+/// Defaults to physically accurate linear-light compositing ([`MatteBlend::Linear`])
+/// via `zenpixels-convert` SIMD [`RowPlan`](zenpixels_convert::RowPlan) across
+/// `U8`, `U16`, and `F32` and arbitrary RGB primaries. Pass [`MatteBlend::Srgb`]
+/// via [`with_blend`](Self::with_blend) or [`for_format`](Self::for_format) for
+/// legacy sRGB-encoded blending.
 pub struct MatteFlattenOp {
     matte: [u8; 3],
+    blend: MatteBlend,
+    from: PixelFormat,
+    to: PixelFormat,
+    inner: MatteImpl,
+}
+
+fn build_linear_matte_plan(
+    from: &PixelFormat,
+    to: &PixelFormat,
+    matte: [u8; 3],
+) -> Option<zenpixels_convert::RowPlan> {
+    let color = zenpixels::Color::linear(
+        [
+            linear_srgb::default::srgb_u8_to_linear(matte[0]),
+            linear_srgb::default::srgb_u8_to_linear(matte[1]),
+            linear_srgb::default::srgb_u8_to_linear(matte[2]),
+        ],
+        zenpixels::Primaries::Bt709,
+    );
+    #[allow(unused_mut)]
+    let mut policy = zenpixels_convert::ConvertPolicy::permissive()
+        .with_diffuse_white(zenpixels::DiffuseWhite::BT2408)
+        .with_alpha(zenpixels_convert::AlphaPolicy::CompositeOnto(color))
+        .with_accelerators(crate::format::DEFAULT_ACCELERATORS);
+    #[cfg(feature = "std")]
+    {
+        policy = policy.with_cms(alloc::sync::Arc::new(zenpixels_convert::Lcms));
+    }
+    zenpixels_convert::RowPlan::build(from, to, &policy, None).ok()
+}
+
+/// Choose the opaque RGB destination format matching `from`'s sample depth and color space.
+fn opaque_rgb_target_for(from: &PixelFormat) -> Option<PixelFormat> {
+    let sample = from.layout().sample();
+    let dst_color = from.color().clone().with_alpha(zenpixels::AlphaMode::None);
+    PixelFormat::new(
+        zenpixels::SampleLayout::new(sample, zenpixels::ChannelOrder::Rgb),
+        dst_color,
+    )
+    .ok()
 }
 
 impl MatteFlattenOp {
+    /// Composite `RGBA8_SRGB` onto an sRGB matte color in linear light (`MatteBlend::Linear`),
+    /// producing `RGB8_SRGB`.
     pub fn new(r: u8, g: u8, b: u8) -> Self {
-        Self { matte: [r, g, b] }
+        let matte = [r, g, b];
+        let from = format::RGBA8_SRGB;
+        let to = format::RGB8_SRGB;
+        let plan = build_linear_matte_plan(&from, &to, matte)
+            .expect("RGBA8_SRGB -> RGB8_SRGB linear matte plan must succeed");
+        Self {
+            matte,
+            blend: MatteBlend::Linear,
+            from,
+            to,
+            inner: MatteImpl::Plan(plan),
+        }
+    }
+
+    /// Select the blending domain (`MatteBlend::Linear` or `MatteBlend::Srgb`).
+    pub fn with_blend(self, blend: MatteBlend) -> Self {
+        if blend == self.blend {
+            return self;
+        }
+        Self::for_format(self.from, self.matte, blend).unwrap_or(Self {
+            matte: self.matte,
+            blend: MatteBlend::Srgb,
+            from: format::RGBA8_SRGB,
+            to: format::RGB8_SRGB,
+            inner: MatteImpl::SrgbU8(self.matte),
+        })
+    }
+
+    /// Build a matte-flatten op preserving `from`'s native bit depth (`U8`/`U16`/`F32`)
+    /// and color space (including Display-P3, BT.2020, and ICC) when possible.
+    pub fn for_format(from: PixelFormat, matte: [u8; 3], blend: MatteBlend) -> Option<Self> {
+        match blend {
+            MatteBlend::Srgb => {
+                if from == format::RGBA8_SRGB {
+                    Some(Self {
+                        matte,
+                        blend,
+                        from,
+                        to: format::RGB8_SRGB,
+                        inner: MatteImpl::SrgbU8(matte),
+                    })
+                } else {
+                    None
+                }
+            }
+            MatteBlend::Linear => {
+                let to = opaque_rgb_target_for(&from).unwrap_or(format::RGB8_SRGB);
+                if let Some(plan) = build_linear_matte_plan(&from, &to, matte) {
+                    return Some(Self {
+                        matte,
+                        blend,
+                        from,
+                        to,
+                        inner: MatteImpl::Plan(plan),
+                    });
+                }
+                let fallback_to = format::RGB8_SRGB;
+                let plan = build_linear_matte_plan(&from, &fallback_to, matte)?;
+                Some(Self {
+                    matte,
+                    blend,
+                    from,
+                    to: fallback_to,
+                    inner: MatteImpl::Plan(plan),
+                })
+            }
+        }
     }
 }
 
 impl PixelOp for MatteFlattenOp {
-    fn apply(&mut self, input: &[u8], output: &mut [u8], _width: u32, _height: u32) {
-        // Iterate by chunks_exact — let the slice length bound the loop
-        // rather than computing `width * height` (which overflows on
-        // 32-bit for large dims, audit M7).
-        let inputs = input.as_chunks::<4>().0.iter();
-        let outputs = output.as_chunks_mut::<3>().0.iter_mut();
-        for (p, o) in inputs.zip(outputs) {
-            let a = p[3] as u32;
-            let inv = 255 - a;
-            for c in 0..3 {
-                o[c] = ((p[c] as u32 * a + self.matte[c] as u32 * inv + 127) / 255) as u8;
+    fn apply(&mut self, input: &[u8], output: &mut [u8], width: u32, height: u32) {
+        self.apply_at(0, input, output, width, height);
+    }
+
+    fn apply_at(
+        &mut self,
+        y_offset: u32,
+        input: &[u8],
+        output: &mut [u8],
+        width: u32,
+        height: u32,
+    ) {
+        match &self.inner {
+            MatteImpl::Plan(plan) => {
+                let src_stride = aligned_stride(&self.from, width);
+                let dst_stride = aligned_stride(&self.to, width);
+                for r in 0..height {
+                    let src_start = r as usize * src_stride;
+                    let dst_start = r as usize * dst_stride;
+                    plan.convert_row_at(
+                        y_offset.saturating_add(r),
+                        &input[src_start..src_start + src_stride],
+                        &mut output[dst_start..dst_start + dst_stride],
+                        width,
+                    )
+                    .expect("MatteFlattenOp RowPlan::convert_row_at failed");
+                }
+            }
+            MatteImpl::SrgbU8(matte) => {
+                let inputs = input.as_chunks::<4>().0.iter();
+                let outputs = output.as_chunks_mut::<3>().0.iter_mut();
+                for (p, o) in inputs.zip(outputs) {
+                    let a = p[3] as u32;
+                    let inv = 255 - a;
+                    for c in 0..3 {
+                        o[c] = ((p[c] as u32 * a + matte[c] as u32 * inv + 127) / 255) as u8;
+                    }
+                }
             }
         }
     }
 
     fn input_format(&self) -> PixelFormat {
-        format::RGBA8_SRGB
+        self.from.clone()
     }
     fn output_format(&self) -> PixelFormat {
-        format::RGB8_SRGB
+        self.to.clone()
     }
 }
 
