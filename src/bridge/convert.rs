@@ -231,6 +231,8 @@ pub(crate) fn convert_single(
         "zenpipe.fill_rect" => convert_fill_rect(node),
         "zenpipe.remove_alpha" => convert_remove_alpha(node),
         "zenpipe.round_corners" => convert_round_corners(node),
+        #[cfg(all(feature = "std", feature = "tonemap"))]
+        "zenpipe.tonemap" => convert_tonemap(node),
         "zenresize.resize" => convert_resize(node),
 
         // Legacy aliases (zenlayout had crop_whitespace before it moved to zenpipe)
@@ -901,4 +903,97 @@ pub(crate) fn convert_resize(node: &dyn NodeInstance) -> crate::PipeResult<NodeO
         filter,
         sharpen_percent,
     })
+}
+
+/// Convert a `zenpipe.tonemap` node to `NodeOp::ToneMap`.
+#[cfg(all(feature = "std", feature = "tonemap"))]
+pub(crate) fn convert_tonemap(node: &dyn NodeInstance) -> crate::PipeResult<NodeOp> {
+    use zencodecs::engine::{AgxCustomLook, GamutMode, ToneMap, ToneMapMethod};
+    use zenpixels::{DiffuseWhite, Nits, PeakSource, Primaries};
+
+    let str_p = |k: &str, def: &str| -> String {
+        node.get_param(k)
+            .and_then(|v| v.as_str().map(|s| s.to_string()))
+            .unwrap_or_else(|| def.to_string())
+    };
+    let f32_p = |k: &str, def: f32| -> f32 { param_f32_opt(node, k).unwrap_or(def) };
+
+    let method_str = str_p("method", "agx_default");
+    let method = match method_str.as_str() {
+        "bt2408" => ToneMapMethod::Bt2408,
+        "bt2446_a" => ToneMapMethod::Bt2446A,
+        "bt2446_b" => ToneMapMethod::Bt2446B,
+        "bt2446_c" => ToneMapMethod::Bt2446C,
+        "mobius" => ToneMapMethod::Mobius,
+        "filmic_spline" => ToneMapMethod::FilmicSpline,
+        "agx" | "agx_default" => ToneMapMethod::AgxDefault,
+        "agx_punchy" => ToneMapMethod::AgxPunchy,
+        "agx_golden" => ToneMapMethod::AgxGolden,
+        "agx_custom" => ToneMapMethod::AgxCustom,
+        "aces_ap1" => ToneMapMethod::AcesAp1,
+        "hable" | "hable_filmic" => ToneMapMethod::HableFilmic,
+        "narkowicz" => ToneMapMethod::Narkowicz,
+        "clamp" => ToneMapMethod::Clamp,
+        other => {
+            return Err(at!(PipeError::Op(alloc::format!(
+                "zenpipe.tonemap: unknown method '{other}'"
+            ))));
+        }
+    };
+    let src_peak_nits = f32_p("source_peak_nits", 0.0);
+    let source_peak = if src_peak_nits > 0.0 {
+        PeakSource::Fixed(Nits::new_positive(src_peak_nits).ok_or_else(|| {
+            at!(PipeError::Op(
+                "zenpipe.tonemap: invalid source_peak_nits".into()
+            ))
+        })?)
+    } else {
+        PeakSource::Declared
+    };
+    let white =
+        DiffuseWhite::new(f32_p("diffuse_white_nits", 203.0)).unwrap_or(DiffuseWhite::BT2408);
+    let target_peak = Nits::new_positive(f32_p("target_peak_nits", white.nits()))
+        .unwrap_or_else(|| Nits::new_positive_or_panic(203.0));
+    let mut tm = ToneMap::sdr(method, source_peak, white, target_peak)
+        .map_err(|e| at!(PipeError::Op(alloc::format!("zenpipe.tonemap: {e}"))))?;
+    let primaries = match str_p("target_primaries", "bt709").as_str() {
+        "display_p3" => Primaries::DisplayP3,
+        "bt2020" => Primaries::Bt2020,
+        _ => Primaries::Bt709,
+    };
+    tm = tm.with_target_primaries(primaries);
+    let gamut = match str_p("gamut", "compress").as_str() {
+        "clip" => GamutMode::Clip,
+        "preserve" => GamutMode::Preserve,
+        _ => GamutMode::Compress,
+    };
+    tm = tm.with_gamut(gamut);
+    if method == ToneMapMethod::AgxCustom {
+        let look = AgxCustomLook {
+            exposure_ev: f32_p("exposure_ev", 0.0),
+            slope: [
+                f32_p("slope_r", 1.0),
+                f32_p("slope_g", 1.0),
+                f32_p("slope_b", 1.0),
+            ],
+            offset: [
+                f32_p("offset_r", 0.0),
+                f32_p("offset_g", 0.0),
+                f32_p("offset_b", 0.0),
+            ],
+            power: [
+                f32_p("power_r", 1.0),
+                f32_p("power_g", 1.0),
+                f32_p("power_b", 1.0),
+            ],
+            saturation: f32_p("saturation", 1.0),
+        };
+        if !look.validate() {
+            return Err(at!(PipeError::Op(
+                "zenpipe.tonemap: invalid AgX CDL parameters".into()
+            )));
+        }
+        tm = tm.with_agx_custom(look);
+    }
+    Ok(NodeOp::ToneMap(tm))
 }

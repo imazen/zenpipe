@@ -980,6 +980,8 @@ pub fn node_op_name(op: &crate::graph::NodeOp) -> &'static str {
         NodeOp::Filter(_) => "Filter",
         #[cfg(feature = "std")]
         NodeOp::IccTransform { .. } => "IccTransform",
+        #[cfg(all(feature = "std", feature = "tonemap"))]
+        NodeOp::ToneMap(_) => "ToneMap",
         NodeOp::RemoveAlpha { .. } => "RemoveAlpha",
         NodeOp::AddAlpha => "AddAlpha",
         NodeOp::Overlay { .. } => "Overlay",
@@ -1047,6 +1049,8 @@ pub fn node_op_description(op: &crate::graph::NodeOp) -> String {
         NodeOp::Filter(_) => "filter pipeline".into(),
         #[cfg(feature = "std")]
         NodeOp::IccTransform { .. } => "ICC transform".into(),
+        #[cfg(all(feature = "std", feature = "tonemap"))]
+        NodeOp::ToneMap(tm) => format!("{:?} -> {:?}", tm.method, tm.target_primaries),
         NodeOp::RemoveAlpha { matte } => {
             format!("matte=#{:02x}{:02x}{:02x}", matte[0], matte[1], matte[2])
         }

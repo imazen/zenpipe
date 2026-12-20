@@ -15,14 +15,20 @@ path = "src/main.rs"
 
 [dependencies]
 zenpipe = { path = "..", features = [
-    "job",
+    "job", "job-ultrahdr", "canonical-json", "all-media", "iqa", "imageflow-compat",
     "nodes-jpeg", "nodes-png", "nodes-webp", "nodes-gif",
-    "nodes-jxl", "nodes-bmp",
+    "nodes-avif", "nodes-jxl", "nodes-heic", "nodes-tiff", "nodes-bmp",
     "nodes-resize", "nodes-layout", "nodes-quant",
     "nodes-filters",
     "std", "lossless-jpeg",
 ] }
+zencodecs = { workspace = true, features = ["all", "all-media", "iqa", "tonemap", "std"] }
+zencodec.workspace = true
+zenpixels.workspace = true
+zenpixels-convert = { workspace = true, features = ["hdr-transfers", "gainmap", "cms-lcms", "bt2446a", "oklab"] }
+zenlayout.workspace = true
 zennode = { workspace = true, features = ["serde"] }
+whereat.workspace = true
 
 clap = { version = "4.6.7", features = ["derive"] }
 glob = "0.3.4"

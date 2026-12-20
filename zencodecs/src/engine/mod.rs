@@ -742,6 +742,101 @@ pub enum TrackPolicy {
     DropNonVideo,
 }
 
+/// Custom Blender AgX + ASC CDL display look parameters.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AgxCustomLook {
+    /// Pre-exposure shift in EV stops (`2^exposure_ev`), applied in scene-linear light.
+    pub exposure_ev: f32,
+    /// Per-channel ASC CDL slope in AgX log-contrast space (`[1.0; 3]` = neutral).
+    pub slope: [f32; 3],
+    /// Per-channel ASC CDL offset in AgX log-contrast space (`[0.0; 3]` = neutral).
+    pub offset: [f32; 3],
+    /// Per-channel ASC CDL power in AgX log-contrast space (`[1.0; 3]` = neutral).
+    pub power: [f32; 3],
+    /// Post-CDL BT.709 luma saturation (`1.0` = neutral, `1.4` = Punchy, `0.0` = monochrome).
+    pub saturation: f32,
+}
+
+impl Default for AgxCustomLook {
+    fn default() -> Self {
+        Self::default_agx()
+    }
+}
+
+impl AgxCustomLook {
+    /// Neutral Blender AgX (no CDL look grading).
+    #[must_use]
+    pub const fn default_agx() -> Self {
+        Self {
+            exposure_ev: 0.0,
+            slope: [1.0, 1.0, 1.0],
+            offset: [0.0, 0.0, 0.0],
+            power: [1.0, 1.0, 1.0],
+            saturation: 1.0,
+        }
+    }
+
+    /// Blender AgX Punchy look (increased contrast & 1.4x saturation).
+    #[must_use]
+    pub const fn punchy() -> Self {
+        Self {
+            exposure_ev: 0.0,
+            slope: [1.0, 1.0, 1.0],
+            offset: [0.0, 0.0, 0.0],
+            power: [1.35, 1.35, 1.35],
+            saturation: 1.4,
+        }
+    }
+
+    /// Blender AgX Golden look (warm highlight roll-off, reduced blue slope).
+    #[must_use]
+    pub const fn golden() -> Self {
+        Self {
+            exposure_ev: 0.0,
+            slope: [1.0, 0.9, 0.5],
+            offset: [0.0, 0.0, 0.0],
+            power: [0.8, 0.8, 0.8],
+            saturation: 1.3,
+        }
+    }
+
+    /// Cinema Warm AgX display look (gentle shadow lift, warm highlights, filmic contrast).
+    #[must_use]
+    pub const fn cinema_warm() -> Self {
+        Self {
+            exposure_ev: 0.15,
+            slope: [1.06, 0.98, 0.84],
+            offset: [0.008, 0.002, -0.005],
+            power: [1.18, 1.15, 1.12],
+            saturation: 1.22,
+        }
+    }
+
+    /// Neon Cyber AgX display look (crisp contrast, cool shadows, vivid neon saturation).
+    #[must_use]
+    pub const fn neon_cyber() -> Self {
+        Self {
+            exposure_ev: 0.25,
+            slope: [1.04, 1.02, 1.12],
+            offset: [-0.008, 0.0, 0.015],
+            power: [1.28, 1.25, 1.18],
+            saturation: 1.45,
+        }
+    }
+
+    /// Returns `true` when all parameters are finite and within valid physical bounds.
+    #[must_use]
+    pub fn validate(&self) -> bool {
+        self.exposure_ev.is_finite()
+            && self.exposure_ev.abs() <= 16.0
+            && self.slope.iter().all(|v| v.is_finite() && *v >= 0.0)
+            && self.offset.iter().all(|v| v.is_finite() && v.abs() <= 2.0)
+            && self.power.iter().all(|v| v.is_finite() && *v > 0.0)
+            && self.saturation.is_finite()
+            && self.saturation >= 0.0
+    }
+}
+
 /// Tone-mapping operator choice.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -755,6 +850,26 @@ pub enum ToneMapMethod {
     Bt2446B,
     /// ITU-R BT.2446 Method C.
     Bt2446C,
+    /// Display-referred Möbius curve (`zentone::Mobius`).
+    Mobius,
+    /// Filmic rational spline (`zentone::FilmicSpline`).
+    FilmicSpline,
+    /// Blender AgX default look (`zentone::ToneMapCurve::Agx(AgxLook::Default)`).
+    AgxDefault,
+    /// Blender AgX Punchy look (`zentone::ToneMapCurve::Agx(AgxLook::Punchy)`).
+    AgxPunchy,
+    /// Blender AgX Golden look (`zentone::ToneMapCurve::Agx(AgxLook::Golden)`).
+    AgxGolden,
+    /// Custom AgX + ASC CDL display transform (`ToneMap::agx_custom`).
+    AgxCustom,
+    /// ACES AP1 RRT+ODT fit (`zentone::ToneMapCurve::AcesAp1`).
+    AcesAp1,
+    /// Hable filmic curve (`zentone::ToneMapCurve::HableFilmic`).
+    HableFilmic,
+    /// Narkowicz filmic curve (`zentone::ToneMapCurve::Narkowicz`).
+    Narkowicz,
+    /// Hard linear clamp to `[0, 1]` (reference baseline for visual comparison).
+    Clamp,
 }
 
 /// Gamut mapping mode during tone mapping or color conversion.
@@ -787,6 +902,8 @@ pub struct ToneMap {
     pub hlg: Option<HlgRendering>,
     /// Gamut handling.
     pub gamut: GamutMode,
+    /// Optional custom AgX + ASC CDL look parameters (used by [`ToneMapMethod::AgxCustom`]).
+    pub agx_custom: Option<AgxCustomLook>,
 }
 
 impl ToneMap {
@@ -815,6 +932,7 @@ impl ToneMap {
             target_peak,
             hlg: None,
             gamut: GamutMode::Preserve,
+            agx_custom: None,
         })
     }
 
@@ -836,6 +954,13 @@ impl ToneMap {
     #[must_use]
     pub const fn with_gamut(mut self, gamut: GamutMode) -> Self {
         self.gamut = gamut;
+        self
+    }
+
+    /// Attach custom AgX + ASC CDL display parameters.
+    #[must_use]
+    pub const fn with_agx_custom(mut self, look: AgxCustomLook) -> Self {
+        self.agx_custom = Some(look);
         self
     }
 }

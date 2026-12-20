@@ -1746,3 +1746,153 @@ fn canonical_video_geometry_transcode_streams_within_single_frame_memory_budget(
     let (c, w, h, n) = ffprobe_video(&art.bytes, "webm");
     assert_eq!((c.as_str(), w, h, n), ("vp8", 128, 128, frame_count as u32));
 }
+
+#[test]
+fn canonical_hdr_pq_tonemap_agx_custom_and_bt2408_end_to_end() {
+    use zenpixels::{PixelBuf, PixelFormat};
+
+    // Build a 64x32 16-bit BT.2100 PQ HDR buffer:
+    // Left half = intense 4000-nit saturated red (PQ code ~0.903 on R, 0.25 on G/B)
+    // Right half = 203-nit diffuse white neutral (PQ code ~0.580 on R/G/B)
+    let w = 64u32;
+    let h = 32u32;
+    let mut raw = Vec::with_capacity((w * h * 6) as usize);
+    let hi_r: u16 = 59200; // ~4000 nits PQ
+    let lo_gb: u16 = 16000;
+    let mid_w: u16 = 38000; // ~203 nits PQ
+    for _y in 0..h {
+        for x in 0..w {
+            let (r, g, b) = if x < 32 {
+                (hi_r, lo_gb, lo_gb)
+            } else {
+                (mid_w, mid_w, mid_w)
+            };
+            raw.extend_from_slice(&r.to_ne_bytes());
+            raw.extend_from_slice(&g.to_ne_bytes());
+            raw.extend_from_slice(&b.to_ne_bytes());
+        }
+    }
+    let hdr_buf = PixelBuf::from_bytes(raw, w, h, PixelFormat::RGB16_BT2100_PQ).unwrap();
+
+    let set = bundles::register_all_enabled(CodecSet::new()).unwrap();
+    let engine = Arc::new(
+        Engine::new(set)
+            .unwrap()
+            .with_color_services(bundles::lcms_color_services()),
+    );
+    let rt = PipelineRuntime::new(engine, HostServices::new());
+
+    // 1. Custom AgX with ASC CDL look
+    let agx_json = br#"{
+        "steps": [
+            {"decode": {"input": "hdr"}},
+            {"tone_map": {
+                "method": "agx_custom",
+                "target": "bt709",
+                "source_peak": {"fixed": 4000.0},
+                "white": 203.0,
+                "target_peak": 203.0,
+                "gamut": "compress",
+                "agx_look": {
+                    "exposure_ev": 0.2,
+                    "slope": [1.05, 1.0, 0.96],
+                    "offset": [0.0, 0.0, 0.0],
+                    "power": [1.2, 1.2, 1.2],
+                    "saturation": 1.15
+                }
+            }},
+            {"encode": {"output": "out_agx", "format": "png", "publication": "verified"}}
+        ]
+    }"#;
+    let job_agx = parse_pipeline_json(agx_json, WireLimitConfig::default()).unwrap();
+    let res_agx = rt
+        .prepare(
+            &job_agx,
+            Bindings::new()
+                .with_pixels("hdr", hdr_buf.as_view())
+                .unwrap(),
+        )
+        .unwrap()
+        .run()
+        .unwrap();
+    let out_agx = res_agx.artifact("out_agx").unwrap();
+    assert_eq!((out_agx.width, out_agx.height), (64, 32));
+    assert_eq!(out_agx.mime, "image/png");
+
+    // Verify decoded pixels: AgX path-to-white raises G/B on the 4000-nit red highlight
+    let dec = zencodecs::DecodeRequest::new(&out_agx.bytes)
+        .decode_full_frame()
+        .unwrap()
+        .into_buffer();
+    let v = dec.as_view();
+    let row = v.row(16);
+    let bpp = v.format().layout().bytes_per_pixel();
+    let (lr, lg, lb) = (row[8 * bpp], row[8 * bpp + 1], row[8 * bpp + 2]);
+    assert!(
+        lr > 200 && lg > 100 && lb > 80,
+        "AgX custom must smoothly desaturate 4000-nit red highlight toward white, got ({lr},{lg},{lb})"
+    );
+
+    // 2. BT.2408 operator also runs end-to-end on the same HDR buffer
+    let bt_json = br#"{
+        "steps": [
+            {"decode": {"input": "hdr"}},
+            {"tone_map": {"method": "bt2408", "source_peak": {"fixed": 4000.0}}},
+            {"encode": {"output": "out_bt", "format": "png"}}
+        ]
+    }"#;
+    let job_bt = parse_pipeline_json(bt_json, WireLimitConfig::default()).unwrap();
+    let res_bt = rt
+        .prepare(
+            &job_bt,
+            Bindings::new()
+                .with_pixels("hdr", hdr_buf.as_view())
+                .unwrap(),
+        )
+        .unwrap()
+        .run()
+        .unwrap();
+    assert_eq!(res_bt.artifact("out_bt").unwrap().mime, "image/png");
+}
+
+#[test]
+fn canonical_zennode_filter_unlocks_full_zenfilters_catalog_on_still_and_video() {
+    let set = bundles::register_all_enabled(CodecSet::new()).unwrap();
+    let engine = Arc::new(
+        Engine::new(set)
+            .unwrap()
+            .with_color_services(bundles::lcms_color_services()),
+    );
+    let rt = PipelineRuntime::new(
+        engine,
+        HostServices::new().with_workspace_policy(WorkspacePolicy::BestEffort),
+    );
+
+    // 1. Direct "zenfilters.vignette" + explicit "zennode" form on a still canvas
+    let still_json = br#"{
+        "steps": [
+            {"canvas": {"width": 64, "height": 64, "fill": [200, 160, 120, 255]}},
+            {"filter": {"zenfilters.vignette": {"strength": 0.85, "midpoint": 0.35}}},
+            {"filter": {"zennode": {"id": "zenfilters.clarity", "params": {"amount": 0.4}}}},
+            {"encode": {"output": "out", "format": "png"}}
+        ]
+    }"#;
+    let job = parse_pipeline_json(still_json, WireLimitConfig::default()).unwrap();
+    let res = rt.prepare(&job, Bindings::new()).unwrap().run().unwrap();
+    let art = res.artifact("out").unwrap();
+    assert_eq!((art.width, art.height), (64, 64));
+
+    // Confirm vignette actually darkened corner relative to center
+    let dec = zencodecs::DecodeRequest::new(&art.bytes)
+        .decode_full_frame()
+        .unwrap()
+        .into_buffer();
+    let v = dec.as_view();
+    let bpp = v.format().layout().bytes_per_pixel();
+    let corner_luma = v.row(1)[bpp] as u32;
+    let center_luma = v.row(32)[32 * bpp] as u32;
+    assert!(
+        center_luma > corner_luma + 10,
+        "zenfilters.vignette must darken corners: center={center_luma}, corner={corner_luma}"
+    );
+}

@@ -227,8 +227,88 @@ pub(super) fn parse_filter_node(
             let amount = opt_f32(m, "amount", "filter.sepia")?.unwrap_or(1.0);
             Ok(FilterNodeOp::Sepia { src, amount })
         }
+        "zennode" => {
+            let m = v
+                .as_object()
+                .ok_or_else(|| bad_json("filter.zennode must be an object"))?;
+            check_allowed_keys(m, &["id", "params"], "filter.zennode")?;
+            let id = m
+                .get("id")
+                .and_then(Value::as_str)
+                .ok_or_else(|| bad_json("filter.zennode requires string 'id'"))?;
+            let params_val = m
+                .get("params")
+                .cloned()
+                .unwrap_or_else(|| Value::Object(Default::default()));
+            let params = parse_zennode_filter_params(id, &params_val)?;
+            Ok(FilterNodeOp::Zennode {
+                src,
+                schema_id: id.into(),
+                params,
+            })
+        }
+        other if other.starts_with("zenfilters.") => {
+            let params = parse_zennode_filter_params(other, v)?;
+            Ok(FilterNodeOp::Zennode {
+                src,
+                schema_id: other.into(),
+                params,
+            })
+        }
         other => Err(bad_json(alloc::format!("unknown filter op '{other}'"))),
     }
+}
+
+fn parse_zennode_filter_params(id: &str, v: &Value) -> PipeResult<zennode::ParamMap> {
+    let map = v
+        .as_object()
+        .ok_or_else(|| bad_json(alloc::format!("filter '{id}' params must be an object")))?;
+    let mut out = zennode::ParamMap::new();
+    for (k, val) in map {
+        let pv = match val {
+            Value::Bool(b) => zennode::ParamValue::Bool(*b),
+            Value::Number(n) => {
+                if let Some(i) = n.as_i64() {
+                    if let Ok(i32v) = i32::try_from(i) {
+                        zennode::ParamValue::I32(i32v)
+                    } else {
+                        zennode::ParamValue::F32(i as f32)
+                    }
+                } else if let Some(u) = n.as_u64() {
+                    if let Ok(u32v) = u32::try_from(u) {
+                        zennode::ParamValue::U32(u32v)
+                    } else {
+                        zennode::ParamValue::F32(u as f32)
+                    }
+                } else {
+                    let f = n.as_f64().ok_or_else(|| {
+                        bad_json(alloc::format!("invalid numeric param '{k}' on '{id}'"))
+                    })?;
+                    zennode::ParamValue::F32(f as f32)
+                }
+            }
+            Value::String(s) => zennode::ParamValue::Str(s.clone()),
+            Value::Array(arr) => {
+                let mut floats = Vec::with_capacity(arr.len());
+                for item in arr {
+                    let f = item.as_f64().ok_or_else(|| {
+                        bad_json(alloc::format!(
+                            "array param '{k}' on '{id}' must contain numbers"
+                        ))
+                    })?;
+                    floats.push(f as f32);
+                }
+                zennode::ParamValue::F32Array(floats)
+            }
+            _ => {
+                return Err(bad_json(alloc::format!(
+                    "unsupported param value type for '{k}' on '{id}'"
+                )));
+            }
+        };
+        out.insert(k.clone(), pv);
+    }
+    Ok(out)
 }
 
 pub(super) fn parse_composite_node(
@@ -755,6 +835,7 @@ pub(super) fn parse_tone_map_record(m: &serde_json::Map<String, Value>) -> PipeR
             "white",
             "target_peak",
             "gamut",
+            "agx_look",
         ],
         "tone_map",
     )?;
@@ -763,6 +844,16 @@ pub(super) fn parse_tone_map_record(m: &serde_json::Map<String, Value>) -> PipeR
         Some("bt2446_a") => ToneMapMethod::Bt2446A,
         Some("bt2446_b") => ToneMapMethod::Bt2446B,
         Some("bt2446_c") => ToneMapMethod::Bt2446C,
+        Some("mobius") => ToneMapMethod::Mobius,
+        Some("filmic_spline") => ToneMapMethod::FilmicSpline,
+        Some("agx") | Some("agx_default") => ToneMapMethod::AgxDefault,
+        Some("agx_punchy") => ToneMapMethod::AgxPunchy,
+        Some("agx_golden") => ToneMapMethod::AgxGolden,
+        Some("agx_custom") => ToneMapMethod::AgxCustom,
+        Some("aces_ap1") => ToneMapMethod::AcesAp1,
+        Some("hable") | Some("hable_filmic") => ToneMapMethod::HableFilmic,
+        Some("narkowicz") => ToneMapMethod::Narkowicz,
+        Some("clamp") => ToneMapMethod::Clamp,
         Some(o) => return Err(bad_json(alloc::format!("unknown tone_map method '{o}'"))),
     };
     let source_peak = match m.get("source_peak") {
@@ -804,6 +895,52 @@ pub(super) fn parse_tone_map_record(m: &serde_json::Map<String, Value>) -> PipeR
             "compress" => GamutMode::Compress,
             o => return Err(bad_json(alloc::format!("unknown gamut '{o}'"))),
         });
+    }
+    if let Some(look_val) = m.get("agx_look") {
+        let lm = look_val
+            .as_object()
+            .ok_or_else(|| bad_json("tone_map.agx_look must be an object"))?;
+        check_allowed_keys(
+            lm,
+            &["exposure_ev", "slope", "offset", "power", "saturation"],
+            "tone_map.agx_look",
+        )?;
+        let parse_rgb = |key: &str, default: [f32; 3]| -> PipeResult<[f32; 3]> {
+            match lm.get(key) {
+                None => Ok(default),
+                Some(Value::Array(arr)) if arr.len() == 3 => {
+                    let mut out = [0.0_f32; 3];
+                    for (i, item) in arr.iter().enumerate() {
+                        let f = item.as_f64().ok_or_else(|| {
+                            bad_json(alloc::format!(
+                                "tone_map.agx_look.{key}[{i}] must be number"
+                            ))
+                        })?;
+                        out[i] = f as f32;
+                    }
+                    Ok(out)
+                }
+                _ => Err(bad_json(alloc::format!(
+                    "tone_map.agx_look.{key} must be [r, g, b]"
+                ))),
+            }
+        };
+        let mut look = zencodecs::engine::AgxCustomLook::default_agx();
+        if let Some(ev) = opt_f32(lm, "exposure_ev", "tone_map.agx_look")? {
+            look.exposure_ev = ev;
+        }
+        look.slope = parse_rgb("slope", look.slope)?;
+        look.offset = parse_rgb("offset", look.offset)?;
+        look.power = parse_rgb("power", look.power)?;
+        if let Some(sat) = opt_f32(lm, "saturation", "tone_map.agx_look")? {
+            look.saturation = sat;
+        }
+        if !look.validate() {
+            return Err(bad_json(
+                "tone_map.agx_look parameters must be finite with slope >= 0, power > 0, saturation >= 0",
+            ));
+        }
+        tm = tm.with_agx_custom(look);
     }
     Ok(tm)
 }

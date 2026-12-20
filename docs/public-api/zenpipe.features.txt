@@ -10,26 +10,26 @@
 ## summary
 #
 #   pub modules                                14
-#   pub types (struct/enum/trait/alias)       163
-#   pub consts/statics                         45
+#   pub types (struct/enum/trait/alias)       166
+#   pub consts/statics                         46
 #   free functions                             45
-#   inherent methods                          207
-#   struct fields                             439
-#   enum variants                              47
+#   inherent methods                          208
+#   struct fields                             462
+#   enum variants                              50
 #   re-exports                                  6
-#   trait roster entries (type × trait)       332
-#   auto-trait-complete types                 110
-#   auto-trait exceptions                      27
+#   trait roster entries (type × trait)       339
+#   auto-trait-complete types                 112
+#   auto-trait exceptions                      28
 #
 # per-module pub lines:
 #   (root)                          126
 #   bridge                           56
 #   cache                            12
-#   canonical                       101
+#   canonical                       109
 #   codec                             1
 #   codec_info                       15
 #   codegen_csharp                    3
-#   graph                             7
+#   graph                             8
 #   io                               70
 #   job                              84
 #   limits                            3
@@ -37,13 +37,13 @@
 #   riapi                             2
 #   schema_export                    10
 #   session                           1
-#   sources                          18
+#   sources                          20
 #   srcset                            2
 #   tiles                            20
 #   trace                           169
-#   zennode_defs                    211
+#   zennode_defs                    231
 
-## items (932 lines)
+## items (963 lines)
 
 pub use CmsBackend
 pub use CmsTransform
@@ -109,6 +109,10 @@ pub cache::PipelineCache::prefix_key: u64
 pub cache::PipelineCache::sidecar: core::option::Option<sidecar::ProcessedSidecar>
 pub fn PipelineCache::matches(&self, u64) -> bool
 pub fn PipelineCache::source(&self) -> cache::CacheSource
+pub canonical::graph::FilterNodeOp::Zennode
+pub canonical::graph::FilterNodeOp::Zennode::params: zennode::param::ParamMap
+pub canonical::graph::FilterNodeOp::Zennode::schema_id: alloc::string::String
+pub canonical::graph::FilterNodeOp::Zennode::src: canonical::graph::ImageId
 pub canonical::graph::DecodeNodeOp::orientation: zencodecs::engine::DecodeOrientation
 pub canonical::graph::EncodeNodeOp::intent: zencodecs::engine::OutputIntent
 pub canonical::graph::GainMapNodeOp::action: zencodecs::engine::GainMapAction
@@ -161,6 +165,10 @@ pub const fn canonical::runtime::PipelineRuntime::services(&self) -> &canonical:
 pub const fn canonical::runtime::PreparedJob<'io>::admission(&self) -> &canonical::runtime::AdmissionReport [also: (root)]
 pub fn canonical::runtime::PreparedJob<'io>::run(self) -> PipeResult<canonical::runtime::JobResult>
 pub fn canonical::runtime::PreparedJob<'io>::run_with_pulse(self, how_far::pulse::SharedPulse) -> PipeResult<canonical::runtime::JobResult>
+pub canonical::FilterNodeOp::Zennode
+pub canonical::FilterNodeOp::Zennode::params: zennode::param::ParamMap
+pub canonical::FilterNodeOp::Zennode::schema_id: alloc::string::String
+pub canonical::FilterNodeOp::Zennode::src: canonical::graph::ImageId
 pub struct canonical::AdmissionReport [also: canonical::runtime]
 pub canonical::AdmissionReport::input_bytes: u64
 pub canonical::AdmissionReport::input_slots: alloc::vec::Vec<canonical::graph::SlotName>
@@ -232,6 +240,7 @@ pub graph::NodeOp::Filter(zenfilters::pipeline::Pipeline)
 pub graph::NodeOp::IccTransform
 pub graph::NodeOp::IccTransform::dst_icc: alloc::rcs::arc::Arc<[u8]>
 pub graph::NodeOp::IccTransform::src_icc: alloc::rcs::arc::Arc<[u8]>
+pub graph::NodeOp::ToneMap(zencodecs::engine::ToneMap)
 pub fn graph::PipelineGraph::compile_traced(self, hashbrown::map::HashMap<graph::NodeId, alloc::boxed::Box<dyn Source>>, &trace::TraceConfig) -> graph::TracedPipelineResult
 pub type graph::AnalyzeBuilder = alloc::boxed::Box<(dyn core::ops::function::FnOnce(sources::MaterializedSource, core::option::Option<trace::TraceAppender>) -> PipeResult<alloc::boxed::Box<dyn Source>> + core::marker::Send)>
 pub type graph::TracedPipelineResult = PipeResult<(alloc::boxed::Box<dyn Source>, alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<trace::PipelineTrace>>)>
@@ -467,6 +476,8 @@ pub fn sources::TempFileSource::passes(&self) -> u32
 pub fn sources::TempFileSource::path(&self) -> &std::path::Path
 pub fn sources::TempFileSource::rewind(&mut self)
 pub fn sources::TempFileSource::spool_dir() -> std::path::PathBuf
+pub struct sources::ToneMapSource
+pub fn sources::ToneMapSource::new(alloc::boxed::Box<dyn Source>, zencodecs::engine::ToneMap) -> PipeResult<Self>
 pub struct sources::TracingSource
 pub fn sources::TracingSource::new(alloc::boxed::Box<dyn Source>, &trace::TraceEntry, core::option::Option<std::path::PathBuf>) -> Self
 pub fn sources::TracingSource::with_memory(self, alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<trace::MemoryLedger>>, alloc::string::String, u64, alloc::string::String) -> Self
@@ -845,6 +856,25 @@ pub zennode_defs::SmartCropAnalyze::target_w: u32
 pub zennode_defs::SmartCropAnalyze::zoom: bool
 pub struct zennode_defs::SmartCropAnalyzeNodeDef
 pub struct zennode_defs::SrotateRiapiDef
+pub struct zennode_defs::ToneMapOp
+pub zennode_defs::ToneMapOp::diffuse_white_nits: f32
+pub zennode_defs::ToneMapOp::exposure_ev: f32
+pub zennode_defs::ToneMapOp::gamut: alloc::string::String
+pub zennode_defs::ToneMapOp::method: alloc::string::String
+pub zennode_defs::ToneMapOp::offset_b: f32
+pub zennode_defs::ToneMapOp::offset_g: f32
+pub zennode_defs::ToneMapOp::offset_r: f32
+pub zennode_defs::ToneMapOp::power_b: f32
+pub zennode_defs::ToneMapOp::power_g: f32
+pub zennode_defs::ToneMapOp::power_r: f32
+pub zennode_defs::ToneMapOp::saturation: f32
+pub zennode_defs::ToneMapOp::slope_b: f32
+pub zennode_defs::ToneMapOp::slope_g: f32
+pub zennode_defs::ToneMapOp::slope_r: f32
+pub zennode_defs::ToneMapOp::source_peak_nits: f32
+pub zennode_defs::ToneMapOp::target_peak_nits: f32
+pub zennode_defs::ToneMapOp::target_primaries: alloc::string::String
+pub struct zennode_defs::ToneMapOpNodeDef
 pub static zennode_defs::ALL: &[&dyn zennode::traits::NodeDef]
 pub static zennode_defs::AUTODESKEW_RIAPI_DEF: zennode_defs::AutodeskewRiapiDef
 pub static zennode_defs::AUTOROTATE_RIAPI_DEF: zennode_defs::AutorotateRiapiDef
@@ -879,6 +909,7 @@ pub static zennode_defs::ROUND_CORNERS_NODE: zennode_defs::RoundCornersNodeDef
 pub static zennode_defs::SFLIP_RIAPI_DEF: zennode_defs::SflipRiapiDef
 pub static zennode_defs::SMART_CROP_ANALYZE_NODE: zennode_defs::SmartCropAnalyzeNodeDef
 pub static zennode_defs::SROTATE_RIAPI_DEF: zennode_defs::SrotateRiapiDef
+pub static zennode_defs::TONE_MAP_OP_NODE: zennode_defs::ToneMapOpNodeDef
 pub fn zennode_defs::register(&mut zennode::registry::NodeRegistry)
 pub enum OptimizationLevel [also: bridge, bridge::ordering]
 pub OptimizationLevel::Lossless
@@ -978,7 +1009,7 @@ pub fn optimize_node_order(bridge::ordering::OptimizationLevel, &mut [alloc::box
 pub fn prefix_hash(&[alloc::boxed::Box<dyn zennode::traits::NodeInstance>], u32, u32, zenpixels::color::PixelFormat, u8) -> u64 [also: cache]
 pub fn subtree_hash(&dyn zennode::traits::NodeInstance, &[u64]) -> u64 [also: cache]
 
-## trait impls (125 types)
+## trait impls (128 types)
 
 DecodeConfig: Clone, Debug, Default
 EncodeConfig: Clone, Debug, Default
@@ -1017,6 +1048,7 @@ orchestrate::SourceImageInfo: Clone, Debug
 schema_export::ExportedSchemas: Debug
 sources::FilterSource: Source
 sources::TempFileSource: Drop, Source
+sources::ToneMapSource: Source
 sources::TracingSource: Drop, Source
 sources::WindowedFilterSource: Source
 tiles::FsStore: tiles::TileStore
@@ -1105,10 +1137,12 @@ zennode_defs::SflipRiapiDef: zennode::traits::NodeDef
 zennode_defs::SmartCropAnalyze: Clone, Debug, Default, zennode::schema::NodeParams, zennode::traits::NodeInstance
 zennode_defs::SmartCropAnalyzeNodeDef: zennode::traits::NodeDef
 zennode_defs::SrotateRiapiDef: zennode::traits::NodeDef
+zennode_defs::ToneMapOp: Clone, Debug, Default, zennode::schema::NodeParams, zennode::traits::NodeInstance
+zennode_defs::ToneMapOpNodeDef: zennode::traits::NodeDef
 
 ## auto traits
 
-110 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
+112 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
 DagNode: !RefUnwindSafe !UnwindSafe
 EncodeConfig: !RefUnwindSafe !UnwindSafe
 PipelineCache: !RefUnwindSafe !UnwindSafe
@@ -1132,6 +1166,7 @@ orchestrate::ProcessConfig<'a>: !RefUnwindSafe !UnwindSafe
 orchestrate::ProcessedImage: !RefUnwindSafe !UnwindSafe
 orchestrate::StreamingOutput: !RefUnwindSafe !Sync !UnwindSafe
 sources::FilterSource: !RefUnwindSafe !Sync !UnwindSafe
+sources::ToneMapSource: !RefUnwindSafe !Sync !UnwindSafe
 sources::TracingSource: !RefUnwindSafe !Sync !UnwindSafe
 sources::WindowedFilterSource: !RefUnwindSafe !Sync !UnwindSafe
 tiles::PyramidWriter<L, S>: !Freeze !RefUnwindSafe !Sync !Unpin !UnwindSafe

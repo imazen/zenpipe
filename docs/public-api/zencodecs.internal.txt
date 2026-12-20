@@ -10,7 +10,7 @@
 ## summary
 #
 #   inherent methods                           23
-#   trait roster entries (type × trait)        49
+#   trait roster entries (type × trait)        51
 #
 # per-module pub lines:
 #   (root)                            2
@@ -47,7 +47,7 @@ pub fn routing::Rule::assert_fields_are_eq(&self)
 pub fn routing::RuleKey::assert_fields_are_eq(&self)
 pub fn transcode::SupplementSet::assert_fields_are_eq(&self)
 
-## trait impls (49 types)
+## trait impls (51 types)
 
 AllowedFormats: TrivialClone
 AnimationRefusal: TrivialClone
@@ -57,6 +57,7 @@ ToneMapPolicy: TrivialClone
 checked_transcode::Refusal: TrivialClone
 checked_transcode::Stage: TrivialClone
 codec_id::CodecId: TrivialClone
+engine::AgxCustomLook: TrivialClone
 engine::AlphaPolicy: TrivialClone
 engine::ChromaPolicy: TrivialClone
 engine::ChromaSampling: TrivialClone
@@ -93,6 +94,7 @@ intent::BoolKeep: TrivialClone
 intent::FormatChoice: TrivialClone
 quality::QualityProfile: TrivialClone
 speed::EncodeSpeed: TrivialClone
+tonemap_agx::AnchoredAgxCustom: TrivialClone
 transcode::AnimationPolicy: TrivialClone
 transcode::QualityTarget: TrivialClone
 transcode::SupplementPolicy: TrivialClone

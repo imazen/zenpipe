@@ -118,6 +118,42 @@ pub(super) fn estimate_unary_op(
             Ok(upstream)
         }
 
+        #[cfg(all(feature = "std", feature = "tonemap"))]
+        NodeOp::ToneMap(render) => {
+            let has_alpha = crate::format::format_has_alpha(&upstream.format);
+            let layout = if has_alpha {
+                zenpixels::SampleLayout::RGBA8
+            } else {
+                zenpixels::SampleLayout::RGB8
+            };
+            let alpha = if has_alpha {
+                zenpixels::AlphaMode::Straight
+            } else {
+                zenpixels::AlphaMode::None
+            };
+            let out_fmt = PixelFormat::new(
+                layout,
+                zenpixels::ColorSpace::rgb(
+                    render.target_primaries,
+                    zenpixels::Transfer::Srgb,
+                    zenpixels::SignalRange::Full,
+                    alpha,
+                    None,
+                ),
+            )
+            .unwrap_or(if has_alpha {
+                format::RGBA8_SRGB
+            } else {
+                format::RGB8_SRGB
+            });
+            est.streaming_bytes += strip_mem(upstream.width, &out_fmt);
+            Ok(SourceInfo {
+                width: upstream.width,
+                height: upstream.height,
+                format: out_fmt,
+            })
+        }
+
         NodeOp::RemoveAlpha { .. } => {
             let out_fmt = format::RGB8_SRGB;
             if !crate::format::format_has_alpha(&upstream.format) {

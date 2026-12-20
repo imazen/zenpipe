@@ -17,6 +17,8 @@ mod resize;
 #[cfg(feature = "std")]
 mod spool;
 mod tee;
+#[cfg(all(feature = "std", feature = "tonemap"))]
+mod tonemap;
 #[cfg(feature = "std")]
 mod tracing;
 mod transform;
@@ -43,6 +45,8 @@ pub use resize::{ResizeF32Source, ResizeSource, is_zenresize_native};
 #[cfg(feature = "std")]
 pub use spool::TempFileSource;
 pub use tee::{TeeCursor, TeeSource};
+#[cfg(all(feature = "std", feature = "tonemap"))]
+pub use tonemap::ToneMapSource;
 #[cfg(feature = "std")]
 pub use tracing::TracingSource;
 pub use transform::TransformSource;
