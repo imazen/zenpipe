@@ -5,6 +5,7 @@
 //! mediates between commands, models, and view updates.
 
 pub mod adjustment;
+pub mod display;
 pub mod export;
 pub mod geometry;
 pub mod history;
@@ -13,6 +14,7 @@ pub mod region;
 pub mod schema;
 
 pub use adjustment::AdjustmentModel;
+pub use display::DisplayModel;
 pub use export::ExportModel;
 pub use geometry::GeometryModel;
 pub use history::HistoryModel;

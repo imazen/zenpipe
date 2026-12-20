@@ -4,6 +4,7 @@
 
 import { Controller } from './controller.mjs';
 import { ModelBackend } from './backend-model.mjs';
+import { WasmBackend } from './backend-wasm.mjs';
 import {
   FIXTURE_BYTES,
   MODEL_OPS,
@@ -27,19 +28,47 @@ const UNQUALIFIED = [
   ['jxl-layers', 'JXL layered frame'],
 ];
 
-const backend = new ModelBackend();
-const controller = new Controller({
-  backend,
-  cpuTokens: 2,
-  byteBudget: 8 * RESERVE_BYTES,
-  strict: true,
-  onReceipt: renderReceipt,
-  onOutput: showOutput,
-  onDiagnostic: renderDiagnostic,
-});
+let backend = new ModelBackend();
+let controller = createController(backend);
+
+function createController(be) {
+  return new Controller({
+    backend: be,
+    cpuTokens: 2,
+    byteBudget: 8 * RESERVE_BYTES,
+    strict: true,
+    onReceipt: renderReceipt,
+    onOutput: showOutput,
+    onDiagnostic: renderDiagnostic,
+  });
+}
 
 let fixture = generateFixture(0);
 let tornDown = false;
+
+$('backend-select')?.addEventListener('change', () => {
+  const mode = $('backend-select').value;
+  if (!tornDown) controller.teardown();
+  tornDown = false;
+  backend = mode === 'wasm' ? new WasmBackend() : new ModelBackend();
+  controller = createController(backend);
+  window.__lab = { controller, backend, generateFixture };
+  const badge = $('backend-badge');
+  if (mode === 'wasm') {
+    badge.textContent = 'WASM';
+    badge.className = 'badge badge-wasm';
+    badge.title = 'Live zeneditor WASM worker with SharedArrayBuffer atomic cancellation.';
+  } else {
+    badge.textContent = 'MODEL';
+    badge.className = 'badge badge-model';
+    badge.title = 'Deterministic model backend. Orchestration evidence only — no codec or memory-performance qualification.';
+  }
+  fixture = generateFixture(controller.generation);
+  refreshFixture();
+  renderTasks();
+  renderUsage();
+  setStatus(`switched backend to ${mode.toUpperCase()}`);
+});
 
 // --------------------------- fixture ---------------------------------
 

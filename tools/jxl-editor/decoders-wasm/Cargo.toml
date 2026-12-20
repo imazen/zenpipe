@@ -6,8 +6,6 @@ rust-version = "1.93"
 license = "AGPL-3.0-only OR LicenseRef-Imazen-Commercial"
 publish = false
 
-[workspace]
-
 [lib]
 crate-type = ["cdylib", "rlib"]
 
@@ -21,18 +19,10 @@ jxl-oxide = { version = "0.12.6", default-features = false }
 lcms = "0.1.2"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-zenjxl-decoder = { version = "0.4.0", default-features = false, features = ["cms", "jpeg"] }
+zenjxl-decoder = { version = "0.5.0", default-features = false, features = ["cms", "jpeg"] }
 
 [dev-dependencies]
-jxl-encoder = { git = "https://github.com/imazen/jxl-encoder", rev = "7b806f0dd39cb1f9183e6ba25c7abda8a3db0c9a", default-features = false, features = ["std"] }
+jxl-encoder = { version = "0.5.0", default-features = false, features = ["std"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "=0.2.129"
-
-[profile.release]
-lto = "thin"
-strip = "debuginfo"
-
-[profile.test]
-debug = 0
-incremental = false

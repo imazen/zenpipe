@@ -33,16 +33,18 @@ body {
 header {
   grid-column: 1 / -1;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
-  padding: 8px 16px;
+  gap: 8px;
+  padding: 8px 12px;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
   font-size: 13px;
   position: relative;
+  max-width: 100%;
 }
 header h1 { font-size: 15px; font-weight: 600; letter-spacing: -0.3px; }
-#status { color: var(--text-dim); margin-left: auto; font-variant-numeric: tabular-nums; }
+#status { color: var(--text-dim); margin-left: auto; font-variant-numeric: tabular-nums; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 
 .btn {
   background: var(--surface); border: 1px solid var(--border);
@@ -510,6 +512,63 @@ aside {
   animation: pulse-border 1s ease-in-out infinite;
 }
 
+/* -- Display & AgX Tone Map Strip -- */
+#display-strip {
+  padding: 8px 0 6px; border-bottom: 1px solid var(--border);
+  margin-bottom: 2px;
+}
+#display-strip h3 {
+  font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px;
+  color: var(--text-dim); margin-bottom: 6px; padding: 0 0 2px;
+  border-bottom: 1px solid var(--border); cursor: pointer;
+  user-select: none; display: flex; align-items: center; gap: 4px;
+}
+#display-strip h3 .collapse-icon {
+  font-size: 9px; display: inline-block; transition: transform 0.15s;
+  width: 10px; text-align: center; flex-shrink: 0;
+}
+#display-strip.collapsed h3 .collapse-icon { transform: rotate(0deg); }
+#display-strip:not(.collapsed) h3 .collapse-icon { transform: rotate(90deg); }
+#display-strip.collapsed .display-content { display: none; }
+#source-meta-badges {
+  display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px;
+}
+.meta-pill {
+  font-size: 9px; font-weight: 600; letter-spacing: 0.4px;
+  padding: 2px 5px; border-radius: 3px;
+  background: var(--bg); border: 1px solid var(--border); color: var(--text-dim);
+}
+.meta-pill.badge-hdr { color: #fbbf24; border-color: rgba(251,191,36,0.5); background: rgba(251,191,36,0.1); }
+.meta-pill.badge-p3 { color: #60a5fa; border-color: rgba(96,165,250,0.5); background: rgba(96,165,250,0.1); }
+#agx-preset-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+#display-method-select {
+  width: 100%; background: var(--bg); color: var(--text);
+  border: 1px solid var(--border); border-radius: 4px;
+  padding: 4px 6px; font-size: 11px; margin-bottom: 6px;
+}
+#agx-mini-curve {
+  width: 100%; height: 74px; display: block;
+  border: 1px solid var(--border); border-radius: 4px;
+  background: #111; margin: 4px 0 6px;
+}
+.display-actions-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 4px;
+}
+.export-policy-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; margin-bottom: 8px;
+}
+.export-policy-field {
+  display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--text-dim);
+}
+.export-policy-field select {
+  background: var(--bg); color: var(--text); border: 1px solid var(--border);
+  border-radius: 4px; padding: 3px 6px; font-size: 11px;
+}
+.export-meta-checks {
+  display: flex; flex-wrap: wrap; gap: 10px; font-size: 11px; color: var(--text-dim);
+}
+.export-meta-checks label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+
 /* -- Film Preset Strip -- */
 #preset-strip {
   padding: 8px 0 4px; border-bottom: 1px solid var(--border);
@@ -775,6 +834,56 @@ body.dock-bottom aside {
         </div>
       </div>
     </div>
+    <div id="display-strip">
+      <h3><span class="collapse-icon">&#x25B8;</span>Display &amp; AgX</h3>
+      <div class="display-content">
+        <div id="source-meta-badges"></div>
+        <div id="agx-preset-chips"></div>
+        <select id="display-method-select" aria-label="Tone map operator">
+          <option value="auto">Auto (AgX for HDR, bypass SDR)</option>
+          <option value="agx_default">AgX Default (zentone 0.3)</option>
+          <option value="agx_punchy">AgX Punchy</option>
+          <option value="agx_golden">AgX Golden</option>
+          <option value="agx_custom">AgX Custom CDL</option>
+          <option value="filmic_spline">Filmic Spline</option>
+          <option value="bt2408">ITU-R BT.2408</option>
+          <option value="bt2446a">ITU-R BT.2446 Method A</option>
+          <option value="bt2446b">ITU-R BT.2446 Method B</option>
+          <option value="bt2446c">ITU-R BT.2446 Method C</option>
+          <option value="reinhard">Reinhard</option>
+          <option value="extended_reinhard">Extended Reinhard</option>
+          <option value="mobius">Mobius</option>
+          <option value="clamp">Hard Clamp</option>
+        </select>
+        <div id="agx-custom-sliders" style="display:none">
+          <div class="slider-row">
+            <div class="slider-label-line"><label for="agx-ev">AgX Exposure</label><span class="val" id="agx-ev-val">+0.00 EV</span></div>
+            <input type="range" id="agx-ev" min="-3" max="3" step="0.05" value="0">
+          </div>
+          <div class="slider-row">
+            <div class="slider-label-line"><label for="agx-power">Contrast Power</label><span class="val" id="agx-power-val">1.00</span></div>
+            <input type="range" id="agx-power" min="0.6" max="1.8" step="0.05" value="1">
+          </div>
+          <div class="slider-row">
+            <div class="slider-label-line"><label for="agx-sat">Saturation</label><span class="val" id="agx-sat-val">1.00</span></div>
+            <input type="range" id="agx-sat" min="0" max="2" step="0.05" value="1">
+          </div>
+          <div class="slider-row">
+            <div class="slider-label-line"><label for="agx-warmth">Warmth (R-B)</label><span class="val" id="agx-warmth-val">+0.00</span></div>
+            <input type="range" id="agx-warmth" min="-0.25" max="0.25" step="0.01" value="0">
+          </div>
+          <div class="slider-row">
+            <div class="slider-label-line"><label for="agx-peak">Source Peak</label><span class="val" id="agx-peak-val">1000 nit</span></div>
+            <input type="range" id="agx-peak" min="203" max="4000" step="50" value="1000">
+          </div>
+        </div>
+        <canvas id="agx-mini-curve" width="240" height="74"></canvas>
+        <div class="display-actions-row">
+          <label class="checkbox-label"><input type="checkbox" id="display-p3-toggle"> Display-P3 canvas</label>
+          <button type="button" class="btn" id="copy-canonical-btn" style="font-size:10px;padding:2px 7px;">Copy JSON</button>
+        </div>
+      </div>
+    </div>
     <!-- Slider groups generated from schema -->
   </aside>
 </div>
@@ -794,6 +903,41 @@ body.dock-bottom aside {
 
     <div class="export-body">
       <div class="export-section" id="export-format-controls"></div>
+
+      <div class="export-section" id="export-color-section">
+        <div class="export-section-label">Color, HDR &amp; Metadata</div>
+        <div class="export-policy-grid">
+          <label class="export-policy-field">HDR / Gain Map
+            <select id="export-hdr-mode">
+              <option value="preserve" selected>Preserve HDR / Gain Map</option>
+              <option value="tonemap">AgX Tone Map to SDR</option>
+              <option value="reconstruct">Reconstruct UltraHDR Gain Map</option>
+              <option value="strip">Strip HDR (SDR only)</option>
+            </select>
+          </label>
+          <label class="export-policy-field">Color Space
+            <select id="export-colorspace">
+              <option value="auto" selected>Auto (match source)</option>
+              <option value="srgb">sRGB</option>
+              <option value="display_p3">Display P3</option>
+              <option value="rec2020_pq">Rec.2020 PQ (HDR10)</option>
+            </select>
+          </label>
+          <label class="export-policy-field">Bit Depth
+            <select id="export-bit-depth">
+              <option value="0" selected>Auto</option>
+              <option value="8">8-bit</option>
+              <option value="16">16-bit (PNG/AVIF/JXL)</option>
+            </select>
+          </label>
+        </div>
+        <div class="export-meta-checks">
+          <label><input type="checkbox" id="export-meta-exif" checked> EXIF</label>
+          <label><input type="checkbox" id="export-meta-icc" checked> ICC</label>
+          <label><input type="checkbox" id="export-meta-xmp" checked> XMP</label>
+          <label><input type="checkbox" id="export-meta-cicp" checked> cICP</label>
+        </div>
+      </div>
 
       <div class="export-section">
         <div class="export-section-label">Output Size</div>

@@ -9,6 +9,7 @@ import { loadImage, buildPhotoPicker } from './file-load.js';
 import { initRegionDrag, initPinchZoom, initScrollZoom, updateRegionSelector } from './region.js';
 import { scheduleRender, scheduleDetailOnly } from './render.js';
 import { buildPresetStrip, setActivePreset } from './presets.js';
+import { initDisplayPanel, resetDisplayState } from './display-panel.js';
 import { initExportModal } from './export-modal.js';
 import { initHistory, pushState } from './history.js';
 import { initCompare, invalidateOriginal } from './compare.js';
@@ -71,6 +72,7 @@ function resetAllSliders() {
   state.filmPresetIntensity = 1.0;
   $('preset-intensity').value = 1;
   $('preset-intensity-val').textContent = '1.00';
+  resetDisplayState();
   pushState();
   scheduleRender();
 }
@@ -156,6 +158,7 @@ $('crop-toggle').addEventListener('click', () => {
   initWorker();
   buildPhotoPicker();
   buildPresetStrip();
+  initDisplayPanel();
   await loadSchemaAndBuildUI();
   initCompare();
   initUserPresets();

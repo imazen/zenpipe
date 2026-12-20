@@ -2,11 +2,21 @@
 
 mod author;
 mod cmyk;
+mod filters_mod;
+mod native_mod;
 mod splines;
 pub use author::{encode_jxl_configured, encode_timeline, encode_timeline_configured};
 pub use cmyk::{
     encode_cmyk_jxl, generate_minimal_cmyk_icc, preview_cmyk_to_rgba8, rgba8_to_cmyk8_jxl,
     rgba8_to_cmyk16_jxl,
+};
+pub use filters_mod::{
+    apply_layer_mask_rgba, apply_zenfilters_rgba, filter_catalog_json, filter_rgba,
+    resize_kernels_json, resize_rgba, tonemap_agx_rgba,
+};
+pub use native_mod::{
+    NativeCmyk, NativeFrame, NativeTimeline, native_embedded_icc, native_extract_cmyk,
+    native_jxl_frame, native_jxl_info, native_jxl_timeline, native_reconstruct_jpeg,
 };
 pub use splines::{render_splines_rgba, spline_color_dct_from_srgb};
 

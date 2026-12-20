@@ -3,7 +3,7 @@
 // =====================================================================
 
 import { $, state, OVERVIEW_MAX, DETAIL_MAX, RENDER_DEBOUNCE_MS, getFilterAdjustments } from './state.js';
-import { sendToWorker } from './worker-client.js';
+import { sendToWorker, bumpCancelGen } from './worker-client.js';
 import { showError, setResetToLastSafeCallback } from './toasts.js';
 import { applyCssPreview, clearCssPreview } from './css-preview.js';
 import { updateRegionSelector } from './region.js';
@@ -11,12 +11,49 @@ import { syncDOMToState } from './sidebar.js';
 
 let renderDebounceId = null;
 
+/**
+ * Get a 2D context configured for the active canvas color space (`srgb` or `display-p3`).
+ * HTML5 locks a canvas's colorSpace on first `getContext`, so if the user toggles P3
+ * we replace the `<canvas>` node in-place before drawing.
+ */
+function getColorManagedContext(canvasId) {
+  let canvas = $(canvasId);
+  const want = state.display.canvas_color_space === 'display_p3' ? 'display-p3' : 'srgb';
+  const prev = canvas.dataset.colorSpace || null;
+  if (prev && prev !== want) {
+    const fresh = document.createElement('canvas');
+    fresh.id = canvas.id;
+    fresh.className = canvas.className;
+    fresh.style.cssText = canvas.style.cssText;
+    canvas.replaceWith(fresh);
+    canvas = fresh;
+  }
+  let ctx = null;
+  try {
+    ctx = canvas.getContext('2d', { colorSpace: want });
+  } catch {
+    ctx = canvas.getContext('2d');
+  }
+  if (!ctx) ctx = canvas.getContext('2d');
+  canvas.dataset.colorSpace = want;
+  return { canvas, ctx, colorSpace: want };
+}
+
+function makeImageData(clamped, w, h, colorSpace) {
+  try {
+    return new ImageData(clamped, w, h, { colorSpace });
+  } catch {
+    return new ImageData(clamped, w, h);
+  }
+}
+
 // Register the reset-to-last-safe callback for toasts
 setResetToLastSafeCallback(resetToLastSafe);
 
 export async function renderOverview() {
   if (!state.sourceImage) return;
   const id = ++state.overviewRenderId;
+  const gen = bumpCancelGen();
   $('overview-spinner').classList.add('active');
 
   try {
@@ -25,12 +62,16 @@ export async function renderOverview() {
       maxDim: OVERVIEW_MAX,
       film_preset: state.filmPreset,
       film_preset_intensity: state.filmPresetIntensity,
+      display: state.display,
+      gen,
     });
-    if (id !== state.overviewRenderId) return; // superseded
-    const canvas = $('overview-canvas');
+    if (result?.cancelled || id !== state.overviewRenderId) {
+      $('overview-spinner').classList.remove('active');
+      return; // superseded / cancelled cooperatively via SAB
+    }
+    const { canvas, ctx, colorSpace } = getColorManagedContext('overview-canvas');
     canvas.width = result.width;
     canvas.height = result.height;
-    const ctx = canvas.getContext('2d');
     // result.pixels is a Uint8Array transferred from the worker.
     // Reconstruct as Uint8ClampedArray for ImageData.
     const px = result.pixels;
@@ -39,16 +80,18 @@ export async function renderOverview() {
       console.error(`Overview pixel mismatch: got ${px?.byteLength}, expected ${expected}, type=${px?.constructor?.name}`);
     }
     const clamped = new Uint8ClampedArray(px.buffer, px.byteOffset, expected);
-    const imgData = new ImageData(clamped, result.width, result.height);
+    const imgData = makeImageData(clamped, result.width, result.height, colorSpace);
     ctx.putImageData(imgData, 0, 0);
     canvas.classList.add('sharp');
 
     // Snapshot safe adjustments after successful render
     state.lastSafeAdjustments = JSON.parse(JSON.stringify(getFilterAdjustments()));
   } catch (e) {
-    console.error('Overview render failed:', e);
-    showError(`Overview: ${e.message}`);
-    handleRenderError();
+    if (!/cancel/i.test(e?.message || '')) {
+      console.error('Overview render failed:', e);
+      showError(`Overview: ${e.message}`);
+      handleRenderError();
+    }
   }
   $('overview-spinner').classList.remove('active');
   clearCssPreview();
@@ -58,6 +101,7 @@ export async function renderOverview() {
 export async function renderDetail() {
   if (!state.sourceImage) return;
   const id = ++state.detailRenderId;
+  const gen = bumpCancelGen();
   $('detail-spinner').classList.add('active');
 
   try {
@@ -67,9 +111,14 @@ export async function renderDetail() {
       maxDim: DETAIL_MAX,
       film_preset: state.filmPreset,
       film_preset_intensity: state.filmPresetIntensity,
+      display: state.display,
+      gen,
     });
-    if (id !== state.detailRenderId) return;
-    const canvas = $('detail-canvas');
+    if (result?.cancelled || id !== state.detailRenderId) {
+      $('detail-spinner').classList.remove('active');
+      return;
+    }
+    const { canvas, ctx, colorSpace } = getColorManagedContext('detail-canvas');
     canvas.width = result.width;
     canvas.height = result.height;
 
@@ -85,16 +134,17 @@ export async function renderDetail() {
     canvas.style.width = Math.round(fitW) + 'px';
     canvas.style.height = Math.round(fitH) + 'px';
 
-    const ctx = canvas.getContext('2d');
-    const imgData = new ImageData(new Uint8ClampedArray(result.pixels.buffer), result.width, result.height);
+    const imgData = makeImageData(new Uint8ClampedArray(result.pixels.buffer), result.width, result.height, colorSpace);
     ctx.putImageData(imgData, 0, 0);
 
     // Compute and display pixel ratio
     updatePixelRatioBadge();
   } catch (e) {
-    console.error('Detail render failed:', e);
-    showError(`Detail: ${e.message}`);
-    handleRenderError();
+    if (!/cancel/i.test(e?.message || '')) {
+      console.error('Detail render failed:', e);
+      showError(`Detail: ${e.message}`);
+      handleRenderError();
+    }
   }
   $('detail-spinner').classList.remove('active');
   clearCssPreview();
@@ -148,6 +198,7 @@ export function updatePixelRatioBadge() {
 }
 
 export function scheduleRender() {
+  bumpCancelGen(); // cooperatively abort any in-flight WASM render immediately
   applyCssPreview();
   $('overview-canvas').classList.remove('sharp');
   // Debounce: wait for slider activity to pause before dispatching to worker.
@@ -162,6 +213,7 @@ export function scheduleRender() {
 }
 
 export function scheduleDetailOnly() {
+  bumpCancelGen();
   $('detail-spinner').classList.add('active');
   if (renderDebounceId) clearTimeout(renderDebounceId);
   renderDebounceId = setTimeout(() => {

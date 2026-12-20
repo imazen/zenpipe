@@ -7,6 +7,8 @@
 //! All editor logic (adjustments, rendering, encoding, undo/redo, schema)
 //! lives in the `zeneditor` crate.
 
+#![forbid(unsafe_code)]
+
 pub mod decode;
 
 // Re-export zeneditor types for convenience

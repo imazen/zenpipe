@@ -125,7 +125,7 @@ fn unpremultiply_rgba8(pixels: &mut [u8]) {
 
 // ── 1. zenjxl-decoder (imazen pure-Rust SIMD decoder) ────────────────────────
 
-const ZENJXL_VERSION: &str = "zenjxl-decoder 0.4.0";
+const ZENJXL_VERSION: &str = "zenjxl-decoder 0.5.0";
 
 fn zenjxl_limits(
     level: zenjxl_decoder::api::JxlCodestreamLevel,
