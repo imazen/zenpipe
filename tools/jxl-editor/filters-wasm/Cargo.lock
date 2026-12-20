@@ -343,6 +343,7 @@ dependencies = [
  "enough",
  "how-far",
  "linear-srgb",
+ "magemath",
  "magetypes",
  "whereat",
  "zenpixels",

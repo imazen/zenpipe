@@ -1363,24 +1363,16 @@ mod tests {
     // ═══════════════════════════════════════════════════════════════════
 
     #[test]
+    #[cfg(feature = "avif-encode")]
     fn avif_calibration_produces_valid_values() {
-        // Verify that AVIF quality and speed values are in valid ranges
-        // across a sweep of generic quality values.
+        // Verify that zenavif's own internal calibration accepts generic quality
+        // across 0..=100 without error.
         for q in (0..=100).step_by(5) {
             let intent = QualityIntent::from_quality(q as f32);
-            let avif_q = intent.avif_quality();
-            let avif_s = intent.avif_speed();
-
+            let cfg = zenavif::AvifEncoderConfig::new().with_generic_quality(intent.quality);
             assert!(
-                (0.0..=100.0).contains(&avif_q),
-                "AVIF quality {} out of range at generic quality {}",
-                avif_q,
-                q
-            );
-            assert!(
-                avif_s <= 10,
-                "AVIF speed {} out of range at generic quality {}",
-                avif_s,
+                (0.0..=100.0).contains(&cfg.generic_quality().unwrap_or(intent.quality)),
+                "AVIF generic quality out of range at {}",
                 q
             );
         }

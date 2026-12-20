@@ -323,11 +323,216 @@ fn untag_view_for_png_metadata<'a>(
     }
 }
 
+/// Non-generic one-shot encode pipeline shared by all codecs and custom
+/// `DynEncoderConfig`s (`#137`, `#88`). Outlined (`#[inline(never)]`) so
+/// monomorphization per codec emits only a tiny config-building shim.
+#[inline(never)]
+fn encode_one_shot_dyn(
+    format: ImageFormat,
+    supported: &'static [PixelFormat],
+    caps: &'static zencodec::encode::EncodeCapabilities,
+    mut job: Box<dyn zencodec::encode::DynEncodeJob>,
+    params: EncodeParams<'_>,
+    pixels: PixelView<'_>,
+) -> Result<EncodeOutput> {
+    // Re-encodes write upright pixels and orientation 1 unless the
+    // caller requested `EncodeOrientation::PreserveStored`.
+    let (orientation, upright) =
+        crate::orient_fit::plan(params.metadata.as_ref(), params.orientation_mode);
+    let strict = params
+        .encode_policy
+        .is_some_and(|p| p.resolve_strict(false));
+    // Check the original colour description before pixel negotiation
+    // can replace it with the converted samples' sRGB description.
+    if strict {
+        crate::color_fit::plan(upright.as_ref(), caps)
+            .check_strict(true)
+            .map_err(|detail| at!(CodecError::UnsupportedOperation { format, detail }))?;
+    }
+    let oriented = crate::orient_fit::orient(&pixels, orientation).map_err(|e| {
+        at!(CodecError::InvalidInput(alloc::format!(
+            "orienting pixels for {format:?}: {e}"
+        )))
+    })?;
+    let pixels = match &oriented {
+        Some(b) => b.as_view(),
+        None => pixels.reborrow(),
+    };
+    crate::row_contract::check_dimensions(format, pixels.width(), pixels.height())
+        .map_err(|e| at!(CodecError::InvalidInput(alloc::format!("{e}"))))?;
+    // HDR pixels into a target that carries neither HDR nor CICP are
+    // tone-mapped to sRGB first (see `crate::tonemap`); the fitting
+    // below then sees sRGB pixels.
+    #[cfg(feature = "tonemap")]
+    let toned = crate::tonemap::one_shot_with_peak(
+        &pixels,
+        upright.as_ref(),
+        caps,
+        params.tone_map_policy,
+        params.tone_map_peak,
+        strict,
+    )
+    .map_err(|e| {
+        at!(CodecError::InvalidInput(alloc::format!(
+            "tone mapping HDR for {format:?}: {e}"
+        )))
+    })?;
+    #[cfg(feature = "tonemap")]
+    let (pixels, upright) = match &toned {
+        Some((b, m)) => (b.as_view(), m.clone()),
+        None => (pixels.reborrow(), upright),
+    };
+    // A pixel-format change that changes the colour space converts
+    // from the described colour and re-describes the result.
+    let fitted =
+        crate::color_fit::fit_to_supported(&pixels, upright.as_ref(), supported).map_err(|e| {
+            at!(CodecError::InvalidInput(alloc::format!(
+                "converting to a pixel format {format:?} accepts: {e}"
+            )))
+        })?;
+    let (pixels, upright) = match &fitted {
+        Some((b, m)) => (b.as_view(), Some(m.clone())),
+        None => (pixels.reborrow(), upright),
+    };
+    // Fit the colour description to what this format carries,
+    // converting the pixels when it can't carry theirs.
+    let fit = crate::color_fit::plan(upright.as_ref(), caps)
+        .check_strict(strict)
+        .map_err(|detail| at!(CodecError::UnsupportedOperation { format, detail }))?;
+    let (metadata, converted) = match fit {
+        crate::color_fit::ColorFit::Keep => (upright.clone(), None),
+        crate::color_fit::ColorFit::Metadata(m) | crate::color_fit::ColorFit::Dropped(m) => {
+            (Some(m), None)
+        }
+        crate::color_fit::ColorFit::ConvertToSrgb { from, metadata } => {
+            let buf = crate::color_fit::convert_to_srgb(&pixels, &from).map_err(|e| {
+                at!(CodecError::InvalidInput(alloc::format!(
+                    "converting to sRGB for {format:?}, which cannot carry the source colour: {e}"
+                )))
+            })?;
+            (Some(metadata), Some(buf))
+        }
+    };
+    let pixels = match &converted {
+        Some(b) => b.as_view(),
+        None => pixels.reborrow(),
+    };
+    let has_icc_meta = metadata.as_ref().is_some_and(|m| m.icc_profile.is_some());
+    let pixels = match relabel_icc_for_carrier(pixels.format(), has_icc_meta) {
+        Some(carrier_fmt) => relabel_view_zero_copy(pixels, carrier_fmt),
+        None => pixels,
+    };
+    // Negotiate the cheapest pixel format the encoder accepts;
+    // zero-copy when it already accepts these pixels.
+    let pixels = normalize_unknown_for_encode(pixels, supported);
+    let adapt_policy = encode_adapt_policy();
+    let (_, adapted) = zenpixels_convert::OutputPlan::adapt_for_encode(
+        pixels,
+        &zenpixels::ColorOrigin::assumed(),
+        supported,
+        &adapt_policy,
+        zenpixels::PeakSource::Declared,
+        zenpixels_convert::OutputSignaling::Strip,
+    )
+    .map_err(|e| {
+        at!(CodecError::InvalidInput(alloc::format!(
+            "pixel format negotiation: {e}"
+        )))
+    })?;
+    let pixels = adapted.pixels().as_view();
+    job.set_pulse(params.pulse);
+    if let Some(lim) = params.limits {
+        job.set_limits(crate::limits::to_resource_limits(lim));
+    }
+    let filtered_meta = metadata.map(|meta| {
+        let meta = crate::color_fit::exif_color_space(meta);
+        zenmeta::metadata::filter(&meta, &params.metadata_policy)
+    });
+    let has_color_meta = params.cicp.is_some()
+        || filtered_meta
+            .as_ref()
+            .is_some_and(|m| m.icc_profile.is_some() || m.cicp.is_some());
+    if let Some(meta) = filtered_meta {
+        job.set_unfiltered_metadata(meta);
+    }
+    if let Some(mode) = params.orientation_mode {
+        let is_exif_carrier = matches!(
+            format,
+            ImageFormat::Jpeg | ImageFormat::Png | ImageFormat::WebP
+        );
+        if let Err(e) = job.try_set_orientation_mode(mode) {
+            let is_unsupported_orient = e.downcast_ref::<zencodec::UnsupportedOperation>()
+                == Some(&zencodec::UnsupportedOperation::EncodeOrientation);
+            if !(is_exif_carrier
+                && mode == zencodec::encode::EncodeOrientation::PreserveStored
+                && is_unsupported_orient)
+            {
+                return Err(at!(CodecError::from_codec_boxed(format, e)));
+            }
+        }
+    }
+    if let Some(mut ep) = params.encode_policy {
+        // Color-fit strictness was enforced above, before conversion.
+        // Do not ask a carrier-free codec to re-admit that discharged
+        // pipeline requirement. All native emission requirements remain.
+        ep.strict = None;
+        job.try_set_policy(ep)
+            .map_err(|e| at!(CodecError::from_codec_boxed(format, e)))?;
+    }
+    let enc = job
+        .into_encoder()
+        .map_err(|e| at!(CodecError::from_codec_boxed(format, e)))?;
+    let pixels = untag_view_for_png_metadata(pixels, format, has_color_meta);
+    enc.encode(pixels)
+        .map_err(|e| at!(CodecError::from_codec_boxed(format, e)))
+}
+
+/// Object-safe extension of [`zencodec::encode::DynEncoderConfig`] whose jobs
+/// are `Send`, enabling custom encoders to participate in both one-shot and
+/// streaming [`EncodeRequest`](crate::EncodeRequest) dispatch (`#88`).
+///
+/// Blanket-implemented for every `EncoderConfig + 'static` with `Send` job,
+/// encoder, and row encoder.
+pub trait CustomEncoderConfig: zencodec::encode::DynEncoderConfig {
+    /// Create a `Send` type-erased encode job.
+    fn dyn_send_job(&self) -> Box<dyn zencodec::encode::DynEncodeJob + Send>;
+}
+
+impl<C> CustomEncoderConfig for C
+where
+    C: zencodec::encode::EncoderConfig + 'static,
+    C::Job: Send + 'static,
+    <C::Job as zencodec::encode::EncodeJob>::Enc: Send,
+    <C::Job as zencodec::encode::EncodeJob>::RowEnc: Send,
+{
+    fn dyn_send_job(&self) -> Box<dyn zencodec::encode::DynEncodeJob + Send> {
+        use zencodec::encode::EncodeJob as _;
+        self.clone().job().into_dyn_job()
+    }
+}
+
+/// Build a type-erased one-shot encoder from a caller-provided [`CustomEncoderConfig`].
+pub(crate) fn build_dyn_encoder<'a>(
+    config: &'a dyn CustomEncoderConfig,
+    params: EncodeParams<'a>,
+) -> BuiltEncoder<'a> {
+    let format = config.format();
+    let supported = config.supported_pixel_formats();
+    let caps = config.capabilities();
+    BuiltEncoder {
+        encoder: Box::new(move |pixels| {
+            encode_one_shot_dyn(format, supported, caps, config.dyn_job(), params, pixels)
+        }),
+        supported,
+    }
+}
+
 /// Build a type-erased encoder from a config-building closure.
 ///
 /// The closure receives `EncodeParams` and returns the concrete `EncoderConfig`.
 /// Config construction happens inside the returned closure so the config's
-/// lifetime doesn't escape the function.
+/// lifetime doesn't escape the function; all pixel/color/metadata adaptation
+/// runs in the shared non-generic [`encode_one_shot_dyn`] helper.
 #[cfg(any(
     feature = "jpeg",
     feature = "webp",
@@ -347,128 +552,14 @@ pub(crate) fn build_from_config<'a, C, F>(
     params: EncodeParams<'a>,
 ) -> BuiltEncoder<'a>
 where
-    C: zencodec::encode::EncoderConfig + 'a,
+    C: zencodec::encode::EncoderConfig + 'static,
     F: FnOnce(&EncodeParams<'a>) -> C + 'a,
     <C::Job as zencodec::encode::EncodeJob>::Enc: zencodec::encode::Encoder + Send,
+    <C::Job as zencodec::encode::EncodeJob>::RowEnc: zencodec::encode::RowEncoder + Send,
 {
     BuiltEncoder {
         encoder: Box::new(move |pixels| {
-            use zencodec::encode::{EncodeJob as _, Encoder as _};
-            let format = C::format();
-            // Re-encodes write upright pixels and orientation 1 unless the
-            // caller requested `EncodeOrientation::PreserveStored`.
-            let (orientation, upright) =
-                crate::orient_fit::plan(params.metadata.as_ref(), params.orientation_mode);
-            let strict = params
-                .encode_policy
-                .is_some_and(|p| p.resolve_strict(false));
-            // Check the original colour description before pixel negotiation
-            // can replace it with the converted samples' sRGB description.
-            if strict {
-                crate::color_fit::plan(
-                    upright.as_ref(),
-                    <C as zencodec::encode::EncoderConfig>::capabilities(),
-                )
-                .check_strict(true)
-                .map_err(|detail| at!(CodecError::UnsupportedOperation { format, detail }))?;
-            }
-            let oriented = crate::orient_fit::orient(&pixels, orientation).map_err(|e| {
-                at!(CodecError::InvalidInput(alloc::format!(
-                    "orienting pixels for {format:?}: {e}"
-                )))
-            })?;
-            let pixels = match &oriented {
-                Some(b) => b.as_view(),
-                None => pixels.reborrow(),
-            };
-            crate::row_contract::check_dimensions(format, pixels.width(), pixels.height())
-                .map_err(|e| at!(CodecError::InvalidInput(alloc::format!("{e}"))))?;
-            // HDR pixels into a target that carries neither HDR nor CICP are
-            // tone-mapped to sRGB first (see `crate::tonemap`); the fitting
-            // below then sees sRGB pixels.
-            #[cfg(feature = "tonemap")]
-            let toned = crate::tonemap::one_shot_with_peak(
-                &pixels,
-                upright.as_ref(),
-                <C as zencodec::encode::EncoderConfig>::capabilities(),
-                params.tone_map_policy,
-                params.tone_map_peak,
-                strict,
-            )
-            .map_err(|e| {
-                at!(CodecError::InvalidInput(alloc::format!(
-                    "tone mapping HDR for {format:?}: {e}"
-                )))
-            })?;
-            #[cfg(feature = "tonemap")]
-            let (pixels, upright) = match &toned {
-                Some((b, m)) => (b.as_view(), m.clone()),
-                None => (pixels.reborrow(), upright),
-            };
-            // A pixel-format change that changes the colour space converts
-            // from the described colour and re-describes the result.
-            let fitted = crate::color_fit::fit_to_supported(
-                &pixels,
-                upright.as_ref(),
-                C::supported_pixel_formats(),
-            )
-            .map_err(|e| {
-                at!(CodecError::InvalidInput(alloc::format!(
-                    "converting to a pixel format {format:?} accepts: {e}"
-                )))
-            })?;
-            let (pixels, upright) = match &fitted {
-                Some((b, m)) => (b.as_view(), Some(m.clone())),
-                None => (pixels.reborrow(), upright),
-            };
-            // Fit the colour description to what this format carries,
-            // converting the pixels when it can't carry theirs.
-            let fit = crate::color_fit::plan(
-                upright.as_ref(),
-                <C as zencodec::encode::EncoderConfig>::capabilities(),
-            )
-            .check_strict(strict)
-            .map_err(|detail| at!(CodecError::UnsupportedOperation { format, detail }))?;
-            let (metadata, converted) = match fit {
-                crate::color_fit::ColorFit::Keep => (upright.clone(), None),
-                crate::color_fit::ColorFit::Metadata(m)
-                | crate::color_fit::ColorFit::Dropped(m) => (Some(m), None),
-                crate::color_fit::ColorFit::ConvertToSrgb { from, metadata } => {
-                    let buf = crate::color_fit::convert_to_srgb(&pixels, &from).map_err(|e| {
-                        at!(CodecError::InvalidInput(alloc::format!(
-                            "converting to sRGB for {format:?}, which cannot carry the source colour: {e}"
-                        )))
-                    })?;
-                    (Some(metadata), Some(buf))
-                }
-            };
-            let pixels = match &converted {
-                Some(b) => b.as_view(),
-                None => pixels.reborrow(),
-            };
-            let has_icc_meta = metadata.as_ref().is_some_and(|m| m.icc_profile.is_some());
-            let pixels = match relabel_icc_for_carrier(pixels.format(), has_icc_meta) {
-                Some(carrier_fmt) => relabel_view_zero_copy(pixels, carrier_fmt),
-                None => pixels,
-            };
-            // Negotiate the cheapest pixel format the encoder accepts;
-            // zero-copy when it already accepts these pixels.
-            let pixels = normalize_unknown_for_encode(pixels, C::supported_pixel_formats());
-            let adapt_policy = encode_adapt_policy();
-            let (_, adapted) = zenpixels_convert::OutputPlan::adapt_for_encode(
-                pixels,
-                &zenpixels::ColorOrigin::assumed(),
-                C::supported_pixel_formats(),
-                &adapt_policy,
-                zenpixels::PeakSource::Declared,
-                zenpixels_convert::OutputSignaling::Strip,
-            )
-            .map_err(|e| {
-                at!(CodecError::InvalidInput(alloc::format!(
-                    "pixel format negotiation: {e}"
-                )))
-            })?;
-            let pixels = adapted.pixels().as_view();
+            use zencodec::encode::DynEncoderConfig as _;
             let mut config = build_config(&params);
             if params.prefer_streaming
                 && !params
@@ -477,51 +568,15 @@ where
             {
                 config = config.with_prefer_streaming(true);
             }
-            let mut job = config.job();
-            job = job.with_pulse(params.pulse);
-            if let Some(lim) = params.limits {
-                job = job.with_limits(crate::limits::to_resource_limits(lim));
-            }
-            let filtered_meta = metadata.map(|meta| {
-                let meta = crate::color_fit::exif_color_space(meta);
-                zenmeta::metadata::filter(&meta, &params.metadata_policy)
-            });
-            let has_color_meta = params.cicp.is_some()
-                || filtered_meta
-                    .as_ref()
-                    .is_some_and(|m| m.icc_profile.is_some() || m.cicp.is_some());
-            if let Some(meta) = filtered_meta {
-                job = job.with_unfiltered_metadata(meta);
-            }
-            let format = C::format();
-            if let Some(mode) = params.orientation_mode {
-                let is_exif_carrier = matches!(
-                    format,
-                    ImageFormat::Jpeg | ImageFormat::Png | ImageFormat::WebP
-                );
-                if let Err(e) = job.try_set_orientation_mode(mode) {
-                    if !(is_exif_carrier
-                        && mode == zencodec::encode::EncodeOrientation::PreserveStored
-                        && e == zencodec::UnsupportedOperation::EncodeOrientation)
-                    {
-                        return Err(at!(CodecError::from_codec(format, e)));
-                    }
-                }
-            }
-            if let Some(mut ep) = params.encode_policy {
-                // Color-fit strictness was enforced above, before conversion.
-                // Do not ask a carrier-free codec to re-admit that discharged
-                // pipeline requirement. All native emission requirements remain.
-                ep.strict = None;
-                job.try_set_policy(ep)
-                    .map_err(|e| at!(CodecError::from_codec(format, e)))?;
-            }
-            let enc = job
-                .encoder()
-                .map_err(|e| at!(CodecError::from_codec(format, e)))?;
-            let pixels = untag_view_for_png_metadata(pixels, format, has_color_meta);
-            enc.encode(pixels)
-                .map_err(|e| at!(CodecError::from_codec(format, e)))
+            let job = config.dyn_job();
+            encode_one_shot_dyn(
+                C::format(),
+                C::supported_pixel_formats(),
+                C::capabilities(),
+                job,
+                params,
+                pixels,
+            )
         }),
         supported: C::supported_pixel_formats(),
     }
@@ -727,20 +782,6 @@ pub trait DynStreamingEncoder: Send {
     fn finish(self: Box<Self>) -> core::result::Result<EncodeOutput, zencodec::encode::BoxedError>;
 }
 
-#[cfg(any(
-    feature = "jpeg",
-    feature = "webp",
-    feature = "gif",
-    feature = "png",
-    feature = "avif-encode",
-    feature = "jxl-encode",
-    feature = "bitmaps",
-    feature = "bitmaps-bmp",
-    feature = "bitmaps-qoi",
-    feature = "bitmaps-tga",
-    feature = "bitmaps-hdr",
-    feature = "tiff"
-))]
 enum JobStreamingState {
     Ready(Box<dyn zencodec::encode::DynEncodeJob + Send>),
     Row(Box<dyn zencodec::encode::DynRowEncoder>),
@@ -754,20 +795,6 @@ enum JobStreamingState {
     Done,
 }
 
-#[cfg(any(
-    feature = "jpeg",
-    feature = "webp",
-    feature = "gif",
-    feature = "png",
-    feature = "avif-encode",
-    feature = "jxl-encode",
-    feature = "bitmaps",
-    feature = "bitmaps-bmp",
-    feature = "bitmaps-qoi",
-    feature = "bitmaps-tga",
-    feature = "bitmaps-hdr",
-    feature = "tiff"
-))]
 struct JobStreamingEncoder {
     state: JobStreamingState,
     limits: Limits,
@@ -776,20 +803,6 @@ struct JobStreamingEncoder {
     untag_png_meta: bool,
 }
 
-#[cfg(any(
-    feature = "jpeg",
-    feature = "webp",
-    feature = "gif",
-    feature = "png",
-    feature = "avif-encode",
-    feature = "jxl-encode",
-    feature = "bitmaps",
-    feature = "bitmaps-bmp",
-    feature = "bitmaps-qoi",
-    feature = "bitmaps-tga",
-    feature = "bitmaps-hdr",
-    feature = "tiff"
-))]
 impl JobStreamingEncoder {
     fn new(
         job: Box<dyn zencodec::encode::DynEncodeJob + Send>,
@@ -841,20 +854,6 @@ impl JobStreamingEncoder {
     }
 }
 
-#[cfg(any(
-    feature = "jpeg",
-    feature = "webp",
-    feature = "gif",
-    feature = "png",
-    feature = "avif-encode",
-    feature = "jxl-encode",
-    feature = "bitmaps",
-    feature = "bitmaps-bmp",
-    feature = "bitmaps-qoi",
-    feature = "bitmaps-tga",
-    feature = "bitmaps-hdr",
-    feature = "tiff"
-))]
 impl DynStreamingEncoder for JobStreamingEncoder {
     fn preferred_strip_height(&self) -> u32 {
         match &self.state {
@@ -1082,6 +1081,183 @@ pub struct StreamingEncoder {
 /// Cancellation is checked once before building the encoder.
 /// For streaming encode the caller controls pacing and can check
 /// the stop token between `push_rows()` calls.
+/// Non-generic streaming encoder assembly shared by built-in codecs and
+/// caller-provided [`DynEncoderConfig`](zencodec::encode::DynEncoderConfig)s.
+#[inline(never)]
+pub(crate) fn build_streaming_dyn(
+    format: ImageFormat,
+    supported_native: &'static [PixelFormat],
+    caps: &'static zencodec::encode::EncodeCapabilities,
+    mut job: Box<dyn zencodec::encode::DynEncodeJob + Send>,
+    params: EncodeParams<'_>,
+) -> Result<StreamingEncoder> {
+    job.set_pulse(params.pulse);
+    if let Some(lim) = params.limits {
+        job.set_limits(crate::limits::to_resource_limits(lim));
+    }
+    // Re-encodes write upright pixels and orientation 1 unless the caller
+    // requested `EncodeOrientation::PreserveStored`; rows are collected and
+    // oriented at `finish` when a rotation or flip is needed.
+    let (orientation, upright) =
+        crate::orient_fit::plan(params.metadata.as_ref(), params.orientation_mode);
+    let strict = params
+        .encode_policy
+        .is_some_and(|p| p.resolve_strict(false));
+    if strict {
+        crate::color_fit::plan(upright.as_ref(), caps)
+            .check_strict(true)
+            .map_err(|detail| at!(CodecError::UnsupportedOperation { format, detail }))?;
+    }
+    // HDR strips into a target that carries neither HDR nor CICP are
+    // tone-mapped to sRGB (see `crate::tonemap`).
+    #[cfg(feature = "tonemap")]
+    let tone_map = crate::tonemap::plan_with_peak(
+        upright.as_ref(),
+        caps,
+        params.tone_map_policy,
+        params.tone_map_peak,
+        strict,
+    );
+    #[cfg(feature = "tonemap")]
+    let upright = match &tone_map {
+        Some(plan) => plan.metadata.clone(),
+        None => upright,
+    };
+    // Fit the colour description to what this format carries; the pixels
+    // are converted strip by strip when it can't carry theirs.
+    let fit = crate::color_fit::plan(upright.as_ref(), caps)
+        .check_strict(strict)
+        .map_err(|detail| at!(CodecError::UnsupportedOperation { format, detail }))?;
+    let (metadata, convert_from) = match fit {
+        crate::color_fit::ColorFit::Keep => (upright.clone(), None),
+        crate::color_fit::ColorFit::Metadata(m) | crate::color_fit::ColorFit::Dropped(m) => {
+            (Some(m), None)
+        }
+        crate::color_fit::ColorFit::ConvertToSrgb { from, metadata } => {
+            (Some(metadata), Some(from))
+        }
+    };
+    let filtered_meta = metadata.map(|meta| {
+        let meta = crate::color_fit::exif_color_space(meta);
+        zenmeta::metadata::filter(&meta, &params.metadata_policy)
+    });
+    let has_icc_meta = filtered_meta
+        .as_ref()
+        .is_some_and(|m| m.icc_profile.is_some());
+    let has_color_meta = params.cicp.is_some()
+        || filtered_meta
+            .as_ref()
+            .is_some_and(|m| m.icc_profile.is_some() || m.cicp.is_some());
+    if let Some(meta) = filtered_meta {
+        job.set_unfiltered_metadata(meta);
+    }
+    if let Some(mode) = params.orientation_mode {
+        let is_exif_carrier = matches!(
+            format,
+            ImageFormat::Jpeg | ImageFormat::Png | ImageFormat::WebP
+        );
+        if let Err(e) = job.try_set_orientation_mode(mode) {
+            let is_unsupported_orient = e.downcast_ref::<zencodec::UnsupportedOperation>()
+                == Some(&zencodec::UnsupportedOperation::EncodeOrientation);
+            if !(is_exif_carrier
+                && mode == zencodec::encode::EncodeOrientation::PreserveStored
+                && is_unsupported_orient)
+            {
+                return Err(at!(CodecError::from_codec_boxed(format, e)));
+            }
+        }
+    }
+    if let Some(mut ep) = params.encode_policy {
+        ep.strict = None;
+        job.try_set_policy(ep)
+            .map_err(|e| at!(CodecError::from_codec_boxed(format, e)))?;
+    }
+    let encoder: Box<dyn DynStreamingEncoder + Send> = Box::new(JobStreamingEncoder::new(
+        job,
+        params
+            .limits
+            .copied()
+            .unwrap_or_else(crate::limits::server_limits),
+        supported_native,
+        has_icc_meta,
+        format == ImageFormat::Png && has_color_meta,
+    ));
+    let encoder: Box<dyn DynStreamingEncoder + Send> = match convert_from {
+        Some(from) => Box::new(ColorConvertingEncoder {
+            inner: encoder,
+            from,
+        }),
+        None => encoder,
+    };
+    let encoder: Box<dyn DynStreamingEncoder + Send> =
+        if orientation != zencodec::Orientation::Identity {
+            Box::new(
+                BufferedRowEncoder::new(
+                    encoder,
+                    params
+                        .limits
+                        .copied()
+                        .unwrap_or_else(crate::limits::server_limits),
+                )
+                .with_orientation(orientation),
+            )
+        } else if caps.push_rows() {
+            encoder
+        } else {
+            Box::new(BufferedRowEncoder::new(
+                encoder,
+                params
+                    .limits
+                    .copied()
+                    .unwrap_or_else(crate::limits::server_limits),
+            ))
+        };
+    #[cfg(feature = "tonemap")]
+    let supported = if tone_map.is_some() {
+        crate::tonemap::STREAMING_INPUTS
+    } else {
+        supported_native
+    };
+    #[cfg(not(feature = "tonemap"))]
+    let supported = supported_native;
+    #[cfg(feature = "tonemap")]
+    let encoder: Box<dyn DynStreamingEncoder + Send> = match tone_map {
+        Some(plan) => Box::new(ToneMappingEncoder {
+            inner: encoder,
+            plan,
+        }),
+        None => encoder,
+    };
+    let encoder = Box::new(crate::row_contract::RowEncoder::new(
+        encoder,
+        format,
+        params
+            .limits
+            .copied()
+            .unwrap_or_else(crate::limits::server_limits),
+        orientation,
+    ));
+    Ok(StreamingEncoder {
+        encoder,
+        supported,
+        format,
+    })
+}
+
+/// Build a streaming encoder from a caller-provided [`CustomEncoderConfig`].
+pub(crate) fn build_dyn_streaming_encoder(
+    config: &dyn CustomEncoderConfig,
+    params: EncodeParams<'_>,
+) -> Result<StreamingEncoder> {
+    build_streaming_dyn(
+        config.format(),
+        config.supported_pixel_formats(),
+        config.capabilities(),
+        config.dyn_send_job(),
+        params,
+    )
+}
+
 #[cfg(any(
     feature = "jpeg",
     feature = "webp",
@@ -1116,178 +1292,13 @@ where
     {
         config = config.with_prefer_streaming(true);
     }
-    let mut job = config.job();
-    job = job.with_pulse(params.pulse);
-    if let Some(lim) = params.limits {
-        job = job.with_limits(crate::limits::to_resource_limits(lim));
-    }
-    // Re-encodes write upright pixels and orientation 1 unless the caller
-    // requested `EncodeOrientation::PreserveStored`; rows are collected and
-    // oriented at `finish` when a rotation or flip is needed.
-    let (orientation, upright) =
-        crate::orient_fit::plan(params.metadata.as_ref(), params.orientation_mode);
-    let strict = params
-        .encode_policy
-        .is_some_and(|p| p.resolve_strict(false));
-    if strict {
-        crate::color_fit::plan(upright.as_ref(), C::capabilities())
-            .check_strict(true)
-            .map_err(|detail| {
-                at!(CodecError::UnsupportedOperation {
-                    format: C::format(),
-                    detail
-                })
-            })?;
-    }
-    // HDR strips into a target that carries neither HDR nor CICP are
-    // tone-mapped to sRGB (see `crate::tonemap`). A strip can't be measured
-    // up front, so the content peak comes from the metadata or the default.
-    #[cfg(feature = "tonemap")]
-    let tone_map = crate::tonemap::plan_with_peak(
-        upright.as_ref(),
-        <C as zencodec::encode::EncoderConfig>::capabilities(),
-        params.tone_map_policy,
-        params.tone_map_peak,
-        strict,
-    );
-    #[cfg(feature = "tonemap")]
-    let upright = match &tone_map {
-        Some(plan) => plan.metadata.clone(),
-        None => upright,
-    };
-    // Fit the colour description to what this format carries; the pixels
-    // are converted strip by strip when it can't carry theirs.
-    let fit = crate::color_fit::plan(
-        upright.as_ref(),
-        <C as zencodec::encode::EncoderConfig>::capabilities(),
-    )
-    .check_strict(strict)
-    .map_err(|detail| {
-        at!(CodecError::UnsupportedOperation {
-            format: C::format(),
-            detail
-        })
-    })?;
-    let (metadata, convert_from) = match fit {
-        crate::color_fit::ColorFit::Keep => (upright.clone(), None),
-        crate::color_fit::ColorFit::Metadata(m) | crate::color_fit::ColorFit::Dropped(m) => {
-            (Some(m), None)
-        }
-        crate::color_fit::ColorFit::ConvertToSrgb { from, metadata } => {
-            (Some(metadata), Some(from))
-        }
-    };
-    let filtered_meta = metadata.map(|meta| {
-        let meta = crate::color_fit::exif_color_space(meta);
-        zenmeta::metadata::filter(&meta, &params.metadata_policy)
-    });
-    let has_icc_meta = filtered_meta
-        .as_ref()
-        .is_some_and(|m| m.icc_profile.is_some());
-    let has_color_meta = params.cicp.is_some()
-        || filtered_meta
-            .as_ref()
-            .is_some_and(|m| m.icc_profile.is_some() || m.cicp.is_some());
-    if let Some(meta) = filtered_meta {
-        job = job.with_unfiltered_metadata(meta);
-    }
-    let format = C::format();
-    if let Some(mode) = params.orientation_mode {
-        let is_exif_carrier = matches!(
-            format,
-            ImageFormat::Jpeg | ImageFormat::Png | ImageFormat::WebP
-        );
-        if let Err(e) = job.try_set_orientation_mode(mode) {
-            if !(is_exif_carrier
-                && mode == zencodec::encode::EncodeOrientation::PreserveStored
-                && e == zencodec::UnsupportedOperation::EncodeOrientation)
-            {
-                return Err(at!(CodecError::from_codec(format, e)));
-            }
-        }
-    }
-    if let Some(mut ep) = params.encode_policy {
-        // Color-fit strictness was enforced above, before conversion.
-        // Do not ask a carrier-free codec to re-admit that discharged
-        // pipeline requirement. All native emission requirements remain.
-        ep.strict = None;
-        job.try_set_policy(ep)
-            .map_err(|e| at!(CodecError::from_codec(format, e)))?;
-    }
-    let encoder: Box<dyn DynStreamingEncoder + Send> = Box::new(JobStreamingEncoder::new(
-        job.into_dyn_job(),
-        params
-            .limits
-            .copied()
-            .unwrap_or_else(crate::limits::server_limits),
+    build_streaming_dyn(
+        C::format(),
         C::supported_pixel_formats(),
-        has_icc_meta,
-        format == ImageFormat::Png && has_color_meta,
-    ));
-    let encoder: Box<dyn DynStreamingEncoder + Send> = match convert_from {
-        Some(from) => Box::new(ColorConvertingEncoder {
-            inner: encoder,
-            from,
-        }),
-        None => encoder,
-    };
-    // A codec without row-level encode still streams its input: rows are
-    // collected and its one-shot encode runs at `finish`, so a streaming
-    // transcode gives the same bytes as the one-shot one.
-    // An orientation to apply needs the whole image, so it buffers too.
-    let encoder: Box<dyn DynStreamingEncoder + Send> =
-        if orientation != zencodec::Orientation::Identity {
-            Box::new(
-                BufferedRowEncoder::new(
-                    encoder,
-                    params
-                        .limits
-                        .copied()
-                        .unwrap_or_else(crate::limits::server_limits),
-                )
-                .with_orientation(orientation),
-            )
-        } else if <C as zencodec::encode::EncoderConfig>::capabilities().push_rows() {
-            encoder
-        } else {
-            Box::new(BufferedRowEncoder::new(
-                encoder,
-                params
-                    .limits
-                    .copied()
-                    .unwrap_or_else(crate::limits::server_limits),
-            ))
-        };
-    #[cfg(feature = "tonemap")]
-    let supported = if tone_map.is_some() {
-        crate::tonemap::STREAMING_INPUTS
-    } else {
-        C::supported_pixel_formats()
-    };
-    #[cfg(not(feature = "tonemap"))]
-    let supported = C::supported_pixel_formats();
-    #[cfg(feature = "tonemap")]
-    let encoder: Box<dyn DynStreamingEncoder + Send> = match tone_map {
-        Some(plan) => Box::new(ToneMappingEncoder {
-            inner: encoder,
-            plan,
-        }),
-        None => encoder,
-    };
-    let encoder = Box::new(crate::row_contract::RowEncoder::new(
-        encoder,
-        format,
-        params
-            .limits
-            .copied()
-            .unwrap_or_else(crate::limits::server_limits),
-        orientation,
-    ));
-    Ok(StreamingEncoder {
-        encoder,
-        supported,
-        format,
-    })
+        C::capabilities(),
+        config.job().into_dyn_job(),
+        params,
+    )
 }
 
 /// A configured encoder job, before any encoder exists.
@@ -1369,31 +1380,11 @@ pub(crate) fn build_job(format: ImageFormat, params: EncodeParams<'_>) -> Result
 /// Converts each strip to sRGB before the codec sees it, for a target that
 /// cannot carry the source colour (see `crate::color_fit`). The conversion is
 /// per pixel, so strip by strip gives what a whole-image conversion gives.
-#[cfg(any(
-    feature = "jpeg",
-    feature = "webp",
-    feature = "gif",
-    feature = "png",
-    feature = "avif-encode",
-    feature = "jxl-encode",
-    feature = "bitmaps",
-    feature = "tiff",
-))]
 struct ColorConvertingEncoder {
     inner: Box<dyn DynStreamingEncoder + Send>,
     from: crate::color_fit::Source,
 }
 
-#[cfg(any(
-    feature = "jpeg",
-    feature = "webp",
-    feature = "gif",
-    feature = "png",
-    feature = "avif-encode",
-    feature = "jxl-encode",
-    feature = "bitmaps",
-    feature = "tiff",
-))]
 impl ColorConvertingEncoder {
     fn convert(
         &self,
@@ -1403,16 +1394,6 @@ impl ColorConvertingEncoder {
     }
 }
 
-#[cfg(any(
-    feature = "jpeg",
-    feature = "webp",
-    feature = "gif",
-    feature = "png",
-    feature = "avif-encode",
-    feature = "jxl-encode",
-    feature = "bitmaps",
-    feature = "tiff",
-))]
 impl DynStreamingEncoder for ColorConvertingEncoder {
     fn preferred_strip_height(&self) -> u32 {
         self.inner.preferred_strip_height()
@@ -1586,16 +1567,6 @@ impl DynStreamingEncoder for ToneMappingEncoder {
 /// arrives at `finish` ([`OutputTiming::AT_FINISH`]).
 ///
 /// [`OutputTiming::AT_FINISH`]: zencodec::encode::OutputTiming::AT_FINISH
-#[cfg(any(
-    feature = "jpeg",
-    feature = "webp",
-    feature = "gif",
-    feature = "png",
-    feature = "avif-encode",
-    feature = "jxl-encode",
-    feature = "bitmaps",
-    feature = "tiff",
-))]
 struct BufferedRowEncoder {
     inner: Box<dyn DynStreamingEncoder + Send>,
     limits: Limits,
@@ -1609,16 +1580,6 @@ struct BufferedRowEncoder {
     filled: u32,
 }
 
-#[cfg(any(
-    feature = "jpeg",
-    feature = "webp",
-    feature = "gif",
-    feature = "png",
-    feature = "avif-encode",
-    feature = "jxl-encode",
-    feature = "bitmaps",
-    feature = "tiff",
-))]
 impl BufferedRowEncoder {
     fn new(inner: Box<dyn DynStreamingEncoder + Send>, limits: Limits) -> Self {
         Self {
@@ -1647,16 +1608,6 @@ impl BufferedRowEncoder {
     }
 }
 
-#[cfg(any(
-    feature = "jpeg",
-    feature = "webp",
-    feature = "gif",
-    feature = "png",
-    feature = "avif-encode",
-    feature = "jxl-encode",
-    feature = "bitmaps",
-    feature = "tiff",
-))]
 impl DynStreamingEncoder for BufferedRowEncoder {
     fn preferred_strip_height(&self) -> u32 {
         self.inner.preferred_strip_height()

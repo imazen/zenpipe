@@ -1,12 +1,15 @@
-//! Quality mapping: generic quality profiles to per-codec native parameters.
+//! Generic quality profiles, codec-agnostic quality intent, and DPR adjustment.
 //!
-//! Calibration tables are derived from imageflow's perceptual tuning.
+//! Each zen codec owns its own internal quality calibration table (via
+//! `EncoderConfig::with_generic_quality` / `EncoderConfig::with_fidelity`).
+//! This module only carries the codec-agnostic 0–100 [`QualityIntent`],
+//! named [`QualityProfile`] presets, and provisional DPR viewing-condition
+//! adjustment (`#29`, `#31`).
 
-/// Named quality presets with per-codec calibrated mappings.
+/// Named quality presets mapping to generic quality values (0–100).
 ///
-/// Each profile maps to a generic quality value (0-100) that is then
-/// interpolated through per-codec calibration tables to produce native
-/// codec parameters.
+/// Each codec translates the resulting [`QualityIntent::quality`] into its own
+/// native parameters using its internal calibrated mapping.
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum QualityProfile {
@@ -100,7 +103,8 @@ impl QualityProfile {
         }
     }
 
-    /// Convert to a [`QualityIntent`] with DPR (device pixel ratio) adjustment.
+    /// Convert to a [`QualityIntent`] with provisional DPR (device pixel ratio)
+    /// viewing-condition adjustment.
     ///
     /// At DPR 1.0, artifacts are magnified 3x by the browser → quality increases.
     /// At DPR 6.0, pixels are tiny on screen → quality decreases.
@@ -117,7 +121,8 @@ impl QualityProfile {
 /// Generic encoding quality parameters, codec-agnostic.
 ///
 /// Created from a [`QualityProfile`], a raw quality value, or constructed
-/// directly. Per-codec native values are computed via calibration tables.
+/// directly. Pass [`Self::quality`] directly to codecs (each codec owns its
+/// own internal calibration table).
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct QualityIntent {
@@ -160,63 +165,6 @@ impl QualityIntent {
         self.lossless = lossless;
         self
     }
-
-    // ═══════════════════════════════════════════════════════════════════
-    // Per-codec quality lookups (interpolated from calibration tables)
-    // ═══════════════════════════════════════════════════════════════════
-
-    /// JPEG quality (0-100, native scale).
-    pub fn jpeg_quality(&self) -> u8 {
-        round_f32_nonneg(interpolate(&JPEG_TABLE, self.quality)).clamp(0.0, 100.0) as u8
-    }
-
-    /// WebP lossy quality (0-100, native scale).
-    pub fn webp_quality(&self) -> f32 {
-        interpolate(&WEBP_TABLE, self.quality)
-    }
-
-    /// WebP method/effort (0-6).
-    pub fn webp_method(&self) -> u8 {
-        round_f32_nonneg(interpolate(&WEBP_METHOD_TABLE, self.quality)).clamp(0.0, 6.0) as u8
-    }
-
-    /// AVIF quality (0-100, native scale).
-    pub fn avif_quality(&self) -> f32 {
-        interpolate(&AVIF_TABLE, self.quality)
-    }
-
-    /// AVIF speed (0-10, lower = slower + better).
-    pub fn avif_speed(&self) -> u8 {
-        round_f32_nonneg(interpolate(&AVIF_SPEED_TABLE, self.quality)).clamp(0.0, 10.0) as u8
-    }
-
-    /// JXL butteraugli distance (0-25, lower = better).
-    pub fn jxl_distance(&self) -> f32 {
-        interpolate(&JXL_DISTANCE_TABLE, self.quality)
-    }
-
-    /// JXL effort (1-9).
-    pub fn jxl_effort(&self) -> u8 {
-        round_f32_nonneg(interpolate(&JXL_EFFORT_TABLE, self.quality)).clamp(1.0, 9.0) as u8
-    }
-
-    /// PNG quantization quality range (min, max) for lossy PNG.
-    pub fn png_quality_range(&self) -> (u8, u8) {
-        let min =
-            round_f32_nonneg(interpolate(&PNG_MIN_TABLE, self.quality)).clamp(0.0, 100.0) as u8;
-        let max =
-            round_f32_nonneg(interpolate(&PNG_MAX_TABLE, self.quality)).clamp(0.0, 100.0) as u8;
-        (min, max.max(min))
-    }
-}
-
-#[inline]
-fn round_f32_nonneg(v: f32) -> f32 {
-    if !v.is_finite() || v <= 0.0 {
-        0.0
-    } else {
-        ((v + 0.5) as u64) as f32
-    }
 }
 
 impl Default for QualityIntent {
@@ -226,17 +174,23 @@ impl Default for QualityIntent {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// DPR adjustment
+// DPR adjustment (provisional viewing-condition equivalence)
 // ═══════════════════════════════════════════════════════════════════════════
 
-/// Adjust quality for device pixel ratio.
+/// Adjust generic quality for device pixel ratio (provisional formula, `#31`).
+///
+/// **Status: provisional.** This linear distance-from-100 scaling is retained
+/// as a conservative placeholder while imageflow v3 adoption settles. Future
+/// recalibration will model viewing-condition equivalence directly in terms of
+/// CVVDP pixels-per-degree (PPD) / viewing-distance scaling and `zensim`
+/// perceptual iso-quality curves, integrated with content-adaptive `zensim` +
+/// `zenanalyze` per-codec auto-tuning (`#30`).
 ///
 /// At DPR 1.0, the browser upscales each source pixel to 3x3 screen pixels
 /// (relative to baseline 3.0), magnifying compression artifacts. Quality
 /// increases to compensate. At DPR 6.0, source pixels are tiny — artifacts
-/// are invisible, so quality can decrease.
+/// are less visible, so quality can decrease.
 ///
-/// The adjustment is perceptual (applied to the distance from 100), not linear:
 /// ```text
 /// factor = 3.0 / dpr.clamp(0.1, 12.0)
 /// adjusted = 100.0 - (100.0 - base) / factor
@@ -252,151 +206,6 @@ pub fn adjust_quality_for_dpr(base_quality: f32, dpr: f32) -> f32 {
     let adjusted_distance = perceptual_distance / factor;
     (100.0 - adjusted_distance).clamp(5.0, 99.0)
 }
-
-// ═══════════════════════════════════════════════════════════════════════════
-// Calibration tables
-// ═══════════════════════════════════════════════════════════════════════════
-
-/// Anchor point: (generic_quality, codec_native_value).
-type AnchorPoint = (f32, f32);
-
-/// Linearly interpolate a value from a table of anchor points.
-///
-/// The table must be sorted by the first element (generic quality).
-/// Values outside the table range are clamped to the nearest endpoint.
-fn interpolate(table: &[AnchorPoint], quality: f32) -> f32 {
-    if table.is_empty() {
-        return quality;
-    }
-    if quality <= table[0].0 {
-        return table[0].1;
-    }
-    if quality >= table[table.len() - 1].0 {
-        return table[table.len() - 1].1;
-    }
-    // Find the segment containing quality
-    for window in table.windows(2) {
-        let (q0, v0) = window[0];
-        let (q1, v1) = window[1];
-        if quality >= q0 && quality <= q1 {
-            let t = (quality - q0) / (q1 - q0);
-            return v0 + t * (v1 - v0);
-        }
-    }
-    // Shouldn't reach here, but return the last value
-    table[table.len() - 1].1
-}
-
-// Anchor points: (generic_quality, codec_native_value)
-// Derived from imageflow's QualityProfileHints calibration.
-
-/// JPEG quality (mozjpeg/zenjpeg scale, 0-100).
-const JPEG_TABLE: [AnchorPoint; 8] = [
-    (15.0, 15.0),
-    (20.0, 20.0),
-    (34.0, 34.0),
-    (55.0, 57.0),
-    (73.0, 73.0),
-    (91.0, 91.0),
-    (96.0, 96.0),
-    (100.0, 100.0),
-];
-
-/// WebP lossy quality (libwebp scale, 0-100).
-const WEBP_TABLE: [AnchorPoint; 8] = [
-    (15.0, 15.0),
-    (20.0, 20.0),
-    (34.0, 34.0),
-    (55.0, 53.0),
-    (73.0, 76.0),
-    (91.0, 93.0),
-    (96.0, 96.0),
-    (100.0, 100.0),
-];
-
-/// WebP method/effort (0-6, higher = slower + better).
-const WEBP_METHOD_TABLE: [AnchorPoint; 8] = [
-    (15.0, 0.0),
-    (20.0, 1.0),
-    (34.0, 3.0),
-    (55.0, 5.0),
-    (73.0, 6.0),
-    (91.0, 6.0),
-    (96.0, 6.0),
-    (100.0, 6.0),
-];
-
-/// AVIF quality (ravif scale, 0-100).
-const AVIF_TABLE: [AnchorPoint; 8] = [
-    (15.0, 10.0),
-    (20.0, 12.0),
-    (34.0, 22.0),
-    (55.0, 45.0),
-    (73.0, 55.0),
-    (91.0, 78.0),
-    (96.0, 90.0),
-    (100.0, 100.0),
-];
-
-/// AVIF speed (0-10, lower = slower + better quality).
-const AVIF_SPEED_TABLE: [AnchorPoint; 8] = [
-    (15.0, 10.0),
-    (20.0, 9.0),
-    (34.0, 8.0),
-    (55.0, 6.0),
-    (73.0, 6.0),
-    (91.0, 4.0),
-    (96.0, 3.0),
-    (100.0, 3.0),
-];
-
-/// JXL butteraugli distance (INVERTED: lower = better).
-const JXL_DISTANCE_TABLE: [AnchorPoint; 8] = [
-    (15.0, 15.0),
-    (20.0, 12.0),
-    (34.0, 7.0),
-    (55.0, 4.0),
-    (73.0, 2.58),
-    (91.0, 1.0),
-    (96.0, 0.3),
-    (100.0, 0.0),
-];
-
-/// JXL effort (1-9, higher = slower + better).
-const JXL_EFFORT_TABLE: [AnchorPoint; 8] = [
-    (15.0, 1.0),
-    (20.0, 2.0),
-    (34.0, 3.0),
-    (55.0, 4.0),
-    (73.0, 5.0),
-    (91.0, 7.0),
-    (96.0, 8.0),
-    (100.0, 9.0),
-];
-
-/// PNG quantization minimum quality.
-const PNG_MIN_TABLE: [AnchorPoint; 8] = [
-    (15.0, 0.0),
-    (20.0, 5.0),
-    (34.0, 15.0),
-    (55.0, 30.0),
-    (73.0, 50.0),
-    (91.0, 80.0),
-    (96.0, 90.0),
-    (100.0, 100.0),
-];
-
-/// PNG quantization maximum quality.
-const PNG_MAX_TABLE: [AnchorPoint; 8] = [
-    (15.0, 30.0),
-    (20.0, 40.0),
-    (34.0, 60.0),
-    (55.0, 80.0),
-    (73.0, 100.0),
-    (91.0, 100.0),
-    (96.0, 100.0),
-    (100.0, 100.0),
-];
 
 #[cfg(test)]
 mod tests {
@@ -415,52 +224,10 @@ mod tests {
     }
 
     #[test]
-    fn jpeg_quality_at_anchors() {
-        let intent = QualityIntent::from_quality(73.0);
-        assert_eq!(intent.jpeg_quality(), 73);
-
-        let intent = QualityIntent::from_quality(55.0);
-        assert_eq!(intent.jpeg_quality(), 57); // Calibrated differently from generic
-
-        let intent = QualityIntent::from_quality(15.0);
-        assert_eq!(intent.jpeg_quality(), 15);
-    }
-
-    #[test]
-    fn webp_quality_at_anchors() {
-        let intent = QualityIntent::from_quality(73.0);
-        assert!((intent.webp_quality() - 76.0).abs() < 0.01);
-
-        let intent = QualityIntent::from_quality(55.0);
-        assert!((intent.webp_quality() - 53.0).abs() < 0.01);
-    }
-
-    #[test]
-    fn jxl_distance_at_anchors() {
-        let intent = QualityIntent::from_quality(73.0);
-        assert!((intent.jxl_distance() - 2.58).abs() < 0.01);
-
-        let intent = QualityIntent::from_quality(100.0);
-        assert!((intent.jxl_distance()).abs() < 0.01);
-    }
-
-    #[test]
-    fn interpolation_between_anchors() {
-        // Midpoint between Good (73, JPEG 73) and High (91, JPEG 91)
-        let intent = QualityIntent::from_quality(82.0);
-        let jpeg_q = intent.jpeg_quality();
-        assert_eq!(jpeg_q, 82); // Linear between 73 and 91
-    }
-
-    #[test]
-    fn interpolation_clamping() {
-        // Below minimum anchor
-        let intent = QualityIntent::from_quality(0.0);
-        assert_eq!(intent.jpeg_quality(), 15); // Clamped to first anchor
-
-        // Above maximum anchor
-        let intent = QualityIntent::from_quality(200.0);
-        assert_eq!(intent.jpeg_quality(), 100); // Clamped to last anchor
+    fn quality_intent_clamps_bounds() {
+        assert_eq!(QualityIntent::from_quality(-10.0).quality, 0.0);
+        assert_eq!(QualityIntent::from_quality(200.0).quality, 100.0);
+        assert_eq!(QualityIntent::from_quality(73.0).quality, 73.0);
     }
 
     #[test]
@@ -492,25 +259,6 @@ mod tests {
 
         let high = adjust_quality_for_dpr(50.0, 1000.0);
         assert!((5.0..=99.0).contains(&high));
-    }
-
-    #[test]
-    fn png_quality_range() {
-        let intent = QualityIntent::from_quality(73.0);
-        let (min, max) = intent.png_quality_range();
-        assert_eq!(min, 50);
-        assert_eq!(max, 100);
-        assert!(min <= max);
-    }
-
-    #[test]
-    fn avif_speed_decreases_with_quality() {
-        let low = QualityIntent::from_quality(15.0).avif_speed();
-        let high = QualityIntent::from_quality(96.0).avif_speed();
-        assert!(
-            low > high,
-            "AVIF speed should decrease (slower) at higher quality"
-        );
     }
 
     #[test]
@@ -581,10 +329,6 @@ mod tests {
         assert_eq!(QualityProfile::parse(""), None);
     }
 
-    // ═══════════════════════════════════════════════════════════════════
-    // Regression: all profiles produce distinct, monotonically increasing values
-    // ═══════════════════════════════════════════════════════════════════
-
     /// All 8 QualityProfile variants, ordered from lowest to highest quality.
     const ALL_PROFILES: [QualityProfile; 8] = [
         QualityProfile::Lowest,
@@ -612,228 +356,8 @@ mod tests {
     }
 
     #[test]
-    fn all_profiles_produce_strictly_increasing_jpeg_quality() {
-        let values: alloc::vec::Vec<u8> = ALL_PROFILES
-            .iter()
-            .map(|p| QualityIntent::from_profile(*p).jpeg_quality())
-            .collect();
-        for w in values.windows(2) {
-            assert!(
-                w[1] > w[0],
-                "JPEG quality must be strictly increasing across profiles: {} -> {}",
-                w[0],
-                w[1]
-            );
-        }
-    }
-
-    #[test]
-    fn all_profiles_produce_strictly_increasing_webp_quality() {
-        let values: alloc::vec::Vec<f32> = ALL_PROFILES
-            .iter()
-            .map(|p| QualityIntent::from_profile(*p).webp_quality())
-            .collect();
-        for w in values.windows(2) {
-            assert!(
-                w[1] > w[0],
-                "WebP quality must be strictly increasing across profiles: {} -> {}",
-                w[0],
-                w[1]
-            );
-        }
-    }
-
-    #[test]
-    fn all_profiles_produce_strictly_increasing_avif_quality() {
-        let values: alloc::vec::Vec<f32> = ALL_PROFILES
-            .iter()
-            .map(|p| QualityIntent::from_profile(*p).avif_quality())
-            .collect();
-        for w in values.windows(2) {
-            assert!(
-                w[1] > w[0],
-                "AVIF quality must be strictly increasing across profiles: {} -> {}",
-                w[0],
-                w[1]
-            );
-        }
-    }
-
-    #[test]
-    fn all_profiles_produce_monotonic_jxl_distance() {
-        // JXL distance is inverted: lower = better quality.
-        // So distance should be non-increasing across profiles.
-        let values: alloc::vec::Vec<f32> = ALL_PROFILES
-            .iter()
-            .map(|p| QualityIntent::from_profile(*p).jxl_distance())
-            .collect();
-        for w in values.windows(2) {
-            assert!(
-                w[1] <= w[0],
-                "JXL distance must be non-increasing (lower = better) across profiles: {} -> {}",
-                w[0],
-                w[1]
-            );
-        }
-        assert!(
-            values.first().unwrap() > values.last().unwrap(),
-            "JXL distance must differ between Lowest and Lossless"
-        );
-    }
-
-    #[test]
-    fn all_profiles_png_quality_range_valid() {
-        for profile in &ALL_PROFILES {
-            let intent = QualityIntent::from_profile(*profile);
-            let (min, max) = intent.png_quality_range();
-            assert!(
-                min <= max,
-                "PNG quality range min ({}) > max ({}) for profile {:?}",
-                min,
-                max,
-                profile
-            );
-        }
-        // Verify min quality increases across profiles
-        let mins: alloc::vec::Vec<u8> = ALL_PROFILES
-            .iter()
-            .map(|p| QualityIntent::from_profile(*p).png_quality_range().0)
-            .collect();
-        for w in mins.windows(2) {
-            assert!(
-                w[1] >= w[0],
-                "PNG min quality must be non-decreasing across profiles: {} -> {}",
-                w[0],
-                w[1]
-            );
-        }
-    }
-
-    // ═══════════════════════════════════════════════════════════════════
-    // Regression: calibration table monotonicity
-    // ═══════════════════════════════════════════════════════════════════
-
-    fn assert_table_sorted_by_generic_quality(table: &[AnchorPoint], name: &str) {
-        for w in table.windows(2) {
-            assert!(
-                w[1].0 > w[0].0,
-                "{name}: generic quality keys must be strictly increasing: {} -> {}",
-                w[0].0,
-                w[1].0
-            );
-        }
-    }
-
-    fn assert_table_values_non_decreasing(table: &[AnchorPoint], name: &str) {
-        for w in table.windows(2) {
-            assert!(
-                w[1].1 >= w[0].1,
-                "{name}: native values must be non-decreasing: {} -> {}",
-                w[0].1,
-                w[1].1
-            );
-        }
-    }
-
-    fn assert_table_values_non_increasing(table: &[AnchorPoint], name: &str) {
-        for w in table.windows(2) {
-            assert!(
-                w[1].1 <= w[0].1,
-                "{name}: native values must be non-increasing: {} -> {}",
-                w[0].1,
-                w[1].1
-            );
-        }
-    }
-
-    #[test]
-    fn calibration_table_jpeg_monotonic() {
-        assert_table_sorted_by_generic_quality(&JPEG_TABLE, "JPEG_TABLE");
-        assert_table_values_non_decreasing(&JPEG_TABLE, "JPEG_TABLE");
-    }
-
-    #[test]
-    fn calibration_table_webp_monotonic() {
-        assert_table_sorted_by_generic_quality(&WEBP_TABLE, "WEBP_TABLE");
-        assert_table_values_non_decreasing(&WEBP_TABLE, "WEBP_TABLE");
-    }
-
-    #[test]
-    fn calibration_table_webp_method_monotonic() {
-        assert_table_sorted_by_generic_quality(&WEBP_METHOD_TABLE, "WEBP_METHOD_TABLE");
-        assert_table_values_non_decreasing(&WEBP_METHOD_TABLE, "WEBP_METHOD_TABLE");
-    }
-
-    #[test]
-    fn calibration_table_avif_monotonic() {
-        assert_table_sorted_by_generic_quality(&AVIF_TABLE, "AVIF_TABLE");
-        assert_table_values_non_decreasing(&AVIF_TABLE, "AVIF_TABLE");
-    }
-
-    #[test]
-    fn calibration_table_avif_speed_monotonic() {
-        // AVIF speed is inverted: lower = slower + better.
-        // Higher generic quality should produce lower (or equal) speed values.
-        assert_table_sorted_by_generic_quality(&AVIF_SPEED_TABLE, "AVIF_SPEED_TABLE");
-        assert_table_values_non_increasing(&AVIF_SPEED_TABLE, "AVIF_SPEED_TABLE");
-    }
-
-    #[test]
-    fn calibration_table_jxl_distance_monotonic() {
-        // JXL distance is inverted: lower = better quality.
-        assert_table_sorted_by_generic_quality(&JXL_DISTANCE_TABLE, "JXL_DISTANCE_TABLE");
-        assert_table_values_non_increasing(&JXL_DISTANCE_TABLE, "JXL_DISTANCE_TABLE");
-    }
-
-    #[test]
-    fn calibration_table_jxl_effort_monotonic() {
-        assert_table_sorted_by_generic_quality(&JXL_EFFORT_TABLE, "JXL_EFFORT_TABLE");
-        assert_table_values_non_decreasing(&JXL_EFFORT_TABLE, "JXL_EFFORT_TABLE");
-    }
-
-    #[test]
-    fn calibration_table_png_min_monotonic() {
-        assert_table_sorted_by_generic_quality(&PNG_MIN_TABLE, "PNG_MIN_TABLE");
-        assert_table_values_non_decreasing(&PNG_MIN_TABLE, "PNG_MIN_TABLE");
-    }
-
-    #[test]
-    fn calibration_table_png_max_monotonic() {
-        assert_table_sorted_by_generic_quality(&PNG_MAX_TABLE, "PNG_MAX_TABLE");
-        assert_table_values_non_decreasing(&PNG_MAX_TABLE, "PNG_MAX_TABLE");
-    }
-
-    #[test]
-    fn calibration_table_png_min_le_max_at_all_anchors() {
-        assert_eq!(
-            PNG_MIN_TABLE.len(),
-            PNG_MAX_TABLE.len(),
-            "PNG min/max tables must have same length"
-        );
-        for (min_anchor, max_anchor) in PNG_MIN_TABLE.iter().zip(PNG_MAX_TABLE.iter()) {
-            assert!(
-                (min_anchor.0 - max_anchor.0).abs() < 0.001,
-                "PNG min/max tables must have matching generic quality keys"
-            );
-            assert!(
-                min_anchor.1 <= max_anchor.1,
-                "PNG min ({}) must be <= max ({}) at generic quality {}",
-                min_anchor.1,
-                max_anchor.1,
-                min_anchor.0
-            );
-        }
-    }
-
-    // ═══════════════════════════════════════════════════════════════════
-    // Regression: DPR adjustment across all profiles
-    // ═══════════════════════════════════════════════════════════════════
-
-    #[test]
     fn dpr_1_raises_quality_for_all_non_lossless_profiles() {
-        // DPR 1.0 means artifacts are magnified 3x -- quality should increase.
         for profile in &ALL_PROFILES[..7] {
-            // Skip Lossless (always 100)
             let base = profile.generic_quality();
             let adjusted = adjust_quality_for_dpr(base, 1.0);
             assert!(
@@ -848,7 +372,6 @@ mod tests {
 
     #[test]
     fn dpr_3_is_neutral_for_all_profiles() {
-        // DPR 3.0 is baseline -- no adjustment.
         for profile in &ALL_PROFILES[..7] {
             let base = profile.generic_quality();
             let adjusted = adjust_quality_for_dpr(base, 3.0);
@@ -864,7 +387,6 @@ mod tests {
 
     #[test]
     fn dpr_6_lowers_quality_for_all_non_lossless_profiles() {
-        // DPR 6.0 means pixels are tiny -- quality can decrease.
         for profile in &ALL_PROFILES[..7] {
             let base = profile.generic_quality();
             let adjusted = adjust_quality_for_dpr(base, 6.0);
@@ -894,77 +416,5 @@ mod tests {
                 );
             }
         }
-    }
-
-    // ═══════════════════════════════════════════════════════════════════
-    // Regression: e-commerce quality profiles produce reasonable ranges
-    // ═══════════════════════════════════════════════════════════════════
-
-    #[test]
-    fn good_profile_jpeg_quality_in_ecommerce_range() {
-        // E-commerce typically uses JPEG quality 65-85.
-        // "Good" profile should produce a value in a reasonable range.
-        let intent = QualityIntent::from_profile(QualityProfile::Good);
-        let q = intent.jpeg_quality();
-        assert!(
-            (65..=85).contains(&q),
-            "Good profile JPEG quality {} should be in e-commerce range 65-85",
-            q
-        );
-    }
-
-    #[test]
-    fn high_profile_jpeg_quality_above_good() {
-        // "High" should produce notably higher JPEG quality than "Good".
-        let good = QualityIntent::from_profile(QualityProfile::Good).jpeg_quality();
-        let high = QualityIntent::from_profile(QualityProfile::High).jpeg_quality();
-        assert!(
-            high > good,
-            "High ({}) should produce higher JPEG quality than Good ({})",
-            high,
-            good
-        );
-        // High should be >=85 for e-commerce "high quality" use cases.
-        assert!(
-            high >= 85,
-            "High profile JPEG quality {} should be >= 85 for product photography",
-            high
-        );
-    }
-
-    #[test]
-    fn good_profile_avif_quality_reasonable() {
-        // Good profile should produce AVIF quality in a useful range (40-70).
-        let intent = QualityIntent::from_profile(QualityProfile::Good);
-        let q = intent.avif_quality();
-        assert!(
-            (40.0..=70.0).contains(&q),
-            "Good profile AVIF quality {} should be in range 40-70",
-            q
-        );
-    }
-
-    #[test]
-    fn good_profile_webp_quality_reasonable() {
-        // Good profile should produce WebP quality in a useful range (65-85).
-        let intent = QualityIntent::from_profile(QualityProfile::Good);
-        let q = intent.webp_quality();
-        assert!(
-            (65.0..=85.0).contains(&q),
-            "Good profile WebP quality {} should be in range 65-85",
-            q
-        );
-    }
-
-    #[test]
-    fn good_profile_jxl_distance_reasonable() {
-        // Good profile should produce JXL distance in a useful range (1.0-4.0).
-        let intent = QualityIntent::from_profile(QualityProfile::Good);
-        let d = intent.jxl_distance();
-        assert!(
-            (1.0..=4.0).contains(&d),
-            "Good profile JXL distance {} should be in range 1.0-4.0",
-            d
-        );
     }
 }

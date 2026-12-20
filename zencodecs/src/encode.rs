@@ -83,6 +83,9 @@ pub struct EncodeRequest<'a> {
     /// Gain map source for embedding in the encoded output.
     #[cfg(feature = "jpeg-ultrahdr")]
     gain_map_source: Option<crate::gainmap::GainMapSource<'a>>,
+    /// Caller-provided custom encoder config (e.g. for `ImageFormat::Custom`
+    /// codecs such as `imij` or custom format overrides, `#88`).
+    custom_encoder: Option<&'a dyn crate::dispatch::CustomEncoderConfig>,
 }
 
 impl<'a> EncodeRequest<'a> {
@@ -118,7 +121,19 @@ impl<'a> EncodeRequest<'a> {
             gainmap_quality: None,
             #[cfg(feature = "jpeg-ultrahdr")]
             gain_map_source: None,
+            custom_encoder: None,
         }
+    }
+
+    /// Supply a caller-provided [`CustomEncoderConfig`](crate::dispatch::CustomEncoderConfig)
+    /// for one-shot and streaming encodes (including `ImageFormat::Custom`
+    /// formats registered in [`AllowedFormats::with_registered_custom_encode`], `#88`).
+    pub fn with_custom_encoder(
+        mut self,
+        encoder: &'a dyn crate::dispatch::CustomEncoderConfig,
+    ) -> Self {
+        self.custom_encoder = Some(encoder);
+        self
     }
 
     /// Require stored sample orientation or physically upright samples.
@@ -176,6 +191,7 @@ impl<'a> EncodeRequest<'a> {
             gainmap_quality: None,
             #[cfg(feature = "jpeg-ultrahdr")]
             gain_map_source: None,
+            custom_encoder: None,
         }
     }
 
@@ -640,7 +656,20 @@ impl<'a> EncodeRequest<'a> {
         width: u32,
         height: u32,
     ) -> Result<crate::dispatch::StreamingEncoder> {
-        self.with_resolved_rows(width, height, crate::dispatch::build_streaming_encoder)
+        let custom = self.custom_encoder;
+        self.with_resolved_rows(width, height, |format, params| {
+            if let Some(cfg) = custom {
+                if cfg.format() != format {
+                    return Err(at!(CodecError::InvalidInput(alloc::format!(
+                        "custom encoder format {:?} does not match requested format {format:?}",
+                        cfg.format()
+                    ))));
+                }
+                crate::dispatch::build_dyn_streaming_encoder(cfg, params)
+            } else {
+                crate::dispatch::build_streaming_encoder(format, params)
+            }
+        })
     }
 
     /// Resolve the configured job for planned row encoding, without
@@ -947,6 +976,15 @@ impl<'a> EncodeRequest<'a> {
         });
         let format = self.resolve_encode_format(width, height, has_alpha)?;
         let image = ImageCharacteristics::new(width, height, pixel_format);
+        if let Some(cfg) = self.custom_encoder {
+            if cfg.format() != format {
+                return Err(at!(CodecError::InvalidInput(alloc::format!(
+                    "custom encoder format {:?} does not match requested format {format:?}",
+                    cfg.format()
+                ))));
+            }
+            return Ok(cfg.estimate_encode_resources(&image, &ComputeEnvironment::conservative()));
+        }
         estimate_encode(
             format,
             &self.quality_intent(),
@@ -1018,13 +1056,23 @@ impl<'a> EncodeRequest<'a> {
             && limits.max_memory_bytes.is_some()
         {
             let image = ImageCharacteristics::new(width, height, pixel_format);
-            let est = estimate_encode(
-                format,
-                &self.quality_intent(),
-                self.codec_config,
-                &image,
-                &ComputeEnvironment::conservative(),
-            )?;
+            let est = if let Some(cfg) = self.custom_encoder {
+                if cfg.format() != format {
+                    return Err(at!(CodecError::InvalidInput(alloc::format!(
+                        "custom encoder format {:?} does not match requested format {format:?}",
+                        cfg.format()
+                    ))));
+                }
+                cfg.estimate_encode_resources(&image, &ComputeEnvironment::conservative())
+            } else {
+                estimate_encode(
+                    format,
+                    &self.quality_intent(),
+                    self.codec_config,
+                    &image,
+                    &ComputeEnvironment::conservative(),
+                )?
+            };
             check_estimate_against_limits(&est, &image, limits)?;
         }
 
@@ -1065,7 +1113,17 @@ impl<'a> EncodeRequest<'a> {
             cicp: self.cicp,
         };
 
-        let built = crate::dispatch::build_encoder(format, params)?;
+        let built = if let Some(cfg) = self.custom_encoder {
+            if cfg.format() != format {
+                return Err(at!(CodecError::InvalidInput(alloc::format!(
+                    "custom encoder format {:?} does not match requested format {format:?}",
+                    cfg.format()
+                ))));
+            }
+            crate::dispatch::build_dyn_encoder(cfg, params)
+        } else {
+            crate::dispatch::build_encoder(format, params)?
+        };
 
         // Preserve the validated row view, including inputs whose final
         // row omits trailing padding. Dispatch negotiates formats per row.

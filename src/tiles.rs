@@ -270,6 +270,18 @@ pub trait TileWriter: Send {
         Ok(())
     }
 
+    /// Whether the writer benefits from receiving an entire tile row at once
+    /// via [`write_tile_row`](Self::write_tile_row) (for example, to encode
+    /// tiles in parallel).
+    ///
+    /// Returning `false` lets [`TilePyramidSink`] allocate a single-tile
+    /// scratch buffer instead of a full tile-row scratch buffer and invoke
+    /// [`write_tile`](Self::write_tile) directly — cutting peak heap usage
+    /// significantly on wide images (`#24`).
+    fn wants_tile_rows(&self) -> bool {
+        true
+    }
+
     /// Store / encode one tile. Tiles arrive in raster order within a tile
     /// row; tile rows of different levels interleave as the cascade fires.
     fn write_tile(&mut self, tile: TileRef<'_>) -> PipeResult<()>;
@@ -315,6 +327,10 @@ impl MemoryTileWriter {
 }
 
 impl TileWriter for MemoryTileWriter {
+    fn wants_tile_rows(&self) -> bool {
+        false
+    }
+
     fn begin(
         &mut self,
         levels: &[LevelInfo],
@@ -456,16 +472,19 @@ impl<W: TileWriter> TilePyramidSink<W> {
             .collect();
 
         let edge = config.tile_size as usize + 2 * config.overlap as usize;
-        let cols = canvas_w.div_ceil(config.tile_size) as usize;
         let tile_bytes = crate::limits::checked_buffer_size(edge as u32, edge as u32, bpp)?;
-        let row_scratch = vec![
-            0u8;
-            tile_bytes.checked_mul(cols).ok_or_else(|| at!(
-                PipeError::LimitExceeded(String::from(
+        let scratch_len = if writer.wants_tile_rows() {
+            let cols = canvas_w.div_ceil(config.tile_size) as usize;
+            tile_bytes.checked_mul(cols).ok_or_else(|| {
+                at!(PipeError::LimitExceeded(String::from(
                     "TilePyramidSink: tile-row scratch overflows usize"
-                ))
-            ))?
-        ];
+                )))
+            })?
+        } else {
+            tile_bytes
+        };
+        let row_scratch =
+            crate::format::try_alloc_bytes(scratch_len, "TilePyramidSink::row_scratch")?;
 
         Ok(Self {
             levels,
@@ -607,8 +626,12 @@ impl<W: TileWriter> TilePyramidSink<W> {
         Ok(())
     }
 
-    /// Cut tile row `r` of level `li` into tiles and hand the whole row to
-    /// the writer.
+    /// Cut tile row `r` of level `li` into tiles and hand them to the writer.
+    ///
+    /// When [`TileWriter::wants_tile_rows`] is `false` (the default for
+    /// sequential writers), packs one tile at a time into a single-tile scratch
+    /// buffer and calls [`TileWriter::write_tile`], avoiding a full-width
+    /// tile-row allocation (`#24`).
     fn emit_tile_row(&mut self, li: usize, r: u32) -> PipeResult<()> {
         let t = self.config.tile_size;
         let o = self.config.overlap;
@@ -622,6 +645,42 @@ impl<W: TileWriter> TilePyramidSink<W> {
         let th = y1 - y0;
         let cols = lw.div_ceil(t);
         let mut scratch = core::mem::take(&mut self.row_scratch);
+
+        if !self.writer.wants_tile_rows() {
+            let mut result = Ok(());
+            for c in 0..cols {
+                let x0 = c.saturating_mul(t).saturating_sub(o);
+                let x1 = (c + 1).saturating_mul(t).saturating_add(o).min(lw);
+                let tw = x1 - x0;
+                let row_bytes = tw as usize * bpp;
+                let mut pos = 0usize;
+                {
+                    let level = &self.levels[li];
+                    for y in y0..y1 {
+                        let src = &level.rows[(y - level.first_row) as usize];
+                        let s = x0 as usize * bpp;
+                        scratch[pos..pos + row_bytes].copy_from_slice(&src[s..s + row_bytes]);
+                        pos += row_bytes;
+                    }
+                }
+                let tile = TileRef {
+                    level: lvl,
+                    col: c,
+                    row: r,
+                    width: tw,
+                    height: th,
+                    format: self.format.clone(),
+                    data: &scratch[..pos],
+                };
+                if let Err(e) = self.writer.write_tile(tile) {
+                    result = Err(e);
+                    break;
+                }
+            }
+            self.row_scratch = scratch;
+            return result;
+        }
+
         // Pack every tile of the row back to back in the scratch.
         let mut spans: Vec<(u32, u32, usize, usize)> = Vec::with_capacity(cols as usize);
         let mut pos = 0usize;
@@ -1542,6 +1601,7 @@ pub struct PyramidWriter<L: TileLayout, S: TileStore> {
     encode: TileEncoder,
     threads: usize,
     skip_blanks: Option<([u8; 4], u8)>,
+    skip_blanks_configured: bool,
     levels: Vec<LevelInfo>,
     config: TilePyramidConfig,
     image: (u32, u32),
@@ -1564,6 +1624,7 @@ impl<L: TileLayout, S: TileStore> PyramidWriter<L, S> {
             encode: alloc::sync::Arc::new(encode),
             threads: 1,
             skip_blanks: None,
+            skip_blanks_configured: false,
             levels: Vec::new(),
             config: TilePyramidConfig::default(),
             image: (0, 0),
@@ -1589,8 +1650,22 @@ impl<L: TileLayout, S: TileStore> PyramidWriter<L, S> {
     /// Don't store tiles whose every channel is within `threshold` of
     /// `background` (see [`TileRef::is_blank`]); the viewer shows its own
     /// fill for the missing tile.
+    ///
+    /// For [`PyramidGeometry::PaddedSquare`] (e.g. [`GoogleMapsLayout`]),
+    /// exact-background blank skipping (`threshold = 0`) is enabled by default
+    /// unless overridden with this method or [`without_skip_blanks`](Self::without_skip_blanks).
     pub fn with_skip_blanks(mut self, background: [u8; 4], threshold: u8) -> Self {
         self.skip_blanks = Some((background, threshold));
+        self.skip_blanks_configured = true;
+        self
+    }
+
+    /// Explicitly disable blank-tile skipping (including the default
+    /// exact-background skipping on [`PyramidGeometry::PaddedSquare`] /
+    /// [`GoogleMapsLayout`]).
+    pub fn without_skip_blanks(mut self) -> Self {
+        self.skip_blanks = None;
+        self.skip_blanks_configured = true;
         self
     }
 
@@ -1635,6 +1710,10 @@ impl<L: TileLayout, S: TileStore> PyramidWriter<L, S> {
 
 #[cfg(feature = "std")]
 impl<L: TileLayout, S: TileStore> TileWriter for PyramidWriter<L, S> {
+    fn wants_tile_rows(&self) -> bool {
+        self.threads > 1
+    }
+
     fn begin(
         &mut self,
         levels: &[LevelInfo],
@@ -1642,6 +1721,11 @@ impl<L: TileLayout, S: TileStore> TileWriter for PyramidWriter<L, S> {
         _format: PixelFormat,
     ) -> PipeResult<()> {
         self.layout.validate(levels, config)?;
+        if !self.skip_blanks_configured
+            && let PyramidGeometry::PaddedSquare { background } = config.geometry
+        {
+            self.skip_blanks = Some((background, 0));
+        }
         self.levels = levels.to_vec();
         self.config = config;
         Ok(())
@@ -2363,5 +2447,91 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[cfg(feature = "std")]
+    #[test]
+    fn sequential_pyramid_writer_uses_single_tile_scratch_and_matches_parallel() {
+        let (w, h) = (1024u32, 300u32);
+        let img = image(w, h);
+        let cfg = TilePyramidConfig::new(64, 1);
+
+        let seq_writer =
+            PyramidWriter::new(DziLayout::new("seq", "raw"), MemoryStore::default(), |t| {
+                Ok(t.data.to_vec())
+            });
+        let par_writer =
+            PyramidWriter::new(DziLayout::new("seq", "raw"), MemoryStore::default(), |t| {
+                Ok(t.data.to_vec())
+            })
+            .with_threads(4);
+
+        let mut seq_sink =
+            TilePyramidSink::with_pyramid_writer(w, h, crate::format::RGBA8_SRGB, cfg, seq_writer)
+                .unwrap();
+        let mut par_sink =
+            TilePyramidSink::with_pyramid_writer(w, h, crate::format::RGBA8_SRGB, cfg, par_writer)
+                .unwrap();
+
+        // 16 tile columns wide: single-tile scratch is 15 tiles smaller than full-row scratch.
+        let edge = (cfg.tile_size + 2 * cfg.overlap) as u64;
+        let one_tile = edge * edge * 4;
+        let expected_saving = one_tile * (w.div_ceil(cfg.tile_size) as u64 - 1);
+        assert_eq!(
+            par_sink.buffer_bytes_estimate() - seq_sink.buffer_bytes_estimate(),
+            expected_saving,
+            "sequential PyramidWriter must allocate 1-tile scratch instead of full-row scratch"
+        );
+
+        feed(&mut seq_sink, &img, w, h, 16);
+        feed(&mut par_sink, &img, w, h, 16);
+        assert_eq!(
+            seq_sink.into_writer().into_store().files,
+            par_sink.into_writer().into_store().files
+        );
+    }
+
+    #[cfg(feature = "std")]
+    #[test]
+    fn google_maps_skips_blank_padded_tiles_by_default_and_allows_opt_out() {
+        let (w, h) = (300u32, 200u32);
+        let img = image(w, h);
+        let bg = [1, 2, 3, 255];
+        let cfg = TilePyramidConfig {
+            tile_size: 128,
+            ..TilePyramidConfig::google_maps(bg)
+        };
+
+        // Default: skips pure-background padded tiles automatically.
+        let default_writer =
+            PyramidWriter::new(GoogleMapsLayout::new("raw"), MemoryStore::default(), |t| {
+                Ok(t.data.to_vec())
+            });
+        let mut default_sink = TilePyramidSink::with_pyramid_writer(
+            w,
+            h,
+            crate::format::RGBA8_SRGB,
+            cfg,
+            default_writer,
+        )
+        .unwrap();
+        feed(&mut default_sink, &img, w, h, 16);
+        let default_w = default_sink.into_writer();
+        assert_eq!(default_w.tiles_skipped(), 12);
+        assert_eq!(default_w.tiles_written(), 9);
+
+        // Explicit opt-out: emits all 21 tiles (16 + 4 + 1).
+        let full_writer =
+            PyramidWriter::new(GoogleMapsLayout::new("raw"), MemoryStore::default(), |t| {
+                Ok(t.data.to_vec())
+            })
+            .without_skip_blanks();
+        let mut full_sink =
+            TilePyramidSink::with_pyramid_writer(w, h, crate::format::RGBA8_SRGB, cfg, full_writer)
+                .unwrap();
+        feed(&mut full_sink, &img, w, h, 16);
+        let full_w = full_sink.into_writer();
+        assert_eq!(full_w.tiles_skipped(), 0);
+        assert_eq!(full_w.tiles_written(), 21);
     }
 }

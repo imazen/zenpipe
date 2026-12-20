@@ -70,23 +70,25 @@ const COMPILED_ENCODE: FormatSet = {
 };
 
 // =========================================================================
-// Custom-format identity tracking (decode-only)
+// Custom-format identity tracking (decode & encode)
 // =========================================================================
 //
 // `ImageFormat::Custom(&'static ImageFormatDefinition)` is open-ended --
-// downstream codec crates (zenraw, zenpdf, ...) define their own statics, so
-// `FormatSet`'s fixed bitflag (keyed on the *named* `ImageFormat` variants)
+// downstream codec crates (zenraw, zenpdf, imij, ...) define their own statics,
+// so `FormatSet`'s fixed bitflag (keyed on the *named* `ImageFormat` variants)
 // can't represent them. Custom-format identity is name-based (per
 // `ImageFormatDefinition`'s own `PartialEq` impl: "two definitions with the
-// same name are considered equal"), so track the small, closed set of
-// Custom decode formats this crate actually wires up (RAW/DNG/PDF) by name
-// in a side bitset. This is what both `decode.rs::resolve_format` and
-// `info.rs::from_bytes_with_registry` gate on -- there is exactly one
-// registry check for Custom formats, not a probe-only or decode-only one.
+// same name are considered equal").
 //
-// Encode has no Custom format today, so there is no `custom_encode` side --
-// a `Custom` format is always considered disabled for encode (matches the
-// pre-existing "always disabled" behavior, now scoped to encode only).
+// 1. Compiled-in Custom decode/encode formats are tracked in `custom_decode` /
+//    `custom_encode` bitsets and gated by `COMPILED_CUSTOM_DECODE` /
+//    `COMPILED_CUSTOM_ENCODE`.
+// 2. Caller-registered Custom decode/encode formats (for example, an external
+//    `imij` codec supplied via `EncodeRequest::with_custom_encoder` /
+//    `DecodeRequest::with_custom_decoder` or `Engine`) are explicitly opted in
+//    via `with_registered_custom_decode` / `with_registered_custom_encode`,
+//    stored in a small `Copy` inline array of static names so `AllowedFormats`
+//    remains `Copy` and unrecognized names still default to denied (#88).
 
 /// Compare two `&str` for equality in a `const fn` (no `const PartialEq` on
 /// stable yet -- manual byte comparison instead).
@@ -121,6 +123,43 @@ const fn custom_decode_bit(name: &str) -> Option<u16> {
         Some(1 << 3)
     } else {
         None
+    }
+}
+
+/// Map a Custom format's `ImageFormatDefinition::name` to its compiled-in
+/// encode tracking bit (symmetric with [`custom_decode_bit`]).
+const fn custom_encode_bit(_name: &str) -> Option<u16> {
+    None
+}
+
+/// Custom encode formats compiled in, by the same name-keyed bits as
+/// [`custom_encode_bit`].
+const COMPILED_CUSTOM_ENCODE: u16 = 0;
+
+const MAX_REGISTERED_CUSTOM: usize = 4;
+
+fn registered_contains(slots: &[Option<&'static str>; MAX_REGISTERED_CUSTOM], name: &str) -> bool {
+    slots.iter().any(|s| *s == Some(name))
+}
+
+fn registered_set(
+    slots: &mut [Option<&'static str>; MAX_REGISTERED_CUSTOM],
+    name: &'static str,
+    enabled: bool,
+) {
+    if enabled {
+        if registered_contains(slots, name) {
+            return;
+        }
+        if let Some(empty) = slots.iter_mut().find(|s| s.is_none()) {
+            *empty = Some(name);
+        }
+    } else {
+        for slot in slots.iter_mut() {
+            if *slot == Some(name) {
+                *slot = None;
+            }
+        }
     }
 }
 
@@ -182,21 +221,25 @@ const COMPILED_CUSTOM_DECODE: u16 = {
 ///
 /// # Custom formats
 ///
-/// `ImageFormat::Custom` decode formats (RAW/DNG via zenraw, PDF via zenpdf)
-/// *are* tracked, by name (`ImageFormatDefinition::name`) rather than by the
-/// bitflag sets — see [`can_decode`](Self::can_decode). A Custom format this
-/// crate doesn't wire up (an unrecognized name) is never trackable and
-/// [`can_decode`](Self::can_decode) always returns `false` for it. Custom
-/// *encode* formats are always disabled — there are none today.
+/// Compiled-in `ImageFormat::Custom` formats (RAW/DNG via zenraw, PDF via zenpdf,
+/// SVG via zensvg) are tracked by name (`ImageFormatDefinition::name`) in
+/// `custom_decode` / `custom_encode`. Caller-provided custom codecs (such as
+/// `imij`) can be explicitly enabled with [`with_registered_custom_decode`](Self::with_registered_custom_decode)
+/// and [`with_registered_custom_encode`](Self::with_registered_custom_encode)
+/// while keeping `AllowedFormats: Copy`. Unrecognized and unregistered custom
+/// names always return `false`.
 #[derive(Clone, Copy, Debug)]
 pub struct AllowedFormats {
     decode: FormatSet,
     encode: FormatSet,
-    /// Side bitset for name-identified `ImageFormat::Custom` decode formats
-    /// (RAW/DNG/PDF) — see the module-level "Custom-format identity tracking"
-    /// section above. `FormatSet` can't represent these: they're open-ended,
-    /// defined by downstream codec crates, not fixed enum variants.
+    /// Side bitset for compiled-in name-identified `ImageFormat::Custom` decode formats.
     custom_decode: u16,
+    /// Side bitset for compiled-in name-identified `ImageFormat::Custom` encode formats.
+    custom_encode: u16,
+    /// Explicitly caller-registered Custom decode format names (`Copy`).
+    registered_decode: [Option<&'static str>; MAX_REGISTERED_CUSTOM],
+    /// Explicitly caller-registered Custom encode format names (`Copy`).
+    registered_encode: [Option<&'static str>; MAX_REGISTERED_CUSTOM],
 }
 
 impl AllowedFormats {
@@ -206,6 +249,9 @@ impl AllowedFormats {
             decode: COMPILED_DECODE,
             encode: COMPILED_ENCODE,
             custom_decode: COMPILED_CUSTOM_DECODE,
+            custom_encode: COMPILED_CUSTOM_ENCODE,
+            registered_decode: [None; MAX_REGISTERED_CUSTOM],
+            registered_encode: [None; MAX_REGISTERED_CUSTOM],
         }
     }
 
@@ -215,14 +261,17 @@ impl AllowedFormats {
             decode: FormatSet::EMPTY,
             encode: FormatSet::EMPTY,
             custom_decode: 0,
+            custom_encode: 0,
+            registered_decode: [None; MAX_REGISTERED_CUSTOM],
+            registered_encode: [None; MAX_REGISTERED_CUSTOM],
         }
     }
 
     /// Enable or disable decoding for a format.
     ///
-    /// For `ImageFormat::Custom(def)`, toggles by `def.name` — only names
-    /// this crate wires up (`"dng"`, `"raw"`, `"pdf"`, `"svg"`) are trackable; any
-    /// other Custom name is a no-op (it can never be enabled).
+    /// For `ImageFormat::Custom(def)`, toggles compiled-in custom formats by
+    /// `def.name` (`"dng"`, `"raw"`, `"pdf"`, `"svg"`). For caller-provided
+    /// external custom codecs, use [`with_registered_custom_decode`](Self::with_registered_custom_decode).
     pub fn with_decode(mut self, format: ImageFormat, enabled: bool) -> Self {
         match format {
             ImageFormat::Custom(def) => {
@@ -232,6 +281,8 @@ impl AllowedFormats {
                     } else {
                         self.custom_decode &= !bit;
                     }
+                } else if !enabled {
+                    registered_set(&mut self.registered_decode, def.name, false);
                 }
             }
             _ => {
@@ -246,45 +297,92 @@ impl AllowedFormats {
     }
 
     /// Enable or disable encoding for a format.
+    ///
+    /// For `ImageFormat::Custom(def)`, toggles compiled-in custom encode formats
+    /// by `def.name`. For caller-provided external custom codecs, use
+    /// [`with_registered_custom_encode`](Self::with_registered_custom_encode).
     pub fn with_encode(mut self, format: ImageFormat, enabled: bool) -> Self {
-        if enabled {
-            self.encode.insert(format);
-        } else {
-            self.encode.remove(format);
+        match format {
+            ImageFormat::Custom(def) => {
+                if let Some(bit) = custom_encode_bit(def.name) {
+                    if enabled {
+                        self.custom_encode |= bit;
+                    } else {
+                        self.custom_encode &= !bit;
+                    }
+                } else if !enabled {
+                    registered_set(&mut self.registered_encode, def.name, false);
+                }
+            }
+            _ => {
+                if enabled {
+                    self.encode.insert(format);
+                } else {
+                    self.encode.remove(format);
+                }
+            }
         }
         self
     }
 
-    /// Is this format compiled in AND enabled for decoding?
-    ///
-    /// `ImageFormat::Custom(def)` is gated by `def.name` against the
-    /// compiled-in + enabled Custom decode set (RAW/DNG/PDF) — same
-    /// authority as any named format, no bypass. An unrecognized Custom
-    /// name always returns `false`.
+    /// Register and enable (or disable) a caller-provided custom decode format
+    /// (for example, paired with `DecodeRequest::with_custom_decoder`).
+    pub fn with_registered_custom_decode(
+        mut self,
+        def: &'static zencodec::advanced::ImageFormatDefinition,
+        enabled: bool,
+    ) -> Self {
+        registered_set(&mut self.registered_decode, def.name, enabled);
+        self
+    }
+
+    /// Register and enable (or disable) a caller-provided custom encode format
+    /// (for example, paired with `EncodeRequest::with_custom_encoder`).
+    pub fn with_registered_custom_encode(
+        mut self,
+        def: &'static zencodec::advanced::ImageFormatDefinition,
+        enabled: bool,
+    ) -> Self {
+        registered_set(&mut self.registered_encode, def.name, enabled);
+        self
+    }
+
+    /// Is this format compiled in (or explicitly registered) AND enabled for decoding?
     pub fn can_decode(&self, format: ImageFormat) -> bool {
         match format {
-            ImageFormat::Custom(def) => custom_decode_bit(def.name).is_some_and(|bit| {
-                (self.custom_decode & bit) != 0 && Self::custom_decode_compiled(bit)
-            }),
+            ImageFormat::Custom(def) => {
+                let compiled_ok = custom_decode_bit(def.name).is_some_and(|bit| {
+                    (self.custom_decode & bit) != 0 && Self::custom_decode_compiled(bit)
+                });
+                compiled_ok || registered_contains(&self.registered_decode, def.name)
+            }
             _ => self.decode.contains(format) && COMPILED_DECODE.contains(format),
         }
     }
 
     /// Whether a `custom_decode_bit` value is in the compiled-in set.
-    ///
-    /// Split out so the `allow` below is scoped tightly: with both
-    /// `raw-decode`, `pdf-decode` and `svg` off, `COMPILED_CUSTOM_DECODE` legitimately
-    /// resolves to `0` and clippy's `bad_bit_mask` (correctly) notices the
-    /// check can never be true in that configuration -- which is the right
-    /// behavior (nothing Custom is compiled in, so nothing can match), not a bug.
     #[allow(clippy::bad_bit_mask)]
     const fn custom_decode_compiled(bit: u16) -> bool {
         (COMPILED_CUSTOM_DECODE & bit) != 0
     }
 
-    /// Is this format compiled in AND enabled for encoding?
+    /// Whether a `custom_encode_bit` value is in the compiled-in set.
+    #[allow(clippy::bad_bit_mask)]
+    const fn custom_encode_compiled(bit: u16) -> bool {
+        (COMPILED_CUSTOM_ENCODE & bit) != 0
+    }
+
+    /// Is this format compiled in (or explicitly registered) AND enabled for encoding?
     pub fn can_encode(&self, format: ImageFormat) -> bool {
-        self.encode.contains(format) && COMPILED_ENCODE.contains(format)
+        match format {
+            ImageFormat::Custom(def) => {
+                let compiled_ok = custom_encode_bit(def.name).is_some_and(|bit| {
+                    (self.custom_encode & bit) != 0 && Self::custom_encode_compiled(bit)
+                });
+                compiled_ok || registered_contains(&self.registered_encode, def.name)
+            }
+            _ => self.encode.contains(format) && COMPILED_ENCODE.contains(format),
+        }
     }
 
     /// Formats that are both compiled in and enabled for decoding.

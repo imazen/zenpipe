@@ -200,7 +200,7 @@ impl EncodeConfig {
     ///     ..Default::default()
     /// };
     /// let intent = config.resolve_quality();
-    /// assert_eq!(intent.jpeg_quality(), 97); // DPR 1.0 boosts "high" (91) to ~97
+    /// assert!((intent.quality - 97.0).abs() < 0.01); // DPR 1.0 boosts "high" (91) to ~97
     /// assert!(!intent.lossless);
     /// ```
     pub fn resolve_quality(&self) -> QualityIntent {
@@ -288,8 +288,8 @@ mod tests {
             ..Default::default()
         };
         let intent = config.resolve_quality();
-        // Good profile generic quality = 73.0, JPEG table maps 73 -> 73.
-        assert_eq!(intent.jpeg_quality(), 73);
+        // Good profile generic quality = 73.0.
+        assert!((intent.quality - 73.0).abs() < 0.01);
         assert!(!intent.lossless);
     }
 
@@ -302,8 +302,8 @@ mod tests {
             ..Default::default()
         };
         let intent = config.resolve_quality();
-        // Good (73) with DPR 1.0 -> quality ~91 -> JPEG ~91
-        assert_eq!(intent.jpeg_quality(), 91);
+        // Good (73) with DPR 1.0 -> quality ~91
+        assert!((intent.quality - 91.0).abs() < 0.01);
     }
 
     #[test]
@@ -315,12 +315,11 @@ mod tests {
             ..Default::default()
         };
         let intent = config.resolve_quality();
-        // Good (73) with DPR 6.0 -> quality ~46 -> JPEG ~46
-        // (interpolated between anchors 34->34 and 55->57)
-        let jpeg_q = intent.jpeg_quality();
+        // Good (73) with DPR 6.0 -> quality ~46
         assert!(
-            jpeg_q < 60,
-            "DPR 6.0 should lower JPEG quality below 60, got {jpeg_q}"
+            intent.quality < 60.0,
+            "DPR 6.0 should lower generic quality below 60, got {}",
+            intent.quality
         );
     }
 
@@ -366,24 +365,8 @@ mod tests {
         let config = EncodeConfig::default();
         let intent = config.resolve_quality();
         // Default profile is Good (73), DPR 1.0 boosts -> ~91.
-        assert_eq!(intent.jpeg_quality(), 91);
+        assert!((intent.quality - 91.0).abs() < 0.01);
         assert!(!intent.lossless);
-    }
-
-    #[test]
-    fn resolve_quality_per_codec_calibration() {
-        // Verify that different codecs get different values from the same profile.
-        let config = EncodeConfig {
-            quality_profile: Some("good".into()),
-            dpr: 3.0,
-            ..Default::default()
-        };
-        let intent = config.resolve_quality();
-        assert_eq!(intent.jpeg_quality(), 73);
-        // WebP has slightly different calibration: generic 73 -> WebP 76
-        assert!((intent.webp_quality() - 76.0).abs() < 0.01);
-        // JXL distance: generic 73 -> distance 2.58
-        assert!((intent.jxl_distance() - 2.58).abs() < 0.01);
     }
 
     #[test]
@@ -397,9 +380,9 @@ mod tests {
         // Lossless profile sets the flag automatically.
         assert!(intent.lossless);
         // DPR adjustment clamps quality to 5..99 range, so even lossless
-        // (generic 100) gets clamped to 99 -> JPEG 99. The lossless flag
-        // is what actually controls lossless encoding, not the quality number.
-        assert_eq!(intent.jpeg_quality(), 99);
+        // (generic 100) gets clamped to 99. The lossless flag is what
+        // actually controls lossless encoding, not the quality number.
+        assert!((intent.quality - 99.0).abs() < 0.01);
     }
 
     #[test]
@@ -411,8 +394,8 @@ mod tests {
             ..Default::default()
         };
         let intent = config.resolve_quality();
-        // High (91) with DPR 1.0 -> quality ~97 -> JPEG 97
-        assert_eq!(intent.jpeg_quality(), 97);
+        // High (91) with DPR 1.0 -> quality ~97
+        assert!((intent.quality - 97.0).abs() < 0.01);
         assert!(!intent.lossless);
     }
 }
