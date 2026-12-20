@@ -158,8 +158,8 @@ pub canonical::runtime::OutputArtifact::report: zencodecs::engine::types::RouteR
 pub canonical::runtime::OutputArtifact::slot: canonical::graph::SlotName
 pub canonical::runtime::OutputArtifact::video_codec: core::option::Option<alloc::string::String>
 pub canonical::runtime::OutputArtifact::width: u32
-pub const fn canonical::runtime::PipelineRuntime::engine(&self) -> &alloc::rcs::arc::Arc<zencodecs::engine::types::Engine> [also: (root)]
-pub fn canonical::runtime::PipelineRuntime::new(alloc::rcs::arc::Arc<zencodecs::engine::types::Engine>, canonical::runtime::HostServices) -> Self
+pub const fn canonical::runtime::PipelineRuntime::engine(&self) -> &alloc::sync::Arc<zencodecs::engine::types::Engine> [also: (root)]
+pub fn canonical::runtime::PipelineRuntime::new(alloc::sync::Arc<zencodecs::engine::types::Engine>, canonical::runtime::HostServices) -> Self
 pub fn canonical::runtime::PipelineRuntime::prepare<'io>(&self, &canonical::graph::CanonicalJob, canonical::runtime::Bindings<'io>) -> PipeResult<canonical::runtime::PreparedJob<'io>>
 pub const fn canonical::runtime::PipelineRuntime::services(&self) -> &canonical::runtime::HostServices [also: (root)]
 pub const fn canonical::runtime::PreparedJob<'io>::admission(&self) -> &canonical::runtime::AdmissionReport [also: (root)]
@@ -209,7 +209,7 @@ pub canonical::OutputArtifact::slot: canonical::graph::SlotName
 pub canonical::OutputArtifact::video_codec: core::option::Option<alloc::string::String>
 pub canonical::OutputArtifact::width: u32
 pub struct canonical::PipelineRuntime [also: canonical::runtime]
-pub fn canonical::runtime::PipelineRuntime::new(alloc::rcs::arc::Arc<zencodecs::engine::types::Engine>, canonical::runtime::HostServices) -> Self
+pub fn canonical::runtime::PipelineRuntime::new(alloc::sync::Arc<zencodecs::engine::types::Engine>, canonical::runtime::HostServices) -> Self
 pub fn canonical::runtime::PipelineRuntime::prepare<'io>(&self, &canonical::graph::CanonicalJob, canonical::runtime::Bindings<'io>) -> PipeResult<canonical::runtime::PreparedJob<'io>>
 pub struct canonical::PreparedJob<'io> [also: canonical::runtime]
 pub fn canonical::runtime::PreparedJob<'io>::run(self) -> PipeResult<canonical::runtime::JobResult>
@@ -238,18 +238,18 @@ pub codegen_csharp::CSharpOutput::files: alloc::vec::Vec<(alloc::string::String,
 pub fn codegen_csharp::generate() -> codegen_csharp::CSharpOutput
 pub graph::NodeOp::Filter(zenfilters::pipeline::Pipeline)
 pub graph::NodeOp::IccTransform
-pub graph::NodeOp::IccTransform::dst_icc: alloc::rcs::arc::Arc<[u8]>
-pub graph::NodeOp::IccTransform::src_icc: alloc::rcs::arc::Arc<[u8]>
+pub graph::NodeOp::IccTransform::dst_icc: alloc::sync::Arc<[u8]>
+pub graph::NodeOp::IccTransform::src_icc: alloc::sync::Arc<[u8]>
 pub graph::NodeOp::ToneMap(zencodecs::engine::ToneMap)
 pub fn graph::PipelineGraph::compile_traced(self, hashbrown::map::HashMap<graph::NodeId, alloc::boxed::Box<dyn Source>>, &trace::TraceConfig) -> graph::TracedPipelineResult
 pub type graph::AnalyzeBuilder = alloc::boxed::Box<(dyn core::ops::function::FnOnce(sources::MaterializedSource, core::option::Option<trace::TraceAppender>) -> PipeResult<alloc::boxed::Box<dyn Source>> + core::marker::Send)>
-pub type graph::TracedPipelineResult = PipeResult<(alloc::boxed::Box<dyn Source>, alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<trace::PipelineTrace>>)>
+pub type graph::TracedPipelineResult = PipeResult<(alloc::boxed::Box<dyn Source>, alloc::sync::Arc<std::sync::poison::mutex::Mutex<trace::PipelineTrace>>)>
 pub mod io
 pub mod io::tokio_bridge
 #[non_exhaustive] pub enum io::tokio_bridge::DriveError<E>
 pub io::tokio_bridge::DriveError::Join(tokio::runtime::task::error::JoinError)
 pub io::tokio_bridge::DriveError::Operation(E)
-pub io::tokio_bridge::DriveError::Writer(core::io::error::Error)
+pub io::tokio_bridge::DriveError::Writer(std::io::error::Error)
 pub struct io::tokio_bridge::BlockingReadAt<S>
 pub fn io::tokio_bridge::BlockingReadAt<S>::into_inner(self) -> S
 pub fn io::tokio_bridge::BlockingReadAt<S>::new(S, tokio::runtime::handle::Handle) -> Self
@@ -308,7 +308,7 @@ pub io::RowStats::strips: u64
 pub io::RowStats::strips_without_color: u64
 pub struct io::SharedBytes(_)
 pub fn io::SharedBytes::as_bytes(&self) -> &[u8]
-pub fn io::SharedBytes::new(impl core::convert::Into<alloc::rcs::arc::Arc<[u8]>>) -> Self
+pub fn io::SharedBytes::new(impl core::convert::Into<alloc::sync::Arc<[u8]>>) -> Self
 pub struct io::SourceOptions
 pub fn io::SourceOptions::new(zencodec::storage::StorageBudget) -> Self
 pub fn io::SourceOptions::with_drive(self, zencodec_io::drive::DriveOptions) -> Self
@@ -480,9 +480,9 @@ pub struct sources::ToneMapSource
 pub fn sources::ToneMapSource::new(alloc::boxed::Box<dyn Source>, zencodecs::engine::ToneMap) -> PipeResult<Self>
 pub struct sources::TracingSource
 pub fn sources::TracingSource::new(alloc::boxed::Box<dyn Source>, &trace::TraceEntry, core::option::Option<std::path::PathBuf>) -> Self
-pub fn sources::TracingSource::with_memory(self, alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<trace::MemoryLedger>>, alloc::string::String, u64, alloc::string::String) -> Self
+pub fn sources::TracingSource::with_memory(self, alloc::sync::Arc<std::sync::poison::mutex::Mutex<trace::MemoryLedger>>, alloc::string::String, u64, alloc::string::String) -> Self
 pub fn sources::TracingSource::with_strip_events(self, bool) -> Self
-pub fn sources::TracingSource::with_timing(self, alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<trace::NodeTiming>>) -> Self
+pub fn sources::TracingSource::with_timing(self, alloc::sync::Arc<std::sync::poison::mutex::Mutex<trace::NodeTiming>>) -> Self
 pub struct sources::WindowedFilterSource
 pub fn sources::WindowedFilterSource::new(alloc::boxed::Box<dyn Source>, zenfilters::pipeline::Pipeline, u32) -> PipeResult<Self>
 pub const sources::DEFAULT_OVERLAP: u32
@@ -504,11 +504,11 @@ pub fn tiles::PyramidWriter<L, S>::with_threads(self, usize) -> Self
 pub fn tiles::PyramidWriter<L, S>::without_skip_blanks(self) -> Self
 pub fn tiles::PyramidWriter<L, S>::set_image_size(&mut self, u32, u32)
 pub fn tiles::TilePyramidSink<tiles::PyramidWriter<L, S>>::with_pyramid_writer(u32, u32, zenpixels::color::PixelFormat, tiles::TilePyramidConfig, tiles::PyramidWriter<L, S>) -> PipeResult<Self>
-pub struct tiles::ZipStore<W: core::io::write::Write + core::marker::Send>
+pub struct tiles::ZipStore<W: std::io::Write + core::marker::Send>
 pub fn tiles::ZipStore<W>::entry_count(&self) -> usize
 pub fn tiles::ZipStore<W>::into_inner(self) -> PipeResult<W>
 pub fn tiles::ZipStore<W>::new(W) -> Self
-pub type tiles::TileEncoder = alloc::rcs::arc::Arc<(dyn core::ops::function::Fn(tiles::TileRef<'_>) -> PipeResult<alloc::vec::Vec<u8>> + core::marker::Send + core::marker::Sync)>
+pub type tiles::TileEncoder = alloc::sync::Arc<(dyn core::ops::function::Fn(tiles::TileRef<'_>) -> PipeResult<alloc::vec::Vec<u8>> + core::marker::Send + core::marker::Sync)>
 pub mod trace
 pub enum trace::ExecutionPhase
 pub trace::ExecutionPhase::Compilation
@@ -591,7 +591,7 @@ pub struct trace::PipelineTrace
 pub trace::PipelineTrace::compile_duration: core::option::Option<core::time::Duration>
 pub trace::PipelineTrace::edges: alloc::vec::Vec<trace::DagSnapshotEdge>
 pub trace::PipelineTrace::entries: alloc::vec::Vec<trace::TraceEntry>
-pub trace::PipelineTrace::memory: core::option::Option<alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<trace::MemoryLedger>>>
+pub trace::PipelineTrace::memory: core::option::Option<alloc::sync::Arc<std::sync::poison::mutex::Mutex<trace::MemoryLedger>>>
 pub fn trace::PipelineTrace::implicit_count(&self) -> usize
 pub fn trace::PipelineTrace::is_empty(&self) -> bool
 pub fn trace::PipelineTrace::len(&self) -> usize
@@ -623,7 +623,7 @@ pub trace::StripEvent::rows: u32
 pub trace::StripEvent::strip_num: u32
 pub struct trace::TraceAppender
 pub fn trace::TraceAppender::add_note(&self, alloc::string::String)
-pub fn trace::TraceAppender::new(alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<trace::PipelineTrace>>) -> Self
+pub fn trace::TraceAppender::new(alloc::sync::Arc<std::sync::poison::mutex::Mutex<trace::PipelineTrace>>) -> Self
 pub fn trace::TraceAppender::push_entry(&self, trace::TraceEntry)
 pub fn trace::TraceAppender::push_sub_node(&self, &str, alloc::string::String, &dyn Source)
 pub struct trace::TraceConfig
@@ -656,13 +656,13 @@ pub trace::TraceEntry::origin: core::option::Option<alloc::string::String>
 pub trace::TraceEntry::output_format: zenpixels::color::PixelFormat
 pub trace::TraceEntry::output_height: u32
 pub trace::TraceEntry::output_width: u32
-pub trace::TraceEntry::timing: core::option::Option<alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<trace::NodeTiming>>>
+pub trace::TraceEntry::timing: core::option::Option<alloc::sync::Arc<std::sync::poison::mutex::Mutex<trace::NodeTiming>>>
 pub trace::TraceEntry::trace_order: usize
 pub fn trace::TraceEntry::alpha_changed(&self) -> bool
 pub fn trace::TraceEntry::dims_changed(&self) -> bool
 pub fn trace::TraceEntry::format_changed(&self) -> bool
 pub struct trace::Tracer
-pub fn trace::Tracer::active(alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<trace::PipelineTrace>>, bool) -> Self
+pub fn trace::Tracer::active(alloc::sync::Arc<std::sync::poison::mutex::Mutex<trace::PipelineTrace>>, bool) -> Self
 pub fn trace::Tracer::appender(&self) -> core::option::Option<trace::TraceAppender>
 pub fn trace::Tracer::ensure_format(&self, alloc::boxed::Box<dyn Source>, zenpixels::color::PixelFormat, &str) -> PipeResult<alloc::boxed::Box<dyn Source>>
 pub fn trace::Tracer::inactive() -> Self
@@ -1029,7 +1029,7 @@ io::DecodeStats: Clone, Copy, Debug, Default, Eq, PartialEq
 io::PipelineRows<S>: zencodec_io::row_encode::Source
 io::Refusal: Clone, Copy, Debug, Display, Eq, Error, PartialEq
 io::RowStats: Clone, Copy, Debug, Default, Eq, PartialEq
-io::SharedBytes: Clone, Debug, From<alloc::rcs::arc::Arc<[u8]>>, From<alloc::vec::Vec<u8>>, zencodec::source::ReadAt
+io::SharedBytes: Clone, Debug, From<alloc::sync::Arc<[u8]>>, From<alloc::vec::Vec<u8>>, zencodec::source::ReadAt
 io::SourceOptions: Clone
 io::tokio_bridge::BlockingReadAt<S>: zencodec::source::ReadAt
 io::tokio_bridge::ChannelWriter: Write

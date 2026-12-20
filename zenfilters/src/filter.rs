@@ -61,6 +61,14 @@ pub trait Filter: Send + Sync {
         0
     }
 
+    /// Output `(width, height)` produced by this filter for the given input dimensions.
+    ///
+    /// Defaults to `(width, height)`. Overridden by dimension-changing geometric
+    /// filters such as [`crate::filters::Rotate`] (cardinal 90°/270° and `RotateMode::Crop`).
+    fn output_dimensions(&self, width: u32, height: u32) -> (u32, u32) {
+        (width, height)
+    }
+
     /// Compatibility tag for conflict detection.
     ///
     /// Used by [`filter_compat::validate_pipeline`] to check for mutually

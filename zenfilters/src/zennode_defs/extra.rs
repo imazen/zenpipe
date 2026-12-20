@@ -613,7 +613,6 @@ impl Default for ToneEqualizerDef {
 /// Default mode is **Crop** — cropped to the largest clean rectangle.
 /// Use Deskew for documents (white fill, full frame) or Fill for
 /// custom backgrounds.
-#[cfg(feature = "experimental")]
 #[derive(Node, Clone, Debug, Default)]
 #[node(id = "zenfilters.rotate", group = Geometry, role = Filter)]
 #[node(label = "Rotate")]
@@ -639,7 +638,6 @@ pub struct RotateDef {
 /// For advanced use: affine transforms (rotation + scale + shear) and
 /// perspective correction (homography). Most users should prefer the
 /// Rotate or Deskew nodes for rotation.
-#[cfg(feature = "experimental")]
 #[derive(Node, Clone, Debug)]
 #[node(id = "zenfilters.warp", group = Geometry, role = Filter)]
 #[node(label = "Warp")]
@@ -664,7 +662,6 @@ pub struct WarpDef {
     pub interpolation: i32,
 }
 
-#[cfg(feature = "experimental")]
 impl Default for WarpDef {
     fn default() -> Self {
         Self {

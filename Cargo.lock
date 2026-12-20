@@ -1170,7 +1170,7 @@ checksum = "9ae2e3b09ea1cc45c994a405e4d4154901d4caa867d3e1be3a02be641f62fefa"
 dependencies = [
  "bytemuck",
  "foldhash",
- "hashbrown 0.17.2",
+ "hashbrown",
  "log",
  "peniko",
  "png",
@@ -1221,21 +1221,12 @@ dependencies = [
 
 [[package]]
 name = "hashbrown"
-version = "0.16.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "841d1cc9bed7f9236f321df977030373f4a4163ae1a7dbfe1a51a2c1a51d9100"
-dependencies = [
- "allocator-api2",
- "equivalent",
- "foldhash",
-]
-
-[[package]]
-name = "hashbrown"
 version = "0.17.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
 dependencies = [
+ "allocator-api2",
+ "equivalent",
  "foldhash",
 ]
 
@@ -1689,7 +1680,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "07aa2048142242915a31d35844fb311e0e53fcca590c3a0a40dcf1b841fa09eb"
 dependencies = [
  "equivalent",
- "hashbrown 0.17.2",
+ "hashbrown",
 ]
 
 [[package]]
@@ -1763,7 +1754,7 @@ dependencies = [
  "brotli 9.1.5",
  "bytemuck",
  "enough",
- "hashbrown 0.17.2",
+ "hashbrown",
  "imgref",
  "jxl-encoder-macros",
  "jxl-encoder-simd",
@@ -3775,7 +3766,7 @@ dependencies = [
  "fearless_simd",
  "fearless_simd_macros",
  "glifo",
- "hashbrown 0.17.2",
+ "hashbrown",
  "png",
  "vello_common",
 ]
@@ -4904,7 +4895,7 @@ dependencies = [
  "codec-corpus",
  "enough",
  "fast-ssim2",
- "hashbrown 0.16.1",
+ "hashbrown",
  "imageflow_riapi",
  "imageflow_types",
  "imgref",
@@ -4964,7 +4955,7 @@ name = "zenpipe-io-check"
 version = "0.0.0"
 dependencies = [
  "enough",
- "hashbrown 0.16.1",
+ "hashbrown",
  "jpeg-decoder",
  "png",
  "tokio",
@@ -5400,7 +5391,7 @@ dependencies = [
  "byteorder-lite",
  "enough",
  "garb",
- "hashbrown 0.17.2",
+ "hashbrown",
  "how-far",
  "libm",
  "linear-srgb 0.7.1",

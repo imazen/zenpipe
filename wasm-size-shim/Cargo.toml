@@ -26,7 +26,7 @@ zenblend = { version = "0.1.2", default-features = false }
 zenfilters = { path = "../zenfilters" }
 zencodec = { version = ">=0.2.0, <0.4.0" }
 zenpixels = { version = ">=0.6.0, <0.7.0" }
-hashbrown = "0.16"
+hashbrown = "0.17.2"
 rgb = "0.8"
 bytemuck = { version = "1", features = ["derive"] }
 imgref = "1"

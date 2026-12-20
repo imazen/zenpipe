@@ -64,12 +64,8 @@ pub fn register_all(registry: &mut NodeRegistry) {
     registry.register(&LOCAL_TONE_MAP_DEF_NODE);
     registry.register(&MEDIAN_BLUR_DEF_NODE);
     registry.register(&TONE_EQUALIZER_DEF_NODE);
-    #[cfg(feature = "experimental")]
-    {
-        registry.register(&ROTATE_DEF_NODE);
-
-        registry.register(&WARP_DEF_NODE);
-    }
+    registry.register(&ROTATE_DEF_NODE);
+    registry.register(&WARP_DEF_NODE);
 }
 
 /// All zenfilters node definitions.
@@ -127,8 +123,7 @@ pub static ALL: &[&dyn NodeDef] = &[
     &TONE_EQUALIZER_DEF_NODE,
 ];
 
-/// Geometry node definitions (requires `experimental` feature).
-#[cfg(feature = "experimental")]
+/// Geometry node definitions.
 pub static GEOMETRY: &[&dyn NodeDef] = &[&ROTATE_DEF_NODE, &WARP_DEF_NODE];
 
 // ═══════════════════════════════════════════════════════════════════
@@ -427,8 +422,7 @@ pub fn node_to_filter(
                 },
             }))
         }
-        // Geometry (experimental)
-        #[cfg(feature = "experimental")]
+        // Geometry
         "zenfilters.rotate" => {
             let angle = f32_param(node, "angle");
             let mode = match node
@@ -449,7 +443,6 @@ pub fn node_to_filter(
                 mode,
             }))
         }
-        #[cfg(feature = "experimental")]
         "zenfilters.warp" => {
             let matrix = match node.get_param("matrix") {
                 Some(ParamValue::F32Array(arr)) if arr.len() == 9 => {

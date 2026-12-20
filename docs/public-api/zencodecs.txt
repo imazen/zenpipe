@@ -6,7 +6,7 @@
 # impls omitted; re-export duplicates annotated `[also: path]`.
 # DO NOT EDIT BY HAND — commit regenerated changes with the code.
 #
-# files: zencodecs.txt 1818 lines (supported surface) | zencodecs.features.txt 312 added (features: all,jp2-decode,metadata,tonemap,checked-transcode-async) | zencodecs.internal.txt 74 lines (74 hidden + 0 excluded-feature)
+# files: zencodecs.txt 1818 lines (supported surface) | zencodecs.features.txt 312 added (features: all,jp2-decode,metadata,tonemap,checked-transcode-async) | zencodecs.internal.txt 100 lines (100 hidden + 0 excluded-feature)
 
 ## summary
 #
@@ -418,7 +418,7 @@ pub fn engine::Engine::resolve_run(&self, &engine::Run<'_>) -> engine::EngineRes
 pub const fn engine::Engine::routing(&self) -> &routing::Routing [also: (root)]
 pub fn engine::Engine::with_color_services(self, zenpixels_convert::cms::ColorServices) -> Self
 pub fn engine::Engine::with_limits(self, zencodec::limits::ResourceLimits) -> engine::EngineResult<Self>
-pub fn engine::Engine::with_metric_scorer(self, alloc::rcs::arc::Arc<dyn engine::MetricScorer>, core::num::nonzero::NonZeroU32) -> engine::EngineResult<Self>
+pub fn engine::Engine::with_metric_scorer(self, alloc::sync::Arc<dyn engine::MetricScorer>, core::num::nonzero::NonZeroU32) -> engine::EngineResult<Self>
 pub fn engine::Engine::with_routing(self, routing::Routing) -> Self
 pub fn engine::Engine::with_storage_limits(self, usize, usize) -> engine::EngineResult<Self>
 pub fn engine::Engine::transcode(&self, &engine::OutputIntent, &[u8], &engine::Run<'_>) -> engine::EngineResult<engine::Completion<engine::Encoded>>
@@ -515,7 +515,7 @@ pub const fn engine::ProbedInput<'io>::bytes(&self) -> &'io [u8] [also: (root)]
 pub fn engine::ProbedInput<'io>::inspection(&self) -> &engine::Inspection
 pub engine::RegisteredMetricInfo::max_attempts: core::num::nonzero::NonZeroU32
 pub engine::RegisteredMetricInfo::metric: engine::Metric
-pub engine::RegisteredMetricInfo::scorer: &'a alloc::rcs::arc::Arc<dyn engine::MetricScorer>
+pub engine::RegisteredMetricInfo::scorer: &'a alloc::sync::Arc<dyn engine::MetricScorer>
 pub engine::RouteReport::aim_estimated_quality: core::option::Option<f32>
 pub engine::RouteReport::aim_metric: core::option::Option<engine::Metric>
 pub engine::RouteReport::aim_revision: core::option::Option<alloc::string::String>
@@ -1387,7 +1387,7 @@ pub fn engine::Engine::registered_metric_scorers(&self) -> impl core::iter::trai
 pub fn engine::Engine::resolve_run(&self, &engine::Run<'_>) -> engine::EngineResult<engine::EffectiveRun>
 pub fn engine::Engine::with_color_services(self, zenpixels_convert::cms::ColorServices) -> Self
 pub fn engine::Engine::with_limits(self, zencodec::limits::ResourceLimits) -> engine::EngineResult<Self>
-pub fn engine::Engine::with_metric_scorer(self, alloc::rcs::arc::Arc<dyn engine::MetricScorer>, core::num::nonzero::NonZeroU32) -> engine::EngineResult<Self>
+pub fn engine::Engine::with_metric_scorer(self, alloc::sync::Arc<dyn engine::MetricScorer>, core::num::nonzero::NonZeroU32) -> engine::EngineResult<Self>
 pub fn engine::Engine::with_routing(self, routing::Routing) -> Self
 pub fn engine::Engine::with_storage_limits(self, usize, usize) -> engine::EngineResult<Self>
 pub fn engine::Engine::transcode(&self, &engine::OutputIntent, &[u8], &engine::Run<'_>) -> engine::EngineResult<engine::Completion<engine::Encoded>>
@@ -1546,7 +1546,7 @@ pub fn quality::QualityIntent::with_lossless(self, bool) -> Self
 pub struct RegisteredMetricInfo<'a> [also: engine]
 pub RegisteredMetricInfo::max_attempts: core::num::nonzero::NonZeroU32
 pub RegisteredMetricInfo::metric: engine::Metric
-pub RegisteredMetricInfo::scorer: &'a alloc::rcs::arc::Arc<dyn engine::MetricScorer>
+pub RegisteredMetricInfo::scorer: &'a alloc::sync::Arc<dyn engine::MetricScorer>
 pub struct RouteReport [also: engine]
 pub RouteReport::aim_estimated_quality: core::option::Option<f32>
 pub RouteReport::aim_metric: core::option::Option<engine::Metric>

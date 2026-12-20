@@ -69,7 +69,6 @@ mod tone_curve;
 mod tone_equalizer;
 mod vibrance;
 mod vignette;
-#[cfg(feature = "experimental")]
 mod warp;
 #[cfg(feature = "experimental")]
 #[allow(dead_code)]
@@ -151,7 +150,6 @@ pub use tone_curve::ToneCurve;
 pub use tone_equalizer::ToneEqualizer;
 pub use vibrance::Vibrance;
 pub use vignette::Vignette;
-#[cfg(feature = "experimental")]
 pub use warp::{PolarWarp, Rotate, RotateMode, Warp, WarpBackground, WarpInterpolation};
 pub use white_point::WhitePoint;
 pub use whites_blacks::WhitesBlacks;

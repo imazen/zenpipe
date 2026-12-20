@@ -10,6 +10,7 @@ import { initRegionDrag, initPinchZoom, initScrollZoom, updateRegionSelector } f
 import { scheduleRender, scheduleDetailOnly } from './render.js';
 import { buildPresetStrip, setActivePreset } from './presets.js';
 import { initDisplayPanel, resetDisplayState } from './display-panel.js';
+import { initMobileView } from './mobile-view.js';
 import { initExportModal } from './export-modal.js';
 import { initHistory, pushState } from './history.js';
 import { initCompare, invalidateOriginal } from './compare.js';
@@ -73,6 +74,15 @@ function resetAllSliders() {
   $('preset-intensity').value = 1;
   $('preset-intensity-val').textContent = '1.00';
   resetDisplayState();
+  state.geometry = {
+    crop: { mode: 'none' },
+    aspect_ratio: null,
+    rotation: { mode: 'none' },
+    flip_h: false,
+    flip_v: false,
+    orientation: 'none',
+    padding: { top: 0, right: 0, bottom: 0, left: 0, bg_color: '#ffffff' },
+  };
   pushState();
   scheduleRender();
 }
@@ -160,6 +170,7 @@ $('crop-toggle').addEventListener('click', () => {
   buildPresetStrip();
   initDisplayPanel();
   await loadSchemaAndBuildUI();
+  initMobileView();
   initCompare();
   initUserPresets();
   initHistory(() => {

@@ -244,6 +244,7 @@ export function initDisplayPanel() {
     }
     try {
       const res = await sendToWorker('canonical_json', {
+        geometry: state.geometry,
         display: state.display,
         policy: buildExportPolicyPayload(),
       });

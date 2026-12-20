@@ -481,6 +481,50 @@ impl Pipeline {
     /// filters. No progress phases are planned here. `None` uses the same pixel
     /// path without adding per-call cancellation. Cancellation retains its
     /// [`enough::StopReason`] and may leave a partially written destination.
+    /// Compute output `(width, height)` after applying all filters in sequence.
+    #[must_use]
+    pub fn output_dimensions(&self, width: u32, height: u32) -> (u32, u32) {
+        let (mut w, mut h) = (width, height);
+        for f in &self.filters {
+            (w, h) = f.output_dimensions(w, h);
+        }
+        (w, h)
+    }
+
+    /// Whether any filter in this pipeline changes image dimensions for `(width, height)`.
+    #[must_use]
+    pub fn changes_dimensions(&self, width: u32, height: u32) -> bool {
+        self.output_dimensions(width, height) != (width, height)
+    }
+
+    /// Apply the pipeline to a full frame, allocating an output buffer sized to
+    /// [`Self::output_dimensions`]. Safe for dimension-changing filters such as
+    /// [`crate::filters::Rotate`] (`RotateMode::Crop` or 90°/270°).
+    #[track_caller]
+    pub fn apply_resizing(
+        &self,
+        src: &[f32],
+        width: u32,
+        height: u32,
+        channels: u32,
+        ctx: &mut FilterContext,
+        pulse: Option<&dyn how_far::Pulse>,
+    ) -> Result<(alloc::vec::Vec<f32>, u32, u32), At<PipelineError>> {
+        let (out_w, out_h) = self.output_dimensions(width, height);
+        let out_n = (out_w as usize)
+            .checked_mul(out_h as usize)
+            .and_then(|p| p.checked_mul(channels as usize))
+            .ok_or_else(|| {
+                at!(PipelineError::BufferSize {
+                    expected: usize::MAX,
+                    actual: 0,
+                })
+            })?;
+        let mut dst = alloc::vec![0.0_f32; out_n];
+        self.apply_with_pulse(src, &mut dst, width, height, channels, ctx, pulse)?;
+        Ok((dst, out_w, out_h))
+    }
+
     #[track_caller]
     pub fn apply_with_pulse(
         &self,
@@ -495,26 +539,24 @@ impl Pipeline {
         let stop = pulse.unwrap_or(&how_far::NoPulse);
         stop.check().map_err(|r| at!(PipelineError::Cancelled(r)))?;
         ctx.invalidate_analysis();
-        let n = (width as usize) * (height as usize) * (channels as usize);
-        if src.len() < n {
+        let in_n = (width as usize) * (height as usize) * (channels as usize);
+        if src.len() < in_n {
             return Err(at!(PipelineError::BufferSize {
-                expected: n,
+                expected: in_n,
                 actual: src.len(),
             }));
         }
-        if dst.len() < n {
+        let (out_w, out_h) = self.output_dimensions(width, height);
+        let out_n = (out_w as usize) * (out_h as usize) * (channels as usize);
+        if dst.len() < out_n {
             return Err(at!(PipelineError::BufferSize {
-                expected: n,
+                expected: out_n,
                 actual: dst.len(),
             }));
         }
 
-        // Neighborhood filters need full-frame access for correct output.
-        // Per-pixel filters use L3-cache-friendly strips (no halo needed).
-        // Halo-based stripping for neighborhood filters is possible but
-        // benchmarks show 4x slower than full-frame due to redundant
-        // re-filtering of overlapping rows.
-        if self.has_neighborhood_filter() {
+        // Neighborhood or dimension-changing filters need full-frame access for correct output.
+        if self.has_neighborhood_filter() || (out_w, out_h) != (width, height) {
             return self.apply_full_frame(src, dst, width, height, channels, ctx, stop);
         }
 
@@ -537,9 +579,19 @@ impl Pipeline {
         ctx: &mut FilterContext,
         stop: &dyn how_far::Pulse,
     ) -> Result<(), At<PipelineError>> {
-        let row_elems = (width as usize) * (channels as usize);
+        let src_row_elems = (width as usize) * (channels as usize);
+        let (out_w, _) = self.output_dimensions(width, height);
+        let dst_row_elems = (out_w as usize) * (channels as usize);
         self.apply_full_frame_strided(
-            src, row_elems, dst, row_elems, width, height, channels, ctx, stop,
+            src,
+            src_row_elems,
+            dst,
+            dst_row_elems,
+            width,
+            height,
+            channels,
+            ctx,
+            stop,
         )
     }
 
@@ -610,24 +662,30 @@ impl Pipeline {
         // Apply all neighborhood and point filters directly on the full-frame planar buffers.
         self.apply_planar_with_pulse(&mut planes, ctx, Some(stop))?;
 
-        // Gather directly from planar Oklab buffers into strided destination rows.
-        for y in 0..height as usize {
+        // Gather directly from planar Oklab buffers into strided destination rows using
+        // the post-filter dimensions (handles dimension-changing filters like Rotate).
+        let out_w = planes.width as usize;
+        let out_h = planes.height as usize;
+        let out_row_elems = out_w * ch;
+        let effective_dst_stride = dst_stride_elems.max(out_row_elems);
+        for y in 0..out_h {
             if y & 63 == 0 {
                 stop.check().map_err(|r| at!(PipelineError::Cancelled(r)))?;
             }
-            let dst_row = &mut dst[y * dst_stride_elems..y * dst_stride_elems + row_elems];
-            let plane_off = y * w;
+            let dst_row =
+                &mut dst[y * effective_dst_stride..y * effective_dst_stride + out_row_elems];
+            let plane_off = y * out_w;
             if is_passthrough {
-                for i in 0..w {
+                for i in 0..out_w {
                     dst_row[i * ch] = planes.l[plane_off + i];
                     dst_row[i * ch + 1] = planes.a[plane_off + i];
                     dst_row[i * ch + 2] = planes.b[plane_off + i];
                 }
             } else {
                 crate::simd::gather_oklab(
-                    &planes.l[plane_off..plane_off + w],
-                    &planes.a[plane_off..plane_off + w],
-                    &planes.b[plane_off..plane_off + w],
+                    &planes.l[plane_off..plane_off + out_w],
+                    &planes.a[plane_off..plane_off + out_w],
+                    &planes.b[plane_off..plane_off + out_w],
                     dst_row,
                     channels,
                     &self.m1_inv,
@@ -637,7 +695,7 @@ impl Pipeline {
             if ch == 4
                 && let Some(ref alpha) = planes.alpha
             {
-                for i in 0..w {
+                for i in 0..out_w {
                     dst_row[i * ch + 3] = alpha[plane_off + i];
                 }
             }
@@ -805,6 +863,31 @@ mod tests {
             max_err = max_err.max((src[i] - dst[i]).abs());
         }
         assert!(max_err < 1e-3, "empty pipeline max error: {max_err}");
+    }
+
+    #[test]
+    fn rotate_resizing_pipeline_crops_and_rotates_without_panic() {
+        let mut p_crop = Pipeline::new(PipelineConfig::default()).unwrap();
+        p_crop.push(alloc::boxed::Box::new(crate::filters::Rotate::new(7.5)));
+        assert!(p_crop.changes_dimensions(120, 80));
+        let (cw, ch) = p_crop.output_dimensions(120, 80);
+        assert!(cw < 120 && ch < 80);
+        let src = alloc::vec![0.4f32; 120 * 80 * 4];
+        let mut ctx = FilterContext::new();
+        let (out, ow, oh) = p_crop
+            .apply_resizing(&src, 120, 80, 4, &mut ctx, None)
+            .unwrap();
+        assert_eq!((ow, oh), (cw, ch));
+        assert_eq!(out.len(), (ow * oh * 4) as usize);
+
+        let mut p_90 = Pipeline::new(PipelineConfig::default()).unwrap();
+        p_90.push(alloc::boxed::Box::new(crate::filters::Rotate::new(90.0)));
+        assert_eq!(p_90.output_dimensions(120, 80), (80, 120));
+        let (out90, ow90, oh90) = p_90
+            .apply_resizing(&src, 120, 80, 4, &mut ctx, None)
+            .unwrap();
+        assert_eq!((ow90, oh90), (80, 120));
+        assert_eq!(out90.len(), 80 * 120 * 4);
     }
 
     #[test]

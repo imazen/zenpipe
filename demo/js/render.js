@@ -62,6 +62,7 @@ export async function renderOverview() {
       maxDim: OVERVIEW_MAX,
       film_preset: state.filmPreset,
       film_preset_intensity: state.filmPresetIntensity,
+      geometry: state.geometry,
       display: state.display,
       gen,
     });
@@ -111,6 +112,7 @@ export async function renderDetail() {
       maxDim: DETAIL_MAX,
       film_preset: state.filmPreset,
       film_preset_intensity: state.filmPresetIntensity,
+      geometry: state.geometry,
       display: state.display,
       gen,
     });
@@ -119,6 +121,7 @@ export async function renderDetail() {
       return;
     }
     const { canvas, ctx, colorSpace } = getColorManagedContext('detail-canvas');
+    canvas.style.transform = '';
     canvas.width = result.width;
     canvas.height = result.height;
 

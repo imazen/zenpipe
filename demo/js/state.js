@@ -36,6 +36,15 @@ export const state = {
     has_exif: false,
     has_xmp: false,
   },
+  geometry: {
+    crop: { mode: 'none' },
+    aspect_ratio: null,
+    rotation: { mode: 'none' },
+    flip_h: false,
+    flip_v: false,
+    orientation: 'none',
+    padding: { top: 0, right: 0, bottom: 0, left: 0, bg_color: '#ffffff' },
+  },
   display: {
     method: 'auto',
     exposure_ev: 0.0,

@@ -9,43 +9,70 @@
 
 ## summary
 #
-#   inherent methods                           23
+#   inherent methods                           49
 #   trait roster entries (type × trait)        51
 #
 # per-module pub lines:
-#   (root)                            2
-#   checked_transcode                 1
+#   (root)                            3
+#   checked_transcode                 2
 #   codec_id                          1
-#   engine                           13
-#   intent                            1
+#   engine                           33
+#   intent                            2
 #   routing                           4
-#   transcode                         1
+#   speed                             1
+#   transcode                         3
 
-## items (23 lines)
+## items (49 lines)
 
 pub fn AnimationRefusal::assert_fields_are_eq(&self)
 pub fn FormatSet::assert_fields_are_eq(&self)
+pub fn ToneMapPolicy::assert_fields_are_eq(&self)
 pub fn checked_transcode::Refusal::assert_fields_are_eq(&self)
+pub fn checked_transcode::Stage::assert_fields_are_eq(&self)
 pub fn codec_id::CodecId::assert_fields_are_eq(&self)
 pub fn engine::AlphaPolicy::assert_fields_are_eq(&self)
 pub fn engine::ChromaPolicy::assert_fields_are_eq(&self)
+pub fn engine::ChromaSampling::assert_fields_are_eq(&self)
 pub fn engine::ColorTarget::assert_fields_are_eq(&self)
+pub fn engine::DecodeOrientation::assert_fields_are_eq(&self)
+pub fn engine::Effort::assert_fields_are_eq(&self)
 pub fn engine::Failure::assert_fields_are_eq(&self)
 pub fn engine::FormatPreferences::assert_fields_are_eq(&self)
+pub fn engine::GainMapEffect::assert_fields_are_eq(&self)
+pub fn engine::GainMapEncodePolicy::assert_fields_are_eq(&self)
+pub fn engine::GainMapFidelity::assert_fields_are_eq(&self)
+pub fn engine::GamutMode::assert_fields_are_eq(&self)
 pub fn engine::LoopCount::assert_fields_are_eq(&self)
 pub fn engine::LoopPolicy::assert_fields_are_eq(&self)
+pub fn engine::MediaKind::assert_fields_are_eq(&self)
 pub fn engine::MetadataPolicy::assert_fields_are_eq(&self)
+pub fn engine::Metric::assert_fields_are_eq(&self)
 pub fn engine::MetricScorerMetadata::assert_fields_are_eq(&self)
+pub fn engine::OptionMode::assert_fields_are_eq(&self)
+pub fn engine::OrientationMode::assert_fields_are_eq(&self)
+pub fn engine::ProbeDepth::assert_fields_are_eq(&self)
+pub fn engine::PublicationMode::assert_fields_are_eq(&self)
+pub fn engine::QualityLevel::assert_fields_are_eq(&self)
+pub fn engine::RejectReason::assert_fields_are_eq(&self)
+pub fn engine::RouteKind::assert_fields_are_eq(&self)
 pub fn engine::SequencePolicy::assert_fields_are_eq(&self)
+pub fn engine::Stage::assert_fields_are_eq(&self)
 pub fn engine::TargetFormat::assert_fields_are_eq(&self)
 pub fn engine::TimingPolicy::assert_fields_are_eq(&self)
+pub fn engine::ToneMapMethod::assert_fields_are_eq(&self)
 pub fn engine::TrackPolicy::assert_fields_are_eq(&self)
+pub fn engine::UnspecifiedColor::assert_fields_are_eq(&self)
+pub fn engine::WorkspacePolicy::assert_fields_are_eq(&self)
+pub fn intent::BoolKeep::assert_fields_are_eq(&self)
 pub fn intent::FormatChoice::assert_fields_are_eq(&self)
 pub fn routing::Routing::assert_fields_are_eq(&self)
 pub fn routing::RoutingError::assert_fields_are_eq(&self)
 pub fn routing::Rule::assert_fields_are_eq(&self)
 pub fn routing::RuleKey::assert_fields_are_eq(&self)
+pub fn speed::EncodeSpeed::assert_fields_are_eq(&self)
+pub fn transcode::AnimationPolicy::assert_fields_are_eq(&self)
 pub fn transcode::SupplementSet::assert_fields_are_eq(&self)
+pub fn transcode::TranscodeColor::assert_fields_are_eq(&self)
 
 ## trait impls (51 types)
 

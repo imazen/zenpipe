@@ -508,7 +508,7 @@ mod tests {
         let cmyk16_u16: Vec<u16> = cmyk8
             .iter()
             .enumerate()
-            .map(|(i, &b)| u16::from(b) * 257 ^ ((i as u16) & 7))
+            .map(|(i, &b)| (u16::from(b) * 257) ^ ((i as u16) & 7))
             .collect();
         let cmyk16_bytes: Vec<u8> = cmyk16_u16.iter().flat_map(|v| v.to_le_bytes()).collect();
         let lossless16 =

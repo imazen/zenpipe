@@ -340,6 +340,32 @@ impl WasmEditor {
         self.inner.to_canonical_json()
     }
 
+    /// Update geometry edits (crop, cardinal/arbitrary rotation, flip, orientation, padding).
+    #[wasm_bindgen]
+    pub fn set_geometry(&mut self, geometry_json: &str) -> Result<(), JsError> {
+        if geometry_json.is_empty() || geometry_json == "{}" {
+            return Ok(());
+        }
+        let geo: zeneditor::model::GeometryModel = serde_json::from_str(geometry_json)
+            .map_err(|e| JsError::new(&format!("Invalid geometry JSON: {e}")))?;
+        let orient = geo.orientation;
+        self.inner.geometry = geo;
+        self.inner
+            .dispatch(zeneditor::Command::SetOrientation { mode: orient });
+        Ok(())
+    }
+
+    /// Apply one-tap photo auto-enhance and return the updated nested adjustments JSON.
+    #[wasm_bindgen]
+    pub fn auto_enhance(&mut self) -> String {
+        self.inner.dispatch(zeneditor::Command::AutoEnhance);
+        let adj = self
+            .inner
+            .adjustments
+            .to_pipeline_format(&self.inner.schema);
+        serde_json::to_string(&adj).unwrap_or_else(|_| "{}".into())
+    }
+
     /// Whether the editor has metadata from native decode.
     #[wasm_bindgen(getter)]
     pub fn has_metadata(&self) -> bool {

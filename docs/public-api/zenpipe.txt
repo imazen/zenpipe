@@ -6,7 +6,7 @@
 # impls omitted; re-export duplicates annotated `[also: path]`.
 # DO NOT EDIT BY HAND — commit regenerated changes with the code.
 #
-# files: zenpipe.txt 910 lines (supported surface) | zenpipe.features.txt 1120 added (features: job,job-ultrahdr,nodes-all,io-tokio,json-schema) | zenpipe.internal.txt 44 lines (44 hidden + 0 excluded-feature)
+# files: zenpipe.txt 910 lines (supported surface) | zenpipe.features.txt 1120 added (features: job,job-ultrahdr,nodes-all,io-tokio,json-schema) | zenpipe.internal.txt 55 lines (55 hidden + 0 excluded-feature)
 
 ## summary
 #
@@ -607,8 +607,8 @@ pub fn sources::ExpandCanvasSource::with_fill(self, sources::CanvasFill) -> Self
 pub struct sources::FlipHSource
 pub fn sources::FlipHSource::new(alloc::boxed::Box<dyn Source>) -> Self
 pub struct sources::IccTransformSource
-pub fn sources::IccTransformSource::dst_icc(&self) -> &alloc::rcs::arc::Arc<[u8]>
-pub fn sources::IccTransformSource::from_transform(alloc::boxed::Box<dyn Source>, alloc::rcs::arc::Arc<dyn zenpixels_convert::cms::CmsTransform>, alloc::rcs::arc::Arc<[u8]>) -> Self
+pub fn sources::IccTransformSource::dst_icc(&self) -> &alloc::sync::Arc<[u8]>
+pub fn sources::IccTransformSource::from_transform(alloc::boxed::Box<dyn Source>, alloc::sync::Arc<dyn zenpixels_convert::cms::CmsTransform>, alloc::sync::Arc<[u8]>) -> Self
 pub fn sources::IccTransformSource::new<C: zenpixels_convert::cms::CmsBackend>(alloc::boxed::Box<dyn Source>, &[u8], &[u8], &C) -> PipeResult<Self>
 pub struct sources::MaskTransformSource
 pub fn sources::MaskTransformSource::new(alloc::boxed::Box<dyn Source>, alloc::boxed::Box<(dyn zenblend::mask::MaskSource + core::marker::Send)>) -> PipeResult<Self>

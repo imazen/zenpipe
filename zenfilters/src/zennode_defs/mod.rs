@@ -1329,7 +1329,6 @@ impl Default for ColorMatrix {
 
 mod dispatch;
 mod extra;
-#[cfg(feature = "experimental")]
 pub use dispatch::GEOMETRY;
 pub use dispatch::{ALL, is_zenfilters_node, node_to_filter, register, register_all};
 pub use extra::*;

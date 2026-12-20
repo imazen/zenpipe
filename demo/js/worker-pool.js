@@ -59,6 +59,7 @@ class PoolWorker {
           // Match the primary worker's metadata-preserving native decode.
           try { await this.send('upgrade', {}); } catch { /* mock backend */ }
         }
+        try { await this.send('set_geometry', { geometry: state.geometry }); } catch { /* mock */ }
         try { await this.send('set_display', { display: state.display }); } catch { /* mock */ }
       })();
     }

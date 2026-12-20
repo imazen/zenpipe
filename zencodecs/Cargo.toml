@@ -229,7 +229,7 @@ png-zenquant = ["png", "zenpng/quantize"]
 avif-decode = ["dep:zenavif"]
 avif-svt = ["avif-encode", "zenavif/zenav1-svt"]
 avif-aom = ["avif-encode", "zenavif/zenav1-aom-encode"]
-avif-encode = ["dep:zenavif", "zenavif/encode", "zenavif/encode-imazen", "dep:zenavif-parse", "dep:almost-enough", "avif-svt"]
+avif-encode = ["dep:zenavif", "zenavif/encode", "zenavif/encode-imazen", "dep:zenavif-parse", "dep:almost-enough"]
 jxl-decode = ["dep:zenjxl", "zenjxl/decode", "zenjxl/reconstruct-hdr"]
 jxl-encode = ["dep:zenjxl", "zenjxl/encode"]
 
@@ -268,12 +268,12 @@ zennode = ["dep:zennode"]
 cms = ["dep:lcms", "zenpixels-convert/cms-lcms"]
 
 # All codecs
-all = ["jpeg", "jpeg-ultrahdr", "webp", "gif", "gif-zenquant", "gif-quantizr", "png", "png-zenquant", "avif-decode", "avif-encode", "jxl-decode", "jxl-encode", "heic-decode", "bitmaps-bmp", "raw-decode", "raw-decode-exif", "raw-decode-xmp", "raw-decode-gainmap", "tonemap"]
+all = ["jpeg", "jpeg-ultrahdr", "webp", "gif", "gif-zenquant", "gif-quantizr", "png", "png-zenquant", "avif-decode", "avif-encode", "avif-svt", "jxl-decode", "jxl-encode", "heic-decode", "bitmaps-bmp", "raw-decode", "raw-decode-exif", "raw-decode-xmp", "raw-decode-gainmap", "tonemap"]
 
 # Calibration harness (all lossy encoders). Also gates `dep:turbojpeg`, the
 # mozjpeg reference encoder the harness compares against — see its declaration
 # in [dependencies] for why it is not a plain dev-dependency.
-calibrate = ["jpeg", "webp", "png", "avif-decode", "avif-encode", "jxl-decode", "jxl-encode", "std", "dep:turbojpeg"]
+calibrate = ["jpeg", "webp", "png", "avif-decode", "avif-encode", "avif-svt", "jxl-decode", "jxl-encode", "std", "dep:turbojpeg"]
 
 # Tests that read fixtures only present on the dev workstation (sibling
 # jpegli-cpp profile trees, /mnt/v corpora). The skip decision is the

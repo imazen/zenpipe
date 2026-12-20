@@ -6,7 +6,7 @@ import { $, state } from './state.js';
 import { scheduleRender } from './render.js';
 import { pushState } from './history.js';
 
-const FILM_PRESETS = [
+export const FILM_PRESETS = [
   { id: null,              name: 'None',             cat: 'none' },
   // Creative
   { id: 'bleach_bypass',   name: 'Bleach Bypass',    cat: 'creative' },
