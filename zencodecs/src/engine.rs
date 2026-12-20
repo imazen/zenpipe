@@ -4763,6 +4763,7 @@ fn convert_pixel_view_with_src_format(
     report: &mut RouteReport,
 ) -> EngineResult<PixelBuf> {
     let policy = ConvertPolicy::codec_fit()
+        .with_accelerators(crate::DEFAULT_ACCELERATORS)
         .with_source_claims(src.attached_claims())
         .with_color_services(&eff.color_services);
     if let CmsChoice::Use(binding) = eff.color_services.cms_choice() {
@@ -5406,6 +5407,7 @@ fn flatten_premultiplied_icc_onto_srgb_matte(
     report: &mut RouteReport,
 ) -> EngineResult<PixelBuf> {
     let policy = ConvertPolicy::codec_fit()
+        .with_accelerators(crate::DEFAULT_ACCELERATORS)
         .with_source_claims(src.attached_claims())
         .with_color_services(&eff.color_services);
     if let CmsChoice::Use(binding) = eff.color_services.cms_choice() {

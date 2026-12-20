@@ -19,7 +19,7 @@
 //!
 //! # Operator
 //!
-//! ITU-R BT.2408 EETF ([`zentone::Bt2408Tonemapper`], YRGB space with the
+//! ITU-R BT.2408 EETF ([`zentone::Bt2408`], YRGB space with the
 //! source primaries' luma), mapping the content peak onto a 203-nit display
 //! peak: BT.2408 HDR reference white is SDR white (sRGB 255). Then the
 //! source primaries convert to BT.709 with a hue-preserving soft clip, and
@@ -37,16 +37,16 @@
 //! measurements never alter rendering. Peaks are clamped to 203–10,000 nits.
 
 use alloc::string::{String, ToString};
-use alloc::vec;
+use alloc::sync::Arc;
 use alloc::vec::Vec;
 
 use zencodec::Metadata;
 use zencodec::encode::EncodeCapabilities;
 use zenpixels::{
-    AlphaMode, ChannelOrder, Cicp, ColorSpace, HlgMode, PixelBuf, PixelFormat, PixelView,
-    Primaries, SampleType, SignalRange, Transfer,
+    AlphaMode, ChannelOrder, Cicp, ColorSpace, DiffuseWhite, HlgMode, HlgRendering, Nits,
+    PixelBuf, PixelFormat, PixelView, Primaries, SampleType, SignalRange, Transfer,
 };
-use zentone::ToneMap as _;
+use zenpixels_convert::{ConvertPolicy, RowPlan};
 
 /// What to do with HDR pixels for an SDR-only target.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -132,9 +132,6 @@ pub(crate) const SDR_WHITE_NITS: f32 = 203.0;
 pub(crate) const DEFAULT_PQ_PEAK_NITS: f32 = 1000.0;
 /// HLG reference display peak (BT.2100), the peak after the OOTF.
 pub(crate) const HLG_REFERENCE_PEAK_NITS: f32 = 1000.0;
-
-/// Display P3 luma coefficients (D65), for the EETF's YRGB signal.
-const LUMA_P3: [f32; 3] = [0.228_975, 0.691_739, 0.079_287];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum HdrTransfer {
@@ -425,79 +422,32 @@ fn sanitize_peak(nits: f32) -> f32 {
     }
 }
 
-/// How [`tone_map_to_srgb8`] reads a row: f32 or U16 samples, RGB or RGBA.
-#[derive(Clone, Copy)]
-struct SampleLayout {
-    float: bool,
-    alpha: bool,
-    opaque: bool,
-}
-
-impl SampleLayout {
-    fn of(desc: &PixelFormat) -> Result<Self, String> {
-        let float = match desc.layout().sample() {
-            SampleType::F32 => true,
-            SampleType::U16 => false,
-            t => {
-                return Err(alloc::format!(
-                    "tone mapping reads f32 or U16 samples, not {t:?}"
-                ));
-            }
-        };
-        let alpha = match desc.layout().order() {
-            ChannelOrder::Rgb => false,
-            ChannelOrder::Rgba | ChannelOrder::Rgbx => true,
-            l => {
-                return Err(alloc::format!(
-                    "tone mapping reads RGB, RGBA, or RGBX, not {l:?}"
-                ));
-            }
-        };
-        if desc.color().alpha() == AlphaMode::Premultiplied {
-            return Err("tone mapping needs straight alpha, not premultiplied".to_string());
-        }
-        if desc.color().range().unwrap_or(SignalRange::Full) != SignalRange::Full {
-            return Err("tone mapping needs full-range samples".to_string());
-        }
-        let opaque = matches!(
-            desc.color().alpha(),
-            AlphaMode::Undefined | AlphaMode::Opaque
-        );
-        Ok(Self {
-            float,
-            alpha,
-            opaque,
-        })
-    }
-
-    fn channels(self) -> usize {
-        if self.alpha { 4 } else { 3 }
-    }
-
-    /// Read one row into normalised code values (`rgb`) and alpha in 0..=1.
-    /// Byte order is native, as zenpixels stores samples.
-    fn read_row(self, row: &[u8], rgb: &mut [[f32; 3]], alpha: &mut [f32]) {
-        let ch = self.channels();
-        let size = if self.float { 4 } else { 2 };
-        let sample = |px: &[u8], c: usize| -> f32 {
-            let b = &px[c * size..(c + 1) * size];
-            if self.float {
-                f32::from_ne_bytes([b[0], b[1], b[2], b[3]])
-            } else {
-                f32::from(u16::from_ne_bytes([b[0], b[1]])) / 65_535.0
-            }
-        };
-        for (x, px) in row.chunks_exact(ch * size).enumerate() {
-            rgb[x] = [sample(px, 0), sample(px, 1), sample(px, 2)];
-            if self.alpha {
-                alpha[x] = if self.opaque {
-                    1.0
-                } else {
-                    sample(px, 3).clamp(0.0, 1.0)
-                };
-            }
+/// Validate that `desc` is an HDR sample layout supported by [`tone_map_to_srgb8`].
+fn validate_layout(desc: &PixelFormat) -> Result<bool, String> {
+    match desc.layout().sample() {
+        SampleType::F32 | SampleType::U16 => {}
+        t => {
+            return Err(alloc::format!(
+                "tone mapping reads f32 or U16 samples, not {t:?}"
+            ));
         }
     }
+    let alpha = match desc.layout().order() {
+        ChannelOrder::Rgb => false,
+        ChannelOrder::Rgba | ChannelOrder::Rgbx => true,
+        l => {
+            return Err(alloc::format!(
+                "tone mapping reads RGB, RGBA, or RGBX, not {l:?}"
+            ));
+        }
+    };
+    if desc.color().alpha() == AlphaMode::Premultiplied {
+        return Err("tone mapping needs straight alpha, not premultiplied".to_string());
+    }
+    if desc.color().range().unwrap_or(SignalRange::Full) != SignalRange::Full {
+        return Err("tone mapping needs full-range samples".to_string());
+    }
+    Ok(alpha)
 }
 
 /// Tone-map HDR `pixels` in `source` colour with content peak `peak_nits`
@@ -507,11 +457,11 @@ pub(crate) fn tone_map_to_srgb8(
     source: HdrSource,
     peak_nits: f32,
 ) -> Result<PixelBuf, String> {
-    let layout = SampleLayout::of(pixels.format())?;
+    let has_alpha = validate_layout(pixels.format())?;
     let width = pixels.width() as usize;
     let rows = pixels.height();
-    let out_ch = layout.channels();
-    let out_desc = if layout.alpha {
+    let out_ch = if has_alpha { 4 } else { 3 };
+    let out_desc = if has_alpha {
         PixelFormat::RGBA8_SRGB
     } else {
         PixelFormat::RGB8_SRGB
@@ -529,63 +479,47 @@ pub(crate) fn tone_map_to_srgb8(
         HdrTransfer::Pq => sanitize_peak(peak_nits),
         HdrTransfer::Hlg => HLG_REFERENCE_PEAK_NITS,
     };
-    let luma = match source.primaries {
-        HdrPrimaries::Bt709 => zentone::LUMA_BT709,
-        HdrPrimaries::DisplayP3 => LUMA_P3,
-        HdrPrimaries::Bt2020 => zentone::LUMA_BT2020,
+    let primaries = match source.primaries {
+        HdrPrimaries::Bt709 => Primaries::Bt709,
+        HdrPrimaries::DisplayP3 => Primaries::DisplayP3,
+        HdrPrimaries::Bt2020 => Primaries::Bt2020,
     };
-    let matrix = match source.primaries {
-        HdrPrimaries::Bt709 => None,
-        HdrPrimaries::DisplayP3 => Some(&zentone::gamut::P3_TO_BT709),
-        HdrPrimaries::Bt2020 => Some(&zentone::gamut::BT2020_TO_BT709),
+    let transfer = match source.transfer {
+        HdrTransfer::Pq => Transfer::Pq,
+        HdrTransfer::Hlg => Transfer::Hlg(HlgMode::Scene),
     };
-    let curve = zentone::Bt2408Tonemapper::with_luma(peak, SDR_WHITE_NITS, luma);
-    let hlg_gamma = zentone::hlg::hlg_system_gamma(HLG_REFERENCE_PEAK_NITS);
-    // PQ decodes to 1.0 = 10 000 nits; the EETF reads 1.0 as the content
-    // peak. HLG after the OOTF is 1.0 = the reference display peak, which is
-    // its content peak.
-    let pq_scale = 10_000.0 / peak;
+    let src_alpha = pixels.format().color().alpha();
+    let src_desc = PixelFormat::new(
+        pixels.format().layout(),
+        ColorSpace::rgb(primaries, transfer, SignalRange::Full, src_alpha, None),
+    )
+    .map_err(|e| e.to_string())?;
 
-    let mut rgb = vec![[0.0f32; 3]; width];
-    let mut alpha = vec![0.0f32; if layout.alpha { width } else { 0 }];
-    let mut srgb = vec![[0u8; 3]; width];
-    for (y, dst) in (0..rows).zip(out.chunks_exact_mut(width * out_ch)) {
-        layout.read_row(pixels.row(y), &mut rgb, &mut alpha);
-        for p in rgb.iter_mut() {
-            for c in p.iter_mut() {
-                *c = if c.is_finite() {
-                    c.clamp(0.0, 1.0)
-                } else {
-                    0.0
-                };
-            }
-        }
-        match source.transfer {
-            HdrTransfer::Pq => {
-                linear_srgb::default::pq_to_linear_slice(rgb.as_flattened_mut());
-                for c in rgb.as_flattened_mut() {
-                    *c *= pq_scale;
-                }
-            }
-            HdrTransfer::Hlg => {
-                linear_srgb::default::hlg_to_linear_slice(rgb.as_flattened_mut());
-                zentone::hlg::hlg_ootf_row_simd(&mut rgb, hlg_gamma);
-            }
-        }
-        curve.map_strip_simd(&mut rgb);
-        if let Some(m) = matrix {
-            zentone::gamut::apply_matrix_row_simd(m, &mut rgb);
-        }
-        zentone::gamut::soft_clip_row_simd(&mut rgb);
-        linear_srgb::default::linear_to_srgb_u8_slice(rgb.as_flattened(), srgb.as_flattened_mut());
-        if layout.alpha {
-            for ((o, s), a) in dst.as_chunks_mut::<4>().0.iter_mut().zip(&srgb).zip(&alpha) {
-                o[..3].copy_from_slice(s);
-                o[3] = (a * 255.0 + 0.5) as u8;
-            }
-        } else {
-            dst.copy_from_slice(srgb.as_flattened());
-        }
+    let policy = ConvertPolicy::display_sdr(
+        DiffuseWhite::BT2408,
+        Nits::new_positive_or_panic(SDR_WHITE_NITS),
+    )
+    .with_gamut(zenpixels_convert::GamutPolicy::SoftCompress)
+    .with_hlg_rendering(HlgRendering::REFERENCE_1000_NIT)
+    .with_tone_mapper(Arc::new(
+        zentone::Bt2408::pipeline_managed()
+            .with_space(zentone::EetfSpace::Yrgb)
+            .with_primaries(primaries),
+    ))
+    .with_accelerators(zenpixels_convert::accelerators::Accelerators::ALL);
+
+    let plan = RowPlan::build(
+        &src_desc,
+        &out_desc,
+        &policy,
+        Some(Nits::new_positive_or_panic(peak)),
+    )
+    .map_err(|e| e.to_string())?;
+
+    let row_bytes = width * out_ch;
+    for (y, dst) in (0..rows).zip(out.chunks_exact_mut(row_bytes)) {
+        plan.convert_row_at(y, pixels.row(y), dst, pixels.width())
+            .map_err(|e| e.to_string())?;
     }
     PixelBuf::from_bytes(out, pixels.width(), rows, out_desc).map_err(|e| e.to_string())
 }
@@ -593,6 +527,7 @@ pub(crate) fn tone_map_to_srgb8(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use alloc::vec;
 
     fn pq_code(nits: f32) -> f32 {
         linear_srgb::default::linear_to_pq(nits / 10_000.0)

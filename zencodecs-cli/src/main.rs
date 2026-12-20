@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 //! `zencodecs` — a minimal, capable image transcoding CLI over the zencodecs
 //! library: MxN any→any, lossless, and minimally-lossless (zensim IQA).
 //!
@@ -141,6 +143,7 @@ fn parse_format(s: &str) -> Option<ImageFormat> {
 }
 
 fn main() -> ExitCode {
+    zencodecs::enable_simd_accelerators();
     match run(Cli::parse()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

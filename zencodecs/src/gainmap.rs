@@ -424,7 +424,9 @@ fn prepare_hdr_png(
                 "PQ target format: {e}"
             )))
         })?;
-    let policy = zenpixels_convert::ConvertPolicy::working_linear().with_diffuse_white(white);
+    let policy = zenpixels_convert::ConvertPolicy::working_linear()
+        .with_diffuse_white(white)
+        .with_accelerators(crate::DEFAULT_ACCELERATORS);
     let pq = zenpixels_convert::PixelPlan::convert(&pixels, &target, &policy)
         .map_err(|e| at!(CodecError::InvalidInput(alloc::format!("PQ quantize: {e}"))))?;
 

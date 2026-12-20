@@ -767,7 +767,8 @@ fn extract_jxl_gainmap(output: &DecodeOutput) -> Option<crate::gainmap::DecodedG
         &gm_output.pixels.as_view(),
         &zenpixels::PixelFormat::RGB8_SRGB,
         &zenpixels_convert::ConvertPolicy::codec_fit()
-            .with_alpha(zenpixels_convert::AlphaPolicy::DiscardUnchecked),
+            .with_alpha(zenpixels_convert::AlphaPolicy::DiscardUnchecked)
+            .with_accelerators(crate::DEFAULT_ACCELERATORS),
     )
     .ok()?;
     let gm_w = gm_rgb8.width();

@@ -3,6 +3,12 @@
 version = 4
 
 [[package]]
+name = "ab_glyph_rasterizer"
+version = "0.1.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "366ffbaa4442f4684d91e2cd7c5ea7c4ed8add41959a31447066e279e432b618"
+
+[[package]]
 name = "adler2"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -917,15 +923,57 @@ dependencies = [
 
 [[package]]
 name = "fearless_simd"
-version = "0.7.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f4beca3cb2444e3304ac30843cc091f44ed58932353cd492ce740067bfce6b12"
-
-[[package]]
-name = "fearless_simd"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "629c9d6b6f30b5604089e0980f4d924a013aacb1654a6cdf5d3d852224f68651"
+
+[[package]]
+name = "fearless_simd_macros"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3e91d94c6885390b81782d7ee60fd6583b33907333a8b340de25ccf468353315"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
+name = "filtra"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f4fe2f96c3e8a70b25d12e19aee14e2680d8a8655e568debdc42803873014adc"
+dependencies = [
+ "filtra_core",
+ "filtra_kernels",
+ "filtra_types",
+]
+
+[[package]]
+name = "filtra_core"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4d882e6081d3977a22432dd752f4b031e0ec36b0dc7b038dd245b48c79b59a85"
+dependencies = [
+ "filtra_types",
+]
+
+[[package]]
+name = "filtra_kernels"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "db6d702fd6fdb7ee6853aa518ede0e9eeb872f3ae0808e461d9f9c0ab2b851dc"
+dependencies = [
+ "fearless_simd",
+ "filtra_core",
+ "filtra_types",
+]
+
+[[package]]
+name = "filtra_types"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "41f1c187a92e1ee39a2e70ca7c569d53302c13ed721cce8deefe834595263d9f"
 
 [[package]]
 name = "find-msvc-tools"
@@ -958,9 +1006,9 @@ checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 
 [[package]]
 name = "font-types"
-version = "0.12.5"
+version = "0.12.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b8eb065f3251655b3c90e22e5e363f310fc5332fb3402e37bbc94752283248f6"
+checksum = "835ae9d781464a79026cde387f9cbc650c9a4909d7cf7e658b127e3c35d2f35d"
 dependencies = [
  "bytemuck",
 ]
@@ -1116,9 +1164,9 @@ dependencies = [
 
 [[package]]
 name = "glifo"
-version = "0.4.0"
+version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9f1218dedd5348c1b166ec3b8b3cbca49d2f527bd43b3fa072ea5123c523ed3f"
+checksum = "9ae2e3b09ea1cc45c994a405e4d4154901d4caa867d3e1be3a02be641f62fefa"
 dependencies = [
  "bytemuck",
  "foldhash",
@@ -1126,7 +1174,7 @@ dependencies = [
  "log",
  "peniko",
  "png",
- "skrifa 0.44.0",
+ "skrifa 0.49.0",
  "smallvec",
  "vello_common",
 ]
@@ -1160,14 +1208,15 @@ dependencies = [
 
 [[package]]
 name = "harfrust"
-version = "0.12.0"
+version = "0.16.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c03d949a14aa089bbb282f7dd76a498a7f684428e4257202efc119ec010376f9"
+checksum = "d29463af2039b1bd7ccf60cb9f11fafbfe14b18ab6fb1790dab57aba456e155f"
 dependencies = [
  "bitflags",
  "bytemuck",
- "read-fonts 0.41.0",
+ "read-fonts 0.47.0",
  "smallvec",
+ "yoke",
 ]
 
 [[package]]
@@ -1192,14 +1241,14 @@ dependencies = [
 
 [[package]]
 name = "hayro"
-version = "0.8.0"
+version = "0.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4675ff5acd7ca41c0c34ccd2a3a154f5c86d8b5ec92bef0a114bfb194969e2af"
+checksum = "6bedb47ffdb2c83fcd15defb207cec51560fdc3bb00a69b971d367bb0756a4c5"
 dependencies = [
+ "ab_glyph_rasterizer",
  "bytemuck",
- "fearless_simd 1.2.0",
+ "fearless_simd",
  "hayro-interpret",
- "image",
  "kurbo",
  "pic-scale",
  "rustc-hash",
@@ -1208,79 +1257,95 @@ dependencies = [
 
 [[package]]
 name = "hayro-ccitt"
-version = "0.4.0"
-source = "git+https://github.com/lilith/hayro?rev=2ce50d0164878b8505e118f81dcb1d0367b26957#2ce50d0164878b8505e118f81dcb1d0367b26957"
+version = "0.6.0"
+source = "git+https://github.com/lilith/hayro?rev=a7b6ffb9fba7572d9fbce4d2e39b8bf2e4c9a211#a7b6ffb9fba7572d9fbce4d2e39b8bf2e4c9a211"
 
 [[package]]
 name = "hayro-cmap"
-version = "0.1.0"
+version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "24d285dc30731c8485de5fa732fbdf2b3affdf01e4da7c2135022ca6fa664bf6"
+checksum = "06be914cba56425c59b792fcfbb8af6ffa1e9c75c8bdb0fbca56037459c182e3"
 dependencies = [
  "brotli 8.0.4",
  "hayro-postscript",
 ]
 
 [[package]]
-name = "hayro-interpret"
-version = "0.8.0"
+name = "hayro-font"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ac9df074ff163a63864cec9b0bf640ccbff8abf4e44481df7369ce0ac172ffbe"
+checksum = "7280853684e279fa21a972f6d7da39df7a4833a055c27fa5af95412b721a6c08"
 dependencies = [
  "bitflags",
  "hayro-cmap",
  "hayro-syntax",
  "kurbo",
- "moxcms 0.8.1",
  "phf",
  "rustc-hash",
  "siphasher",
- "skrifa 0.46.2",
+ "skrifa 0.50.0",
+]
+
+[[package]]
+name = "hayro-interpret"
+version = "0.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dfbe7770c59913e595be4ac3b3b05b1330d3dd9a36506f79aa38f6d42bf87d5b"
+dependencies = [
+ "bitflags",
+ "hayro-cmap",
+ "hayro-font",
+ "hayro-postscript",
+ "hayro-syntax",
+ "kurbo",
+ "moxcms 0.8.1",
+ "rustc-hash",
+ "siphasher",
  "smallvec",
- "yoke",
 ]
 
 [[package]]
 name = "hayro-jbig2"
-version = "0.3.1"
-source = "git+https://github.com/lilith/hayro?rev=2ce50d0164878b8505e118f81dcb1d0367b26957#2ce50d0164878b8505e118f81dcb1d0367b26957"
+version = "0.5.0"
+source = "git+https://github.com/lilith/hayro?rev=a7b6ffb9fba7572d9fbce4d2e39b8bf2e4c9a211#a7b6ffb9fba7572d9fbce4d2e39b8bf2e4c9a211"
 dependencies = [
- "fearless_simd 1.2.0",
+ "fearless_simd",
  "hayro-ccitt",
 ]
 
 [[package]]
 name = "hayro-jpeg2000"
-version = "0.4.1"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "122c5f834c37a2260b9c851bb8be685cf539b2a8b94b704a931ef7d2525d5835"
+checksum = "a290bb5f51468fc428edf8099674e85ce10fdf5257d9b3cc144a3b7eb94f1776"
 
 [[package]]
 name = "hayro-jpeg2000"
-version = "0.4.1"
-source = "git+https://github.com/lilith/hayro?rev=2ce50d0164878b8505e118f81dcb1d0367b26957#2ce50d0164878b8505e118f81dcb1d0367b26957"
+version = "0.6.0"
+source = "git+https://github.com/lilith/hayro?rev=a7b6ffb9fba7572d9fbce4d2e39b8bf2e4c9a211#a7b6ffb9fba7572d9fbce4d2e39b8bf2e4c9a211"
 dependencies = [
- "fearless_simd 1.2.0",
+ "fearless_simd",
 ]
 
 [[package]]
 name = "hayro-postscript"
-version = "0.1.0"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "885c5ef0654933139a9b9546fc2c69e18d37f38aa2520f079092b1be18f1fcaa"
+checksum = "bc2d80da85f31c3fdc0366431f44cfd645a9da1e242ed1f4a61f213d9765660f"
 
 [[package]]
 name = "hayro-syntax"
-version = "0.8.0"
-source = "git+https://github.com/lilith/hayro?rev=2ce50d0164878b8505e118f81dcb1d0367b26957#2ce50d0164878b8505e118f81dcb1d0367b26957"
+version = "0.10.0"
+source = "git+https://github.com/lilith/hayro?rev=a7b6ffb9fba7572d9fbce4d2e39b8bf2e4c9a211#a7b6ffb9fba7572d9fbce4d2e39b8bf2e4c9a211"
 dependencies = [
- "flate2",
  "hayro-ccitt",
  "hayro-jbig2",
- "hayro-jpeg2000 0.4.1 (git+https://github.com/lilith/hayro?rev=2ce50d0164878b8505e118f81dcb1d0367b26957)",
+ "hayro-jpeg2000 0.6.0 (git+https://github.com/lilith/hayro?rev=a7b6ffb9fba7572d9fbce4d2e39b8bf2e4c9a211)",
  "memchr",
+ "miniz_oxide 0.8.9",
  "rustc-hash",
  "smallvec",
+ "zlib-rs",
  "zune-jpeg 0.5.15",
 ]
 
@@ -2010,7 +2075,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ac9557c559cd6fc9867e122e20d2cbefc9ca29d80d027a8e39310920ed2f0a97"
 dependencies = [
  "num-traits",
- "pxfm",
+ "pxfm 0.1.30",
 ]
 
 [[package]]
@@ -2020,7 +2085,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bb85c154ba489f01b25c0d36ae69a87e4a1c73a72631fc6c0eb6dde34a73e44b"
 dependencies = [
  "num-traits",
- "pxfm",
+ "pxfm 0.1.30",
 ]
 
 [[package]]
@@ -2372,12 +2437,12 @@ dependencies = [
 
 [[package]]
 name = "pic-scale"
-version = "0.7.11"
+version = "0.7.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d4c80d88d5c31215ceec2862abb2504860c715b8e2545a5ab15b62a3d097f30d"
+checksum = "45a58f792f64a1f3689df418e5dd22b6b0b6b9a9eaa054ec2781e529fcbb1fc3"
 dependencies = [
  "num-traits",
- "pxfm",
+ "pxfm 0.2.2",
 ]
 
 [[package]]
@@ -2518,6 +2583,12 @@ name = "pxfm"
 version = "0.1.30"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d55d956fa96f5ec02be2e13af0e20391a5aa83d6a074e3ad368959d0fab299ea"
+
+[[package]]
+name = "pxfm"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9d5207175643fe365c695fd1305b42d6092df342c55a9e9468fed7f65b6ad54f"
 
 [[package]]
 name = "qoi"
@@ -2710,24 +2781,30 @@ dependencies = [
 
 [[package]]
 name = "read-fonts"
-version = "0.41.0"
+version = "0.46.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "046a7d674daf459825b32f5062056d6882db0d2f5a479fbd76ccfc870ac18709"
+checksum = "bdaa4fffe9ff3ca2c353fa9729792805b9b3e324695ff5a081f860612e81b330"
 dependencies = [
  "bytemuck",
+ "foldhash",
  "font-types",
  "once_cell",
+ "smallvec",
+ "yoke",
 ]
 
 [[package]]
 name = "read-fonts"
-version = "0.43.3"
+version = "0.47.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "005c8acf251756c478b0bf402885bfd88a1476020c4c7e6060edc1aa68da38ea"
+checksum = "a39d2f8f681030a7bcbbcf3e8568775ac2393afd51401a2e2133ee89e3953897"
 dependencies = [
  "bytemuck",
+ "foldhash",
  "font-types",
  "once_cell",
+ "smallvec",
+ "yoke",
 ]
 
 [[package]]
@@ -2781,11 +2858,11 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
 name = "resvg"
-version = "0.49.0"
+version = "0.51.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1572844b6727a1bf842190e9947641a68ac44bed83f50afb4bd1407a2564bee8"
+checksum = "30b1d5d388d99fc4d575e4bb7c649638990e4468b1f4ac17ac6a92f974f96851"
 dependencies = [
- "bytemuck",
+ "filtra",
  "gif",
  "image-webp",
  "log",
@@ -3046,22 +3123,28 @@ checksum = "8ee5873ec9cce0195efcb7a4e9507a04cd49aec9c83d0389df45b1ef7ba2e649"
 
 [[package]]
 name = "skrifa"
-version = "0.44.0"
+version = "0.49.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "819ab7d62b1d3e72d9d9dea5650bac30424f9111364bb94928dbf5ecad1baa68"
+checksum = "a7459fb60888ad9a5f367dd293fa2fb9df142cb451aa6bfd6cd66a7d6a9b739d"
 dependencies = [
  "bytemuck",
- "read-fonts 0.41.0",
+ "once_cell",
+ "read-fonts 0.46.0",
+ "smallvec",
+ "yoke",
 ]
 
 [[package]]
 name = "skrifa"
-version = "0.46.2"
+version = "0.50.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d4febebda507fb889c545a37a135517769d1391941013561292897961d1887d6"
+checksum = "e85ba678a6023a063d0a78c8770f1c166674ef46af13523d05eff67430f79dfe"
 dependencies = [
  "bytemuck",
- "read-fonts 0.43.3",
+ "once_cell",
+ "read-fonts 0.47.0",
+ "smallvec",
+ "yoke",
 ]
 
 [[package]]
@@ -3193,9 +3276,9 @@ dependencies = [
 
 [[package]]
 name = "svgtypes"
-version = "0.16.1"
+version = "0.16.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "695b5790b3131dafa99b3bbfd25a216edb3d216dad9ca208d4657bfb8f2abc3d"
+checksum = "9f12b12995e3638c70618c1facb1ce65302f6a6f706b675f07c58a5d7391120e"
 dependencies = [
  "kurbo",
  "siphasher",
@@ -3597,12 +3680,13 @@ dependencies = [
 
 [[package]]
 name = "usvg"
-version = "0.49.0"
+version = "0.51.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d09b73ee83641d390ad7ffd9000f347b16eb128e437675b6ff277ea5c7fcf22c"
+checksum = "df9fda038c83cfdaa2e872e0ca3256df6e5c31961285e316e642520c66d72074"
 dependencies = [
  "base64 0.23.1",
  "data-url",
+ "filtra_types",
  "flate2",
  "fontdb",
  "harfrust",
@@ -3613,7 +3697,7 @@ dependencies = [
  "roxmltree 0.21.1",
  "simplecss",
  "siphasher",
- "skrifa 0.44.0",
+ "skrifa 0.50.0",
  "strict-num",
  "svgtypes",
  "tiny-skia-path",
@@ -3666,12 +3750,13 @@ checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
 
 [[package]]
 name = "vello_common"
-version = "0.3.0"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "73c2fbe53548bcd25c8ff42f75a93770a8611a16b37bee56d7ef7b44e36027f1"
+checksum = "6d9447018538224861c1bd825471dcc67ffa973c97de666bf6296b72dbb2f166"
 dependencies = [
  "bytemuck",
- "fearless_simd 0.7.0",
+ "fearless_simd",
+ "fearless_simd_macros",
  "guillotiere",
  "log",
  "peniko",
@@ -3682,11 +3767,13 @@ dependencies = [
 
 [[package]]
 name = "vello_cpu"
-version = "0.3.0"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ed1fec424fbba6acf6cbc78bb526447eb77590d95f40419d598870fe37535212"
+checksum = "5d6b3db720c5d3aa8783cb1c042d8a77142df70bd0f742dc9005f6d6efe33ebf"
 dependencies = [
  "bytemuck",
+ "fearless_simd",
+ "fearless_simd_macros",
  "glifo",
  "hashbrown 0.17.2",
  "png",
@@ -4497,7 +4584,7 @@ dependencies = [
  "zensim-regress",
  "zensvg",
  "zentiff",
- "zentone 0.1.0",
+ "zentone",
  "zenvp8",
  "zenvp9",
  "zenwebm",
@@ -4520,6 +4607,7 @@ dependencies = [
  "enough",
  "serde",
  "serde_json",
+ "whereat",
  "zencodec",
  "zencodecs",
  "zenfilters",
@@ -4614,7 +4702,7 @@ dependencies = [
 [[package]]
 name = "zenivf"
 version = "0.1.0"
-source = "git+https://github.com/imazen/zenextras?rev=97c76231b6e5f0427e428ff611e749b98ab291a7#97c76231b6e5f0427e428ff611e749b98ab291a7"
+source = "git+https://github.com/imazen/zenextras?rev=8c874dc848ca98c14022e793fa6b2c4987b781a4#8c874dc848ca98c14022e793fa6b2c4987b781a4"
 dependencies = [
  "zencodec",
  "zencodec-media",
@@ -4623,11 +4711,11 @@ dependencies = [
 [[package]]
 name = "zenjp2"
 version = "0.1.0"
-source = "git+https://github.com/imazen/zenextras?rev=97c76231b6e5f0427e428ff611e749b98ab291a7#97c76231b6e5f0427e428ff611e749b98ab291a7"
+source = "git+https://github.com/imazen/zenextras?rev=8c874dc848ca98c14022e793fa6b2c4987b781a4#8c874dc848ca98c14022e793fa6b2c4987b781a4"
 dependencies = [
  "bytemuck",
  "enough",
- "hayro-jpeg2000 0.4.1 (registry+https://github.com/rust-lang/crates.io-index)",
+ "hayro-jpeg2000 0.6.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "thiserror 2.0.21",
  "whereat",
  "zencodec",
@@ -4660,7 +4748,7 @@ dependencies = [
  "zenmeta",
  "zenpixels",
  "zenpixels-convert",
- "zentone 0.3.0",
+ "zentone",
  "zenyuv 0.2.0",
 ]
 
@@ -4736,15 +4824,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "zenlayout"
-version = "0.2.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "aec3ceb56d867459b47c9bce2953c8d6e73afbc42da705b3eb37d3120c94b1cb"
-dependencies = [
- "whereat",
-]
-
-[[package]]
 name = "zenmeta"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4789,8 +4868,8 @@ dependencies = [
 
 [[package]]
 name = "zenpdf"
-version = "0.2.0"
-source = "git+https://github.com/imazen/zenextras?rev=93be545ea342db98f6902441bd303d0792fef37d#93be545ea342db98f6902441bd303d0792fef37d"
+version = "0.3.0"
+source = "git+https://github.com/imazen/zenextras?rev=8c874dc848ca98c14022e793fa6b2c4987b781a4#8c874dc848ca98c14022e793fa6b2c4987b781a4"
 dependencies = [
  "bytemuck",
  "flate2",
@@ -4844,7 +4923,7 @@ dependencies = [
  "zengif",
  "zenjpeg",
  "zenjxl",
- "zenlayout 0.2.2",
+ "zenlayout",
  "zennode",
  "zenpixels",
  "zenpixels-convert",
@@ -4884,7 +4963,7 @@ dependencies = [
  "zencodec-io",
  "zencodecs",
  "zenjpeg",
- "zenlayout 0.2.2",
+ "zenlayout",
  "zenmeta",
  "zennode",
  "zenpipe",
@@ -4897,7 +4976,8 @@ dependencies = [
 [[package]]
 name = "zenpixels"
 version = "0.6.0"
-source = "git+https://github.com/imazen/zenpixels?rev=2576d5eddd59ce44c05923493ba21475421288f9#2576d5eddd59ce44c05923493ba21475421288f9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5f655a3e7017a7ea205a3cf821c94273d81b5297b41c7ebfb7541e29aa800f6e"
 dependencies = [
  "bytemuck",
  "imgref",
@@ -4983,7 +5063,8 @@ dependencies = [
 [[package]]
 name = "zenpsy-api"
 version = "0.1.2"
-source = "git+https://github.com/imazen/zenpixels?rev=2576d5eddd59ce44c05923493ba21475421288f9#2576d5eddd59ce44c05923493ba21475421288f9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "daa785df9bd403ca91cb35d4eaf7ad1a9d8c07cf57f3760b6f922f6cedf6a3f1"
 dependencies = [
  "enough",
  "how-far",
@@ -5100,7 +5181,7 @@ dependencies = [
  "whereat",
  "zenpixels",
  "zenraw-parse",
- "zentone 0.3.0",
+ "zentone",
 ]
 
 [[package]]
@@ -5145,7 +5226,7 @@ dependencies = [
  "magetypes",
  "serde",
  "whereat",
- "zenlayout 0.2.2 (registry+https://github.com/rust-lang/crates.io-index)",
+ "zenlayout",
 ]
 
 [[package]]
@@ -5163,7 +5244,7 @@ dependencies = [
 [[package]]
 name = "zensim"
 version = "0.3.0"
-source = "git+https://github.com/imazen/zensim?rev=f5f25c40734310bf7a8ea1e68aad6490d50dcc86#f5f25c40734310bf7a8ea1e68aad6490d50dcc86"
+source = "git+https://github.com/imazen/zensim?rev=7c5bac555424ad16f3866264726918ca387c85a4#7c5bac555424ad16f3866264726918ca387c85a4"
 dependencies = [
  "archmage",
  "bytemuck",
@@ -5171,7 +5252,7 @@ dependencies = [
  "how-far",
  "imgref",
  "libm",
- "linear-srgb 0.6.14",
+ "linear-srgb 0.7.1",
  "magetypes",
  "rayon",
  "rgb",
@@ -5183,7 +5264,7 @@ dependencies = [
 [[package]]
 name = "zensim-regress"
 version = "0.4.0"
-source = "git+https://github.com/imazen/zensim?rev=f5f25c40734310bf7a8ea1e68aad6490d50dcc86#f5f25c40734310bf7a8ea1e68aad6490d50dcc86"
+source = "git+https://github.com/imazen/zensim?rev=7c5bac555424ad16f3866264726918ca387c85a4#7c5bac555424ad16f3866264726918ca387c85a4"
 dependencies = [
  "base64 0.23.1",
  "fs2",
@@ -5196,7 +5277,7 @@ dependencies = [
 [[package]]
 name = "zensvg"
 version = "0.1.0"
-source = "git+https://github.com/imazen/zenextras?rev=97c76231b6e5f0427e428ff611e749b98ab291a7#97c76231b6e5f0427e428ff611e749b98ab291a7"
+source = "git+https://github.com/imazen/zenextras?rev=8c874dc848ca98c14022e793fa6b2c4987b781a4#8c874dc848ca98c14022e793fa6b2c4987b781a4"
 dependencies = [
  "bytemuck",
  "data-url",
@@ -5238,18 +5319,6 @@ dependencies = [
 
 [[package]]
 name = "zentone"
-version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9c602cc9010340287fd4ffcb2cd1ae9f6a665d37db59f0b9578352788cf8b304"
-dependencies = [
- "archmage",
- "libm",
- "linear-srgb 0.6.14",
- "magetypes",
-]
-
-[[package]]
-name = "zentone"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "aee5a9a853e87a344a28acef49ad9df13affad85820127d250cc515efe2130fd"
@@ -5282,7 +5351,7 @@ source = "git+https://github.com/imazen/zentract?rev=5f33cefc#5f33cefc0c8f2c47c3
 [[package]]
 name = "zenvp8"
 version = "0.1.0"
-source = "git+https://github.com/imazen/zenextras?rev=97c76231b6e5f0427e428ff611e749b98ab291a7#97c76231b6e5f0427e428ff611e749b98ab291a7"
+source = "git+https://github.com/imazen/zenextras?rev=8c874dc848ca98c14022e793fa6b2c4987b781a4#8c874dc848ca98c14022e793fa6b2c4987b781a4"
 dependencies = [
  "enough",
  "zencodec",
@@ -5293,7 +5362,7 @@ dependencies = [
 [[package]]
 name = "zenvp9"
 version = "0.1.0"
-source = "git+https://github.com/imazen/zenextras?rev=97c76231b6e5f0427e428ff611e749b98ab291a7#97c76231b6e5f0427e428ff611e749b98ab291a7"
+source = "git+https://github.com/imazen/zenextras?rev=8c874dc848ca98c14022e793fa6b2c4987b781a4#8c874dc848ca98c14022e793fa6b2c4987b781a4"
 dependencies = [
  "enough",
  "rusty_vp9",
@@ -5305,7 +5374,7 @@ dependencies = [
 [[package]]
 name = "zenwebm"
 version = "0.1.0"
-source = "git+https://github.com/imazen/zenextras?rev=97c76231b6e5f0427e428ff611e749b98ab291a7#97c76231b6e5f0427e428ff611e749b98ab291a7"
+source = "git+https://github.com/imazen/zenextras?rev=8c874dc848ca98c14022e793fa6b2c4987b781a4#8c874dc848ca98c14022e793fa6b2c4987b781a4"
 dependencies = [
  "zencodec",
  "zencodec-media",
@@ -5441,9 +5510,9 @@ dependencies = [
 
 [[package]]
 name = "zlib-rs"
-version = "0.6.7"
+version = "0.6.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "34b31d188d9d685a4f9c7b46d6e36631b07058d2cfe190267adce54dc230bf12"
+checksum = "7e4ed0bf7436019eef56a2c8f4a7a7b420b63852ef94040b93a82877682feb14"
 
 [[package]]
 name = "zmij"

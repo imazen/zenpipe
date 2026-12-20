@@ -1,5 +1,4 @@
 use alloc::boxed::Box;
-use alloc::vec;
 
 use crate::Source;
 #[allow(unused_imports)]
@@ -63,7 +62,7 @@ impl MaterializedSource {
         let format = upstream.format();
         let row_bytes = crate::format::aligned_stride(&format, width);
         let total = crate::limits::checked_stride_buffer(row_bytes, height)?;
-        let mut data = vec![0u8; total];
+        let mut data = crate::format::try_alloc_bytes(total, "MaterializedSource")?;
         let mut y = 0u32;
 
         loop {

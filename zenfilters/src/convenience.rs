@@ -117,7 +117,9 @@ fn format_transfer(format: &PixelFormat) -> Transfer {
 }
 
 fn filter_convert_policy() -> ConvertPolicy {
-    ConvertPolicy::working_linear().with_range(RangePolicy::Forbid)
+    ConvertPolicy::working_linear()
+        .with_range(RangePolicy::Forbid)
+        .with_accelerators(crate::DEFAULT_ACCELERATORS)
 }
 
 /// Apply a filter pipeline to a `PixelBuf`, returning a new `PixelBuf`.

@@ -348,7 +348,8 @@ fn composite_matte(buffer: zenpixels::PixelBuf, matte: [u8; 3]) -> Result<zenpix
         zenpixels_convert::PixelPlan::convert(
             &buffer.as_view(),
             &PixelFormat::RGBA8_SRGB,
-            &zenpixels_convert::ConvertPolicy::permissive(),
+            &zenpixels_convert::ConvertPolicy::permissive()
+                .with_accelerators(crate::DEFAULT_ACCELERATORS),
         )
         .map_err(|e| {
             at!(CodecError::InvalidInput(alloc::format!(
@@ -617,7 +618,8 @@ pub fn transcode(
                             zenpixels_convert::PixelPlan::convert(
                                 &toned.as_view(),
                                 &PixelFormat::RGBA8_SRGB,
-                                &zenpixels_convert::ConvertPolicy::permissive(),
+                                &zenpixels_convert::ConvertPolicy::permissive()
+                .with_accelerators(crate::DEFAULT_ACCELERATORS),
                             )
                             .map_err(|e| at!(CodecError::ColorManagement(alloc::format!("{e}"))))?
                         };
@@ -646,6 +648,7 @@ pub fn transcode(
                             .map_err(|e| at!(CodecError::ColorManagement(alloc::format!("{e}"))))?
                     };
                     let policy = zenpixels_convert::ConvertPolicy::permissive()
+                        .with_accelerators(crate::DEFAULT_ACCELERATORS)
                         .with_cms(crate::cms::default_backend());
                     let plan = zenpixels_convert::OutputPlan::build(
                         &src_fmt,
@@ -1334,7 +1337,8 @@ impl<'a> TranscodeSink<'a> {
             view,
             &zenpixels::ColorOrigin::assumed(),
             self.supported,
-            &zenpixels_convert::ConvertPolicy::permissive(),
+            &zenpixels_convert::ConvertPolicy::permissive()
+                .with_accelerators(crate::DEFAULT_ACCELERATORS),
             zenpixels::PeakSource::Declared,
             zenpixels_convert::OutputSignaling::Strip,
         )
@@ -1368,7 +1372,8 @@ impl DecodeRowSink for TranscodeSink<'_> {
             one_view,
             &zenpixels::ColorOrigin::assumed(),
             self.supported,
-            &zenpixels_convert::ConvertPolicy::permissive(),
+            &zenpixels_convert::ConvertPolicy::permissive()
+                .with_accelerators(crate::DEFAULT_ACCELERATORS),
             zenpixels::PeakSource::Declared,
             zenpixels_convert::OutputSignaling::Strip,
         )

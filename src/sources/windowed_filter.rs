@@ -11,7 +11,6 @@
 
 use alloc::boxed::Box;
 use alloc::string::ToString;
-use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::Source;
@@ -160,6 +159,8 @@ impl WindowedFilterSource {
         })?;
 
         let out_strip = StripBuf::try_new(width, strip_height, format::RGBAF32_LINEAR)?;
+        let row_buf = crate::format::try_alloc_f32(total_f32, "WindowedFilter row_buf")?;
+        let out_f32 = crate::format::try_alloc_f32(total_f32, "WindowedFilter out_f32")?;
 
         Ok(Self {
             upstream,
@@ -169,11 +170,11 @@ impl WindowedFilterSource {
             strip_height,
             width,
             total_height: height,
-            row_buf: vec![0.0f32; total_f32],
+            row_buf,
             row_len,
             buf_start_y: 0,
             buf_rows: 0,
-            out_f32: vec![0.0f32; total_f32],
+            out_f32,
             out_strip,
             output_y: 0,
             upstream_y: 0,

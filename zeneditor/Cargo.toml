@@ -52,6 +52,7 @@ zenpixels.workspace = true
 
 # Cooperative cancellation
 enough.workspace = true
+whereat.workspace = true
 
 # Serialization for Command/ViewUpdate protocol and adjustment maps
 serde.workspace = true

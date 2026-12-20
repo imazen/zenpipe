@@ -7,11 +7,13 @@ pub enum GamutMapping {
     #[default]
     Clip,
 
-    /// Iteratively reduce Oklch chroma until RGB values are in gamut.
+    /// Reduce Oklch chroma directly to the gamut boundary (equivalent to
+    /// [`SoftCompress`](Self::SoftCompress) with `knee = 1.0` — no rolloff
+    /// inside the gamut, exact boundary solve outside).
     /// Preserves hue at the cost of reduced saturation. Use for
     /// aggressive saturation boosts where hue accuracy matters.
     ChromaReduce {
-        /// Maximum bisection iterations. 8-12 is typical.
+        /// Retained for compatibility; direct gamut-boundary solve needs no iterations.
         max_iterations: u32,
     },
 
@@ -19,13 +21,13 @@ pub enum GamutMapping {
     /// Used with `WorkingSpace::Srgb` where values stay in [0, 1].
     Bypass,
 
-    /// Soft chroma compression using a precomputed gamut boundary LUT.
+    /// Soft chroma compression using a direct gamut-boundary solve.
     /// Smoothly compresses chroma near the boundary using a rational
     /// knee function that preserves hue and lightness.
     SoftCompress {
         /// Fraction of max chroma where compression starts (0.0–1.0).
         /// Below this threshold, colors pass through unchanged.
-        /// Typical value: 0.9 (start compressing at 90% of boundary).
+        /// Typical value: 0.96 (matches `zenpixels_convert::tonemap::SoftCompress::DEFAULT_KNEE`).
         knee: f32,
     },
 }

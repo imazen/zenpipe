@@ -54,6 +54,47 @@ pub struct IccTransformSource {
     format: PixelFormat,
 }
 
+/// Compute the output [`PixelFormat`] after converting pixels into `dst_icc`.
+///
+/// Recognized standard matrix/TRC profiles (such as sRGB, Display-P3, BT.2020)
+/// become parametric `ColorSpace::Rgb` so downstream SIMD/resize/filter stages
+/// see the true destination primaries and transfer; unrecognized profiles carry
+/// `dst_icc` as `ColorSpace::Icc` rather than retaining the stale source profile.
+fn dst_format_for_icc(base: &PixelFormat, dst_icc: &Arc<[u8]>) -> PixelFormat {
+    let layout = base.layout();
+    let alpha = base.color().alpha();
+    if zenpixels::icc::IccIdentification::is_common_srgb(dst_icc) {
+        let color = zenpixels::ColorSpace::rgb(
+            zenpixels::Primaries::Bt709,
+            zenpixels::Transfer::Srgb,
+            zenpixels::SignalRange::Full,
+            alpha,
+            None,
+        );
+        if let Ok(fmt) = PixelFormat::new(layout, color) {
+            return fmt;
+        }
+    }
+    if let Some(id) = zenpixels::icc::IccIdentification::from_icc(dst_icc)
+        && id.valid_use() == zenpixels::icc::IdentificationUse::MatrixTrcSubstitution
+        && id.primaries() != zenpixels::Primaries::Unknown
+        && id.transfer() != zenpixels::Transfer::Unknown
+    {
+        let color = zenpixels::ColorSpace::rgb(
+            id.primaries(),
+            id.transfer(),
+            zenpixels::SignalRange::Full,
+            alpha,
+            base.color().diffuse_white(),
+        );
+        if let Ok(fmt) = PixelFormat::new(layout, color) {
+            return fmt;
+        }
+    }
+    base.with_icc(Arc::clone(dst_icc), zenpixels::RenderingIntent::Perceptual)
+        .unwrap_or_else(|_| base.clone())
+}
+
 impl IccTransformSource {
     /// Create a streaming ICC transform using any CMS backend.
     ///
@@ -71,13 +112,13 @@ impl IccTransformSource {
         dst_icc: &[u8],
         cms: &C,
     ) -> crate::PipeResult<Self> {
-        let format = upstream.format();
+        let upstream_fmt = upstream.format();
         let src_icc_arc: Arc<[u8]> = Arc::from(src_icc);
         let dst_icc_arc: Arc<[u8]> = Arc::from(dst_icc);
-        let src_fmt = format
+        let src_fmt = upstream_fmt
             .with_icc(src_icc_arc, zenpixels::RenderingIntent::Perceptual)
             .map_err(|error| at!(PipeError::Op(error.to_string())))?;
-        let dst_fmt = format
+        let dst_fmt = upstream_fmt
             .with_icc(
                 Arc::clone(&dst_icc_arc),
                 zenpixels::RenderingIntent::Perceptual,
@@ -87,13 +128,14 @@ impl IccTransformSource {
         let transform = cms
             .build_transform(&src_fmt, &dst_fmt, None)
             .map_err(|e| at!(PipeError::Op(alloc::format!("ICC transform failed: {e:?}"))))?;
+        let out_format = dst_format_for_icc(&upstream_fmt, &dst_icc_arc);
 
         Ok(Self {
             upstream,
             transform,
             dst_icc: dst_icc_arc,
             buf: Vec::new(),
-            format,
+            format: out_format,
         })
     }
 
@@ -106,13 +148,13 @@ impl IccTransformSource {
         transform: Arc<dyn CmsTransform>,
         dst_icc: Arc<[u8]>,
     ) -> Self {
-        let format = upstream.format();
+        let out_format = dst_format_for_icc(&upstream.format(), &dst_icc);
         Self {
             upstream,
             transform,
             dst_icc,
             buf: Vec::new(),
-            format,
+            format: out_format,
         }
     }
 
@@ -135,7 +177,7 @@ impl Source for IccTransformSource {
         let dst_stride = crate::format::aligned_stride(&self.format, width);
         let total_bytes = crate::limits::checked_stride_buffer(dst_stride, height)?;
 
-        self.buf.resize(total_bytes, 0);
+        crate::format::try_resize_zeroed(&mut self.buf, total_bytes, "IccTransformSource")?;
 
         for r in 0..height {
             let src_row = strip.row(r);

@@ -626,7 +626,8 @@ dependencies = [
 [[package]]
 name = "zenpixels"
 version = "0.6.0"
-source = "git+https://github.com/imazen/zenpixels?rev=2576d5eddd59ce44c05923493ba21475421288f9#2576d5eddd59ce44c05923493ba21475421288f9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5f655a3e7017a7ea205a3cf821c94273d81b5297b41c7ebfb7541e29aa800f6e"
 dependencies = [
  "bytemuck",
  "imgref",
@@ -688,7 +689,8 @@ dependencies = [
 [[package]]
 name = "zenpsy-api"
 version = "0.1.2"
-source = "git+https://github.com/imazen/zenpixels?rev=2576d5eddd59ce44c05923493ba21475421288f9#2576d5eddd59ce44c05923493ba21475421288f9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "daa785df9bd403ca91cb35d4eaf7ad1a9d8c07cf57f3760b6f922f6cedf6a3f1"
 dependencies = [
  "enough",
  "how-far",
@@ -786,8 +788,8 @@ dependencies = [
 
 [[patch.unused]]
 name = "hayro-syntax"
-version = "0.8.0"
-source = "git+https://github.com/lilith/hayro?rev=2ce50d0164878b8505e118f81dcb1d0367b26957#2ce50d0164878b8505e118f81dcb1d0367b26957"
+version = "0.10.0"
+source = "git+https://github.com/lilith/hayro?rev=a7b6ffb9fba7572d9fbce4d2e39b8bf2e4c9a211#a7b6ffb9fba7572d9fbce4d2e39b8bf2e4c9a211"
 
 [[patch.unused]]
 name = "imageflow_riapi"
@@ -831,8 +833,8 @@ source = "git+https://github.com/imazen/zenjxl-decoder?rev=f5dcf69d59b80fe185d58
 
 [[patch.unused]]
 name = "zenpdf"
-version = "0.2.0"
-source = "git+https://github.com/imazen/zenextras?rev=93be545ea342db98f6902441bd303d0792fef37d#93be545ea342db98f6902441bd303d0792fef37d"
+version = "0.3.0"
+source = "git+https://github.com/imazen/zenextras?rev=8c874dc848ca98c14022e793fa6b2c4987b781a4#8c874dc848ca98c14022e793fa6b2c4987b781a4"
 
 [[patch.unused]]
 name = "zenpredict"
@@ -852,12 +854,12 @@ source = "git+https://github.com/imazen/zensally?rev=e99d537593d180ef78434afc1cf
 [[patch.unused]]
 name = "zensim"
 version = "0.3.0"
-source = "git+https://github.com/imazen/zensim?rev=f5f25c40734310bf7a8ea1e68aad6490d50dcc86#f5f25c40734310bf7a8ea1e68aad6490d50dcc86"
+source = "git+https://github.com/imazen/zensim?rev=7c5bac555424ad16f3866264726918ca387c85a4#7c5bac555424ad16f3866264726918ca387c85a4"
 
 [[patch.unused]]
 name = "zensim-regress"
 version = "0.4.0"
-source = "git+https://github.com/imazen/zensim?rev=f5f25c40734310bf7a8ea1e68aad6490d50dcc86#f5f25c40734310bf7a8ea1e68aad6490d50dcc86"
+source = "git+https://github.com/imazen/zensim?rev=7c5bac555424ad16f3866264726918ca387c85a4#7c5bac555424ad16f3866264726918ca387c85a4"
 
 [[patch.unused]]
 name = "zentiff"

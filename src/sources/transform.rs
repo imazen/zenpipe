@@ -21,6 +21,8 @@ pub struct TransformSource {
     buf_a: Vec<u8>,
     buf_b: Vec<u8>,
     output_format: PixelFormat,
+    /// Cumulative global row index for row-position-aware ops (e.g. ordered dither).
+    y_offset: u32,
 }
 
 impl TransformSource {
@@ -33,6 +35,7 @@ impl TransformSource {
             buf_a: Vec::new(),
             buf_b: Vec::new(),
             output_format: fmt,
+            y_offset: 0,
         }
     }
 
@@ -101,11 +104,19 @@ impl Source for TransformSource {
 
         let width = strip.width();
         let height = strip.height();
+        let y_offset = self.y_offset;
+        self.y_offset = self.y_offset.saturating_add(height);
 
         if self.ops.is_empty() {
             // No ops — copy to buf_a for lifetime management.
             let (bytes, stride) = strip.to_strided_bytes().pipe_err()?;
             self.buf_a.clear();
+            self.buf_a.try_reserve(bytes.len()).map_err(|_| {
+                at!(crate::error::PipeError::LimitExceeded(alloc::format!(
+                    "TransformSource passthrough reserve failed: {} bytes",
+                    bytes.len()
+                )))
+            })?;
             self.buf_a.extend_from_slice(&bytes);
             return Ok(Some(
                 Strip::new(&self.buf_a, width, height, stride, &self.output_format).pipe_err()?,
@@ -115,24 +126,32 @@ impl Source for TransformSource {
         // Apply first op directly from contiguous upstream bytes → buf_b,
         // skipping the buf_a copy when upstream is already tight.
         let first_op = &mut self.ops[0];
-        let out_size =
-            crate::format::aligned_stride(&first_op.output_format(), width) * height as usize;
-        self.buf_b.resize(out_size, 0);
+        let out_stride = crate::format::aligned_stride(&first_op.output_format(), width);
+        let out_size = crate::limits::checked_stride_buffer(out_stride, height)?;
+        crate::format::try_resize_zeroed(&mut self.buf_b, out_size, "TransformSource buf_b")?;
         let in_bytes = strip.to_contiguous_bytes().pipe_err()?;
-        first_op.apply(&in_bytes, &mut self.buf_b, width, height);
+        first_op.apply_at(y_offset, &in_bytes, &mut self.buf_b, width, height);
         let mut current_is_a = false;
 
         // Remaining ops ping-pong between buf_a and buf_b.
         for op in &mut self.ops[1..] {
-            let out_size =
-                crate::format::aligned_stride(&op.output_format(), width) * height as usize;
+            let out_stride = crate::format::aligned_stride(&op.output_format(), width);
+            let out_size = crate::limits::checked_stride_buffer(out_stride, height)?;
             if current_is_a {
-                self.buf_b.resize(out_size, 0);
-                op.apply(&self.buf_a, &mut self.buf_b, width, height);
+                crate::format::try_resize_zeroed(
+                    &mut self.buf_b,
+                    out_size,
+                    "TransformSource buf_b",
+                )?;
+                op.apply_at(y_offset, &self.buf_a, &mut self.buf_b, width, height);
                 current_is_a = false;
             } else {
-                self.buf_a.resize(out_size, 0);
-                op.apply(&self.buf_b, &mut self.buf_a, width, height);
+                crate::format::try_resize_zeroed(
+                    &mut self.buf_a,
+                    out_size,
+                    "TransformSource buf_a",
+                )?;
+                op.apply_at(y_offset, &self.buf_b, &mut self.buf_a, width, height);
                 current_is_a = true;
             }
         }

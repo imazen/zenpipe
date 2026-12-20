@@ -531,11 +531,13 @@ fn in_format(pipeline: Box<dyn Source>, format: PixelFormat) -> crate::PipeResul
     ))
 }
 
-/// A frame codec's failure: its stop as [`PipeError::Stopped`], anything else
-/// as [`PipeError::Op`].
+/// A frame codec's failure: its stop as [`PipeError::Stopped`], limit
+/// exceedance as [`PipeError::LimitExceeded`], anything else as [`PipeError::Op`].
 fn codec_failure(e: zencodec::decode::BoxedError) -> whereat::At<PipeError> {
     if let Some(reason) = crate::error::codec_stop_reason(&*e) {
         at!(PipeError::Stopped(reason))
+    } else if zencodec::find_cause::<zencodec::LimitExceeded>(&*e).is_some() {
+        at!(PipeError::LimitExceeded(e.to_string()))
     } else {
         at!(PipeError::Op(e.to_string()))
     }

@@ -1445,6 +1445,16 @@ pub(crate) fn transcode_animated_nodes(
     };
 
     let mut max_frames = limits.and_then(|l| l.max_frames);
+    if let Some(cl) = codec_limits {
+        if let Some(mf) = cl.max_frames {
+            max_frames = Some(max_frames.map_or(mf, |cur| cur.min(mf)));
+        }
+        if let Some(max_total) = cl.max_total_pixels {
+            let per_frame = (in_w as u64).saturating_mul(in_h as u64).max(1);
+            let allowed_frames = (max_total / per_frame).min(u32::MAX as u64) as u32;
+            max_frames = Some(max_frames.map_or(allowed_frames, |cur| cur.min(allowed_frames)));
+        }
+    }
     if let Some(limits) = limits {
         if let (Some(decode_peak), Some(encode_estimate)) = (decode_peak, encode_estimate) {
             let frames = info
@@ -1759,7 +1769,9 @@ impl<'a> ImageJob<'a> {
                 );
                 Ok(Box::new(transformed))
             }
-            Err(_) => Ok(source), // Transform not possible — pass through
+            Err(e) => Err(at!(PipeError::Op(alloc::format!(
+                "CMS transform failed: {e:?}"
+            )))),
         }
     }
 

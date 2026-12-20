@@ -65,7 +65,11 @@
 
 extern crate alloc;
 
-whereat::define_at_crate_info!();
+whereat::define_at_crate_info!(path = "zenfilters/");
+
+/// Default SIMD accelerator table attached to `ConvertPolicy` instances built by `zenfilters`.
+pub(crate) const DEFAULT_ACCELERATORS: zenpixels_convert::accelerators::Accelerators =
+    zenpixels_convert::accelerators::Accelerators::ALL;
 
 /// LUT size for tone/color curves.
 ///

@@ -169,7 +169,8 @@ pub(crate) fn encode_with_precomputed_gainmap(
         view,
         &zenpixels::ColorOrigin::assumed(),
         supported,
-        &zenpixels_convert::ConvertPolicy::permissive(),
+        &zenpixels_convert::ConvertPolicy::permissive()
+            .with_accelerators(crate::DEFAULT_ACCELERATORS),
         zenpixels::PeakSource::Declared,
         zenpixels_convert::OutputSignaling::Strip,
     )

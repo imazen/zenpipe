@@ -22,6 +22,15 @@ pub trait PixelOp: Send {
     /// Apply the operation. `input` and `output` may alias if formats match.
     fn apply(&mut self, input: &[u8], output: &mut [u8], width: u32, height: u32);
 
+    /// Apply the operation to a strip starting at global row `y_offset`.
+    ///
+    /// Row-position-dependent ops (e.g. ordered dithering in [`RowConverterOp`])
+    /// override this so strip boundaries match full-frame processing bit-for-bit.
+    fn apply_at(&mut self, y_offset: u32, input: &[u8], output: &mut [u8], width: u32, height: u32) {
+        let _ = y_offset;
+        self.apply(input, output, width, height);
+    }
+
     /// Expected input format.
     fn input_format(&self) -> PixelFormat;
 
@@ -68,7 +77,14 @@ impl RowConverterOp {
         to: PixelFormat,
         white: zenpixels::DiffuseWhite,
     ) -> Option<Self> {
-        let policy = zenpixels_convert::ConvertPolicy::permissive().with_diffuse_white(white);
+        #[allow(unused_mut)]
+        let mut policy = zenpixels_convert::ConvertPolicy::permissive()
+            .with_diffuse_white(white)
+            .with_accelerators(crate::format::DEFAULT_ACCELERATORS);
+        #[cfg(feature = "std")]
+        {
+            policy = policy.with_cms(alloc::sync::Arc::new(zenpixels_convert::Lcms));
+        }
         let plan = zenpixels_convert::RowPlan::build(&from, &to, &policy, None).ok()?;
         Some(Self { plan, from, to })
     }
@@ -104,18 +120,23 @@ impl RowConverterOp {
 
 impl PixelOp for RowConverterOp {
     fn apply(&mut self, input: &[u8], output: &mut [u8], width: u32, height: u32) {
+        self.apply_at(0, input, output, width, height);
+    }
+
+    fn apply_at(&mut self, y_offset: u32, input: &[u8], output: &mut [u8], width: u32, height: u32) {
         let src_stride = aligned_stride(&self.from, width);
         let dst_stride = aligned_stride(&self.to, width);
         for r in 0..height {
             let src_start = r as usize * src_stride;
             let dst_start = r as usize * dst_stride;
             self.plan
-                .convert_row(
+                .convert_row_at(
+                    y_offset.saturating_add(r),
                     &input[src_start..src_start + src_stride],
                     &mut output[dst_start..dst_start + dst_stride],
                     width,
                 )
-                .expect("RowPlan::convert_row failed");
+                .expect("RowPlan::convert_row_at failed");
         }
     }
 

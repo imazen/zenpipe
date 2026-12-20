@@ -230,6 +230,7 @@ impl Pipeline {
 
         let soft_compress = match config.gamut_mapping {
             GamutMapping::SoftCompress { knee } => Some(SoftCompress::new(&space, knee)),
+            GamutMapping::ChromaReduce { .. } => Some(SoftCompress::new(&space, 1.0)),
             _ => None,
         };
 
@@ -1097,5 +1098,64 @@ mod tests {
         ));
         assert_eq!(planes.l, vec![0.5; 64]);
         planes.return_to_ctx(&mut ctx);
+    }
+
+    #[test]
+    fn chroma_reduce_and_soft_compress_preserve_hue_and_eliminate_negative_rgb() {
+        use crate::filters;
+        use crate::gamut_map::GamutMapping;
+        use zenpixels_convert::oklab::OklabSpace;
+
+        // Saturated colors boosted aggressively in saturation so raw Oklab->RGB
+        // would produce negative channels.
+        let src: Vec<f32> = vec![
+            0.80, 0.10, 0.05, // warm red-orange
+            0.05, 0.70, 0.15, // green
+            0.08, 0.18, 0.85, // blue
+            0.75, 0.12, 0.70, // magenta
+        ];
+        let w = 4u32;
+        let h = 1u32;
+        let space = OklabSpace::for_primaries(zenpixels::Primaries::Bt709).unwrap();
+
+        for mapping in [
+            GamutMapping::ChromaReduce { max_iterations: 8 },
+            GamutMapping::SoftCompress { knee: 0.96 },
+        ] {
+            let mut pipe = Pipeline::new(PipelineConfig {
+                gamut_mapping: mapping,
+                ..Default::default()
+            })
+            .unwrap();
+            pipe.push(Box::new(filters::Saturation { factor: 2.5 }));
+            let mut dst = vec![0.0f32; src.len()];
+            let mut ctx = FilterContext::new();
+            pipe.apply(&src, &mut dst, w, h, 3, &mut ctx).unwrap();
+
+            for i in 0..4 {
+                let s = [src[i * 3], src[i * 3 + 1], src[i * 3 + 2]];
+                let d = [dst[i * 3], dst[i * 3 + 1], dst[i * 3 + 2]];
+                // No negative linear RGB excursions beyond tiny FP rounding.
+                for c in d {
+                    assert!(
+                        c >= -1e-5,
+                        "mapping {mapping:?} pixel {i} produced negative channel: {d:?}"
+                    );
+                }
+                // Hue angle in Oklab (a, b) is preserved.
+                let [_, sa, sb] = space.from_rgb(s);
+                let [_, da, db] = space.from_rgb(d);
+                let s_hue = sb.atan2(sa);
+                let d_hue = db.atan2(da);
+                let mut diff = (s_hue - d_hue).abs();
+                if diff > core::f32::consts::PI {
+                    diff = core::f32::consts::TAU - diff;
+                }
+                assert!(
+                    diff < 0.03,
+                    "mapping {mapping:?} pixel {i} shifted Oklab hue by {diff:.4} rad (src={s:?}, dst={d:?})"
+                );
+            }
+        }
     }
 }
