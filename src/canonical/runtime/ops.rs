@@ -265,24 +265,49 @@ pub(super) fn apply_tone_map_buf(
     limits: &ResourceLimits,
     mem: &mut LiveMemBudget,
 ) -> PipeResult<PixelBuf> {
-    if buf.format().color().is_hdr() {
-        return Err(at!(PipeError::Op(format!(
-            "HDR tone_map execution ({:?}) is not yet implemented in canonical runtime",
-            render.method
-        ))));
+    run.pulse()
+        .check()
+        .map_err(|r| at!(PipeError::Stopped(r)))?;
+    #[cfg(feature = "tonemap")]
+    {
+        let bpp = if buf.format().layout().order().has_alpha_slot() {
+            4
+        } else {
+            3
+        };
+        let out_bytes = check_canvas_limits(buf.width(), buf.height(), bpp, limits)?;
+        mem.charge(out_bytes as u64)?;
+        let out = zencodecs::tonemap_agx::render_view_with_tonemap(buf.as_view(), render, cs)
+            .map_err(|e| {
+                mem.release(out_bytes as u64);
+                at!(PipeError::Op(format!("tone_map execution failed: {e}")))
+            })?;
+        run.pulse()
+            .check()
+            .map_err(|r| at!(PipeError::Stopped(r)))?;
+        Ok(out)
     }
-    let target_cs = match render.target_primaries {
-        Primaries::Bt709 => ColorSpace::SRGB,
-        Primaries::DisplayP3 => ColorSpace::DISPLAY_P3,
-        other => {
+    #[cfg(not(feature = "tonemap"))]
+    {
+        if buf.format().color().is_hdr() {
             return Err(at!(PipeError::Op(format!(
-                "tone_map target primaries {other:?} is not supported on SDR pass-through"
+                "HDR tone_map execution ({:?}) requires the 'tonemap' feature",
+                render.method
             ))));
         }
-    };
-    let target_fmt = PixelFormat::new(buf.format().layout(), target_cs)
-        .map_err(|error| at!(PipeError::Op(error.to_string())))?;
-    convert_pixel_buf(buf, &target_fmt, cs, false, limits, mem, run.pulse())
+        let target_cs = match render.target_primaries {
+            Primaries::Bt709 => ColorSpace::SRGB,
+            Primaries::DisplayP3 => ColorSpace::DISPLAY_P3,
+            other => {
+                return Err(at!(PipeError::Op(format!(
+                    "tone_map target primaries {other:?} is not supported on SDR pass-through"
+                ))));
+            }
+        };
+        let target_fmt = PixelFormat::new(buf.format().layout(), target_cs)
+            .map_err(|error| at!(PipeError::Op(error.to_string())))?;
+        convert_pixel_buf(buf, &target_fmt, cs, false, limits, mem, run.pulse())
+    }
 }
 
 pub(super) fn exec_tone_map<'io>(
@@ -309,11 +334,23 @@ pub(super) fn exec_tone_map<'io>(
             ops: next_ops,
         });
     }
-    // Refuse HDR tone-mapping honestly rather than silently clamping/converting to sRGB
-    // without executing the requested BT.2408 / BT.2446 operator!
-    map_frames(src, engine, run, limits, mem, |buf, mem| {
+    let mut out = map_frames(src, engine, run, limits, mem, |buf, mem| {
         apply_tone_map_buf(buf, render, cs, run, limits, mem)
-    })
+    })?;
+    // Clear stale HDR CICP/CLL/mastering tags from metadata once tone-mapped to SDR.
+    let strip_hdr_meta = |meta: &mut Metadata| {
+        meta.cicp = None;
+        meta.content_light_level = None;
+        meta.mastering_display = None;
+    };
+    match &mut out {
+        NodeValue::Still { metadata, .. } | NodeValue::Sequence { metadata, .. } => {
+            strip_hdr_meta(metadata);
+        }
+        #[cfg(feature = "media")]
+        NodeValue::VideoStream { .. } => {}
+    }
+    Ok(out)
 }
 
 pub(super) fn geometry_src(g: &GeometryOp) -> crate::canonical::ImageId {
@@ -336,6 +373,8 @@ pub(super) fn filter_src(f: &FilterNodeOp) -> crate::canonical::ImageId {
         | FilterNodeOp::Sharpen { src, .. }
         | FilterNodeOp::Grayscale { src }
         | FilterNodeOp::Sepia { src, .. } => *src,
+        #[cfg(feature = "zennode")]
+        FilterNodeOp::Zennode { src, .. } => *src,
     }
 }
 
@@ -832,6 +871,164 @@ pub(super) fn apply_filter_buf(
     {
         use zenfilters::recipe::{FilterOp as FOp, FilterRecipe};
 
+        #[cfg(feature = "zennode")]
+        if let FilterNodeOp::Zennode {
+            schema_id, params, ..
+        } = op
+        {
+            #[cfg(not(feature = "nodes-filters"))]
+            {
+                let _ = (schema_id, params);
+                return Err(at!(PipeError::Op(
+                    "FilterNodeOp::Zennode requires the 'nodes-filters' feature".to_string(),
+                )));
+            }
+            #[cfg(feature = "nodes-filters")]
+            {
+                let registry = crate::full_registry();
+                let def = registry.get(schema_id).ok_or_else(|| {
+                    at!(PipeError::Op(format!(
+                        "unknown zennode filter schema '{schema_id}'"
+                    )))
+                })?;
+                // Coerce JSON scalar numbers/strings to the schema's declared param type.
+                let schema = def.schema();
+                let mut coerced = zennode::ParamMap::new();
+                for (k, v) in params.iter() {
+                    let target_ty = schema
+                        .params
+                        .iter()
+                        .find(|p| p.name == k.as_str())
+                        .map(|p| &p.kind);
+                    let val = match (target_ty, v) {
+                        (Some(zennode::ParamKind::Float { .. }), zennode::ParamValue::I32(i)) => {
+                            zennode::ParamValue::F32(*i as f32)
+                        }
+                        (Some(zennode::ParamKind::Float { .. }), zennode::ParamValue::U32(u)) => {
+                            zennode::ParamValue::F32(*u as f32)
+                        }
+                        (Some(zennode::ParamKind::U32 { .. }), zennode::ParamValue::I32(i))
+                            if *i >= 0 =>
+                        {
+                            zennode::ParamValue::U32(*i as u32)
+                        }
+                        (Some(zennode::ParamKind::Enum { .. }), zennode::ParamValue::Str(s)) => {
+                            zennode::ParamValue::Enum(s.clone())
+                        }
+                        _ => v.clone(),
+                    };
+                    coerced.insert(k.clone(), val);
+                }
+                let instance = registry.create(schema_id, &coerced).map_err(|e| {
+                    at!(PipeError::Op(format!(
+                        "invalid zennode filter '{schema_id}': {e}"
+                    )))
+                })?;
+                let filter = zenfilters::zennode_defs::node_to_filter(instance.as_ref())
+                    .ok_or_else(|| {
+                        at!(PipeError::Op(format!(
+                            "zennode '{schema_id}' is not a supported zenfilters filter"
+                        )))
+                    })?;
+
+                let src_fmt = buf.format().clone();
+                let (primaries, white) = match *src_fmt.color() {
+                    ColorSpace::Rgb {
+                        primaries,
+                        diffuse_white,
+                        ..
+                    } => (primaries, diffuse_white.unwrap_or(DiffuseWhite::BT2408)),
+                    _ => (Primaries::Bt709, DiffuseWhite::BT2408),
+                };
+                let linear_fmt = PixelFormat::new(
+                    SampleLayout::RGBAF32,
+                    ColorSpace::rgb(
+                        primaries,
+                        Transfer::Linear,
+                        SignalRange::Full,
+                        AlphaMode::Straight,
+                        Some(white),
+                    ),
+                )
+                .map_err(|error| at!(PipeError::Op(error.to_string())))?;
+                let lin_buf =
+                    convert_pixel_buf(buf, &linear_fmt, cs, false, limits, mem, run.pulse())?;
+                let lin_size = (lin_buf.as_view().row_bytes() as u64)
+                    .saturating_mul(u64::from(lin_buf.height()));
+                let lin_bytes = lin_buf
+                    .as_view()
+                    .to_contiguous_bytes()
+                    .map_err(|e| at!(PipeError::Op(e.to_string())))?;
+                let src_f32: &[f32] = bytemuck::cast_slice(&lin_bytes);
+                let f32_bytes = (src_f32.len() as u64).saturating_mul(4);
+                mem.check_transient(f32_bytes.saturating_mul(2))?;
+                let mut dst_f32 = Vec::new();
+                dst_f32.try_reserve_exact(src_f32.len()).map_err(|_| {
+                    at!(PipeError::LimitExceeded(
+                        "zennode filter destination buffer allocation failed".to_string()
+                    ))
+                })?;
+                dst_f32.resize(src_f32.len(), 0.0f32);
+
+                let cfg = zenfilters::PipelineConfig::new(zenfilters::WorkingSpace::Oklab)
+                    .with_primaries(primaries);
+                let mut pipeline = zenfilters::Pipeline::new(cfg).map_err(|e| {
+                    at!(PipeError::Op(format!("filter pipeline config failed: {e}")))
+                })?;
+                pipeline.push(filter);
+                let mut ctx = zenfilters::FilterContext::new();
+                run.pulse()
+                    .check()
+                    .map_err(|r| at!(PipeError::Stopped(r)))?;
+                pipeline
+                    .apply_with_pulse(
+                        src_f32,
+                        &mut dst_f32,
+                        buf.width(),
+                        buf.height(),
+                        4,
+                        &mut ctx,
+                        Some(run.pulse()),
+                    )
+                    .map_err(|e| match e.error() {
+                        zenfilters::PipelineError::Cancelled(r) => at!(PipeError::Stopped(*r)),
+                        _ => at!(PipeError::Op(format!(
+                            "zennode filter '{schema_id}' failed: {e}"
+                        ))),
+                    })?;
+                drop(ctx);
+                drop(lin_bytes);
+                drop(lin_buf);
+                mem.release(lin_size);
+                mem.charge(f32_bytes)?;
+                let mut out_bytes = Vec::new();
+                out_bytes
+                    .try_reserve_exact(dst_f32.len() * 4)
+                    .map_err(|_| {
+                        at!(PipeError::LimitExceeded(
+                            "zennode filter output buffer allocation failed".to_string()
+                        ))
+                    })?;
+                out_bytes.extend_from_slice(bytemuck::cast_slice(&dst_f32));
+                drop(dst_f32);
+                let filtered_lin =
+                    PixelBuf::from_bytes(out_bytes, buf.width(), buf.height(), linear_fmt)
+                        .map_err(|e| at!(PipeError::Op(e.to_string())))?;
+                let result = convert_pixel_buf(
+                    &filtered_lin,
+                    &src_fmt,
+                    cs,
+                    false,
+                    limits,
+                    mem,
+                    run.pulse(),
+                )?;
+                drop(filtered_lin);
+                mem.release(f32_bytes);
+                return Ok(result);
+            }
+        }
+
         let fop = match *op {
             FilterNodeOp::Exposure { stops, .. } => FOp::exposure(stops),
             FilterNodeOp::Contrast { amount, .. } => FOp::contrast(amount),
@@ -841,6 +1038,8 @@ pub(super) fn apply_filter_buf(
             FilterNodeOp::Sharpen { amount, radius, .. } => FOp::sharpen(radius, amount),
             FilterNodeOp::Grayscale { .. } => Ok(FOp::Grayscale),
             FilterNodeOp::Sepia { amount, .. } => FOp::sepia(amount),
+            #[cfg(feature = "zennode")]
+            FilterNodeOp::Zennode { .. } => unreachable!("handled above"),
         }
         .map_err(|e| at!(PipeError::Op(format!("invalid filter parameter: {e}"))))?;
 

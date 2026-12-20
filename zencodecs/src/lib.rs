@@ -176,6 +176,8 @@ pub mod speed;
 #[cfg(feature = "tonemap")]
 mod tonemap;
 #[cfg(feature = "tonemap")]
+pub mod tonemap_agx;
+#[cfg(feature = "tonemap")]
 pub use tonemap::{ToneMapPeak, ToneMapPolicy};
 pub mod trace;
 pub mod transcode;
@@ -192,17 +194,18 @@ pub use dispatch::DynStreamingEncoder;
 pub use dispatch::{AnyEncoder, ConfiguredJob, CustomEncoderConfig, StreamingEncoder};
 pub use encode::{EncodeOutput, EncodeRequest};
 pub use engine::{
-    AIM_SEED_REVISION, AlphaPolicy, ChromaPolicy, ChromaSampling, CodecOptions, Coding,
-    ColorTarget, Completion, DecodeNeeds, DecodeOrientation, Effort, Encoded, Engine, EngineError,
-    EngineResult, Failure, FormatPreferences, GainMapAction, GainMapEffect, GainMapEncodePolicy,
-    GainMapFidelity, GainMapRendition, GamutMode, Inspect, Inspection, LoopCount, LoopPolicy,
-    MediaEnvelope, MediaKind, MetadataPolicy as OutputMetadataPolicy, Metric, MetricScorer,
-    MetricScorerMetadata, MetricTarget, OptionMode, OptionValue, OrientationMode, OutputIntent,
-    PrepareError, PrepareResult, PreparedDecode, PreparedMetricScorer, ProbeDepth, ProbedInput,
-    PublicationMode, QualityLevel, RegisteredMetricInfo, RejectReason, RouteKind, RouteReport, Run,
-    SelectionEvent, SelectionTrace as RouteTrace, SequencePolicy, Stage, TargetFormat,
-    TimingPolicy, ToneMap, ToneMapMethod, ToneMapPolicy as OutputToneMapPolicy, TrackPolicy,
-    UnspecifiedColor, WorkspacePolicy,
+    AIM_SEED_REVISION, AgxCustomLook, AlphaPolicy, ChromaPolicy, ChromaSampling, CodecOptions,
+    Coding, ColorTarget, Completion, DecodeNeeds, DecodeOrientation, Effort, Encoded, Engine,
+    EngineError, EngineResult, Failure, FormatPreferences, GainMapAction, GainMapEffect,
+    GainMapEncodePolicy, GainMapFidelity, GainMapRendition, GamutMode, Inspect, Inspection,
+    LoopCount, LoopPolicy, MediaEnvelope, MediaKind, MetadataPolicy as OutputMetadataPolicy,
+    Metric, MetricScorer, MetricScorerMetadata, MetricTarget, OptionMode, OptionValue,
+    OrientationMode, OutputIntent, PrepareError, PrepareResult, PreparedDecode,
+    PreparedMetricScorer, ProbeDepth, ProbedInput, PublicationMode, QualityLevel,
+    RegisteredMetricInfo, RejectReason, RouteKind, RouteReport, Run, SelectionEvent,
+    SelectionTrace as RouteTrace, SequencePolicy, Stage, TargetFormat, TimingPolicy, ToneMap,
+    ToneMapMethod, ToneMapPolicy as OutputToneMapPolicy, TrackPolicy, UnspecifiedColor,
+    WorkspacePolicy,
 };
 pub use error::{CodecError, Result};
 pub use estimate::{ComputeEnvironment, ImageCharacteristics, ResourceEstimate};

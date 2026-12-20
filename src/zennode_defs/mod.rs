@@ -1156,6 +1156,125 @@ impl Default for Overlay {
     }
 }
 
+/// HDR / scene-referred -> SDR display tone-mapping node (`zentone 0.3` + custom AgX CDL).
+///
+/// Supports `bt2408`, `bt2446_a`, `bt2446_b`, `bt2446_c`, `mobius`, `filmic_spline`,
+/// `agx_default`, `agx_punchy`, `agx_golden`, `agx_custom`, `aces_ap1`, `hable`,
+/// `narkowicz`, and `clamp`, streaming strip-by-strip via `ToneMapSource`.
+#[derive(Node, Clone, Debug)]
+#[node(id = "zenpipe.tonemap", group = Color, role = Filter)]
+#[node(tags("hdr", "tonemap", "agx", "zentone", "color"))]
+pub struct ToneMapOp {
+    /// Operator name (`bt2408`, `bt2446_a`, `agx_default`, `agx_punchy`, `agx_golden`, `agx_custom`, etc.).
+    #[param(default = "agx_default")]
+    #[param(section = "Operator", label = "Method")]
+    pub method: String,
+
+    /// Target SDR primaries (`bt709`, `display_p3`, `bt2020`).
+    #[param(default = "bt709")]
+    #[param(section = "Operator", label = "Target Primaries")]
+    pub target_primaries: String,
+
+    /// Source HDR peak luminance in nits (`0.0` = declared/1000-nit fallback).
+    #[param(range(0.0..=10000.0), default = 0.0, step = 50.0)]
+    #[param(unit = "nits", section = "Luminance", label = "Source Peak")]
+    pub source_peak_nits: f32,
+
+    /// Diffuse white anchor in nits (default ITU-R BT.2408 203 nits).
+    #[param(range(50.0..=1000.0), default = 203.0, step = 1.0)]
+    #[param(unit = "nits", section = "Luminance", label = "Diffuse White")]
+    pub diffuse_white_nits: f32,
+
+    /// Target SDR peak luminance in nits (default 203 nits).
+    #[param(range(50.0..=1000.0), default = 203.0, step = 1.0)]
+    #[param(unit = "nits", section = "Luminance", label = "Target Peak")]
+    pub target_peak_nits: f32,
+
+    /// Gamut mapping mode (`compress`, `clip`, `preserve`).
+    #[param(default = "compress")]
+    #[param(section = "Operator", label = "Gamut Mode")]
+    pub gamut: String,
+
+    /// AgX pre-exposure in EV stops (used by `agx_custom`).
+    #[param(range(-6.0..=6.0), default = 0.0, step = 0.1)]
+    #[param(unit = "EV", section = "AgX CDL", label = "Exposure EV")]
+    pub exposure_ev: f32,
+
+    /// AgX CDL red slope.
+    #[param(range(0.0..=3.0), default = 1.0, step = 0.02)]
+    #[param(section = "AgX CDL", label = "Slope R")]
+    pub slope_r: f32,
+
+    /// AgX CDL green slope.
+    #[param(range(0.0..=3.0), default = 1.0, step = 0.02)]
+    #[param(section = "AgX CDL", label = "Slope G")]
+    pub slope_g: f32,
+
+    /// AgX CDL blue slope.
+    #[param(range(0.0..=3.0), default = 1.0, step = 0.02)]
+    #[param(section = "AgX CDL", label = "Slope B")]
+    pub slope_b: f32,
+
+    /// AgX CDL red offset.
+    #[param(range(-0.5..=0.5), default = 0.0, step = 0.01)]
+    #[param(section = "AgX CDL", label = "Offset R")]
+    pub offset_r: f32,
+
+    /// AgX CDL green offset.
+    #[param(range(-0.5..=0.5), default = 0.0, step = 0.01)]
+    #[param(section = "AgX CDL", label = "Offset G")]
+    pub offset_g: f32,
+
+    /// AgX CDL blue offset.
+    #[param(range(-0.5..=0.5), default = 0.0, step = 0.01)]
+    #[param(section = "AgX CDL", label = "Offset B")]
+    pub offset_b: f32,
+
+    /// AgX CDL red power.
+    #[param(range(0.2..=3.0), default = 1.0, step = 0.02)]
+    #[param(section = "AgX CDL", label = "Power R")]
+    pub power_r: f32,
+
+    /// AgX CDL green power.
+    #[param(range(0.2..=3.0), default = 1.0, step = 0.02)]
+    #[param(section = "AgX CDL", label = "Power G")]
+    pub power_g: f32,
+
+    /// AgX CDL blue power.
+    #[param(range(0.2..=3.0), default = 1.0, step = 0.02)]
+    #[param(section = "AgX CDL", label = "Power B")]
+    pub power_b: f32,
+
+    /// AgX post-CDL saturation multiplier.
+    #[param(range(0.0..=2.5), default = 1.0, step = 0.02)]
+    #[param(section = "AgX CDL", label = "Saturation")]
+    pub saturation: f32,
+}
+
+impl Default for ToneMapOp {
+    fn default() -> Self {
+        Self {
+            method: String::from("agx_default"),
+            target_primaries: String::from("bt709"),
+            source_peak_nits: 0.0,
+            diffuse_white_nits: 203.0,
+            target_peak_nits: 203.0,
+            gamut: String::from("compress"),
+            exposure_ev: 0.0,
+            slope_r: 1.0,
+            slope_g: 1.0,
+            slope_b: 1.0,
+            offset_r: 0.0,
+            offset_g: 0.0,
+            offset_b: 0.0,
+            power_r: 1.0,
+            power_g: 1.0,
+            power_b: 1.0,
+            saturation: 1.0,
+        }
+    }
+}
+
 mod riapi;
 pub use riapi::*;
 
@@ -1196,6 +1315,7 @@ pub static ALL: &[&dyn NodeDef] = &[
     &FILL_RECT_NODE,
     &REMOVE_ALPHA_NODE,
     &ROUND_CORNERS_NODE,
+    &TONE_MAP_OP_NODE,
     // Compositing
     &COMPOSITE_NODE,
     &OVERLAY_NODE,

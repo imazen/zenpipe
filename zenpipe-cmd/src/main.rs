@@ -4,6 +4,8 @@
 //!
 //! See CLI-SPEC.md for the full specification.
 
+whereat::define_at_crate_info!();
+
 mod args;
 mod batch;
 mod convert;
@@ -11,6 +13,7 @@ mod error;
 mod info;
 mod job_json;
 mod process;
+mod studio;
 
 use std::process::ExitCode;
 
@@ -28,5 +31,6 @@ fn main() -> ExitCode {
         args::Command::Job(opts) => job_json::run(*opts),
         args::Command::Info(opts) => info::run_info(opts),
         args::Command::Compare(opts) => info::run_compare(opts),
+        args::Command::Serve(opts) => studio::run(opts),
     }
 }

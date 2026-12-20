@@ -9,26 +9,28 @@
 
 ## summary
 #
-#   pub modules                                13
-#   pub types (struct/enum/trait/alias)        13
-#   free functions                              4
+#   pub modules                                14
+#   pub types (struct/enum/trait/alias)        14
+#   pub consts/statics                          1
+#   free functions                              8
 #   inherent methods                           67
-#   struct fields                              33
+#   struct fields                              35
 #   enum variants                              45
 #   re-exports                                114
-#   trait roster entries (type × trait)        34
-#   auto-trait-complete types                   7
+#   trait roster entries (type × trait)        40
+#   auto-trait-complete types                   8
 #   auto-trait exceptions                       5
 #
 # per-module pub lines:
-#   (root)                           73
+#   (root)                           75
 #   checked_transcode                69
 #   config                          110
 #   gainmap                          16
 #   metadata                         18
+#   tonemap_agx                       7
 #   transcode                         3
 
-## items (286 lines)
+## items (295 lines)
 
 pub use BmpDecodeJob
 pub use BmpDecoderConfig
@@ -282,6 +284,15 @@ pub fn metadata::ScrubRequest<'a>::with_policy(self, zencodec::metadata::Metadat
 pub fn metadata::ScrubRequest<'a>::with_pulse(self, core::option::Option<&'a dyn how_far::pulse::Pulse>) -> Self
 pub fn metadata::ScrubRequest<'a>::with_services(self, &'a dyn zencodec::metadata_rewrite::Services) -> Self
 pub fn metadata::ScrubRequest<'a>::with_xmp_editing(self, bool) -> Self
+pub mod tonemap_agx
+pub struct tonemap_agx::AnchoredAgxCustom
+pub tonemap_agx::AnchoredAgxCustom::diffuse_white: zenpixels::hdr::DiffuseWhite
+pub tonemap_agx::AnchoredAgxCustom::look: engine::AgxCustomLook
+pub const fn tonemap_agx::AnchoredAgxCustom::new(engine::AgxCustomLook, zenpixels::hdr::DiffuseWhite) -> Self
+pub fn tonemap_agx::build_hdr_to_sdr_row_plan(&zenpixels::color::PixelFormat, &engine::ToneMap, core::option::Option<zenpixels::hdr::Nits>, &zenpixels_convert::cms::ColorServices) -> engine::EngineResult<(zenpixels::color::PixelFormat, zenpixels_convert::plan::RowPlan)>
+pub fn tonemap_agx::build_tone_mapper(&engine::ToneMap) -> alloc::rcs::arc::Arc<dyn zenpixels_convert::tonemap::tone_mapper::ToneMapper>
+pub fn tonemap_agx::render_view_with_tonemap(zenpixels::pixel::view::PixelView<'_>, &engine::ToneMap, &zenpixels_convert::cms::ColorServices) -> engine::EngineResult<zenpixels::pixel::buf::PixelBuf>
+pub fn tonemap_agx::sample_response_curve(&engine::ToneMap) -> alloc::vec::Vec<[f32; 13]>
 pub transcode::TranscodeOptions::tone_map: core::option::Option<ToneMapPolicy>
 pub fn transcode::TranscodeOptions::with_tone_map_policy(self, ToneMapPolicy) -> Self
 pub enum GainMapSource<'a> [also: gainmap]
@@ -317,7 +328,7 @@ pub fn decode_gain_map(&[u8], &AllowedFormats) -> Result<(zencodec::output::Deco
 pub fn jpeg_codec_config_for_preset(&str, f32) -> core::option::Option<config::CodecConfig>
 pub fn transcode_to_hdr_pq_png(&[u8], &AllowedFormats, core::option::Option<f32>) -> Result<core::option::Option<alloc::vec::Vec<u8>>> [also: gainmap]
 
-## trait impls (10 types)
+## trait impls (11 types)
 
 ToneMapPeak: Clone, Copy, Debug, Default, PartialEq
 ToneMapPolicy: Clone, Copy, Debug, Default, Eq, PartialEq
@@ -329,10 +340,11 @@ checked_transcode::publication::PublicationError: Debug, Display, Error
 checked_transcode::publication::VerifiedOutput: Debug
 gainmap::DecodedGainMap: Clone, Debug
 metadata::ScrubRequest<'a>: Clone
+tonemap_agx::AnchoredAgxCustom: Clone, Copy, Debug, PartialEq, zenpixels_convert::tonemap::tone_mapper::ToneMapper, zentone::tone_map::ToneMap
 
 ## auto traits
 
-7 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
+8 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
 checked_transcode::Error: !RefUnwindSafe !UnwindSafe
 checked_transcode::TranscodeRequest: !RefUnwindSafe !UnwindSafe
 checked_transcode::publication::PublicationError: !RefUnwindSafe !UnwindSafe

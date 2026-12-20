@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>zenpipe Studio — Node Graph, AgX Display &amp; Streaming Lab</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <div>
+        <h1>zenpipe Studio</h1>
+        <p class="subtitle">zenpixels 0.6 &middot; zentone 0.3 AgX &middot; Streaming Video &amp; Node DAG</p>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="Studio sections">
+      <button class="tab active" data-tab="graph" role="tab" aria-selected="true">Node Graph</button>
+      <button class="tab" data-tab="agx" role="tab" aria-selected="false">zentone AgX Lab</button>
+      <button class="tab" data-tab="video" role="tab" aria-selected="false">Video &amp; Anim</button>
+      <button class="tab" data-tab="routes" role="tab" aria-selected="false">Routes &amp; Tiles</button>
+      <button class="tab" data-tab="audit" role="tab" aria-selected="false">Code Paths &amp; Gaps</button>
+    </nav>
+    <div class="topbar-meta">
+      <label class="upload-btn" title="Upload custom still, HDR PNG/AVIF, or MP4/WebM clip">
+        <input id="globalUpload" type="file" hidden />
+        <span>+ Upload Media</span>
+      </label>
+      <span id="statusPill" class="pill pill-ok">Ready</span>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- TAB 1: VISUAL NODE GRAPH STUDIO -->
+    <section id="tab-graph" class="tab-panel active">
+      <div class="toolbar">
+        <div class="tool-group">
+          <label class="inline-label">Preset</label>
+          <select id="graphPresetSelect"></select>
+          <button id="graphLoadPresetBtn" class="btn">Load</button>
+        </div>
+        <div class="tool-group">
+          <button id="graphAutoLayoutBtn" class="btn">Auto Layout</button>
+          <button id="graphAddNodeBtn" class="btn">+ Add Node</button>
+          <button id="graphRunBtn" class="btn btn-primary">Run Pipeline</button>
+        </div>
+        <div class="tool-group">
+          <label class="inline-label">Mem Cap (MB)</label>
+          <input id="graphMemCap" type="number" min="0" step="1" placeholder="auto" class="input-sm" />
+        </div>
+      </div>
+
+      <div class="graph-layout">
+        <aside class="panel palette-panel">
+          <div class="panel-head">
+            <h2>Node Palette</h2>
+            <span id="catalogCountBadge" class="badge">0</span>
+          </div>
+          <input id="paletteSearch" type="search" class="input" placeholder="Search 65+ nodes (agx, clarity, vignette...)" />
+          <div id="paletteList" class="palette-list"></div>
+        </aside>
+
+        <div class="panel canvas-panel">
+          <div class="panel-head">
+            <h2>Interactive DAG Canvas</h2>
+            <div class="mini-actions">
+              <span id="graphRunStats" class="muted">Click Run Pipeline</span>
+            </div>
+          </div>
+          <div id="graphViewport" class="graph-viewport">
+            <svg id="graphEdges" class="graph-edges" aria-hidden="true"></svg>
+            <div id="graphNodes" class="graph-nodes"></div>
+          </div>
+          <div class="json-drawer">
+            <div class="panel-head">
+              <h3>Canonical JSON v1 (Bidirectional)</h3>
+              <div class="mini-actions">
+                <button id="graphSyncFromJsonBtn" class="btn btn-xs">Sync JSON &rarr; Graph</button>
+                <button id="graphCopyJsonBtn" class="btn btn-xs">Copy</button>
+              </div>
+            </div>
+            <textarea id="graphJsonEditor" class="code-editor" spellcheck="false"></textarea>
+          </div>
+        </div>
+
+        <aside class="panel inspector-panel">
+          <div class="panel-head">
+            <h2>Inspector &amp; Output</h2>
+          </div>
+          <div id="nodeInspector" class="inspector-body">
+            <p class="muted">Select any node on the canvas to edit its parameters or inspect its output.</p>
+          </div>
+          <div class="divider"></div>
+          <div class="panel-head">
+            <h3>Pipeline Outputs</h3>
+          </div>
+          <div id="graphOutputs" class="outputs-body">
+            <p class="muted">Run a pipeline to inspect live artifacts and OutputV2 metadata.</p>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- TAB 2: ZENTONE AGX DISPLAY LAB -->
+    <section id="tab-agx" class="tab-panel">
+      <div class="toolbar">
+        <div class="tool-group">
+          <label class="inline-label">Source</label>
+          <select id="agxFixtureSelect"></select>
+        </div>
+        <div class="tool-group">
+          <label class="inline-label">Left (Display)</label>
+          <select id="agxLeftMethod"></select>
+          <label class="inline-label">Right (Compare)</label>
+          <select id="agxRightMethod"></select>
+        </div>
+        <div class="tool-group">
+          <label class="check-label"><input id="agxZebraToggle" type="checkbox" /> Clip Zebra</label>
+          <button id="agxRenderBtn" class="btn btn-primary">Render AgX</button>
+        </div>
+      </div>
+
+      <div class="agx-layout">
+        <aside class="panel agx-controls">
+          <div class="panel-head">
+            <h2>Custom AgX ASC CDL</h2>
+            <span id="agxRenderTiming" class="badge">-- ms</span>
+          </div>
+          <div id="agxPresetButtons" class="preset-chips"></div>
+
+          <div class="control-section">
+            <h3>Exposure &amp; Saturation</h3>
+            <div class="slider-row">
+              <label>Exposure EV <span id="val-exposure_ev">0.00</span></label>
+              <input id="sl-exposure_ev" type="range" min="-4" max="4" step="0.05" value="0" />
+            </div>
+            <div class="slider-row">
+              <label>Saturation <span id="val-saturation">1.00</span></label>
+              <input id="sl-saturation" type="range" min="0" max="2.2" step="0.02" value="1" />
+            </div>
+          </div>
+
+          <div class="control-section">
+            <h3>Slope (Gain RGB)</h3>
+            <div class="slider-row"><label class="c-r">R <span id="val-slope_r">1.00</span></label><input id="sl-slope_r" type="range" min="0.2" max="2.0" step="0.02" value="1" /></div>
+            <div class="slider-row"><label class="c-g">G <span id="val-slope_g">1.00</span></label><input id="sl-slope_g" type="range" min="0.2" max="2.0" step="0.02" value="1" /></div>
+            <div class="slider-row"><label class="c-b">B <span id="val-slope_b">1.00</span></label><input id="sl-slope_b" type="range" min="0.2" max="2.0" step="0.02" value="1" /></div>
+          </div>
+
+          <div class="control-section">
+            <h3>Power (Contrast / Gamma RGB)</h3>
+            <div class="slider-row"><label class="c-r">R <span id="val-power_r">1.00</span></label><input id="sl-power_r" type="range" min="0.4" max="2.2" step="0.02" value="1" /></div>
+            <div class="slider-row"><label class="c-g">G <span id="val-power_g">1.00</span></label><input id="sl-power_g" type="range" min="0.4" max="2.2" step="0.02" value="1" /></div>
+            <div class="slider-row"><label class="c-b">B <span id="val-power_b">1.00</span></label><input id="sl-power_b" type="range" min="0.4" max="2.2" step="0.02" value="1" /></div>
+          </div>
+
+          <div class="control-section">
+            <h3>Offset (Shadow Lift RGB)</h3>
+            <div class="slider-row"><label class="c-r">R <span id="val-offset_r">0.00</span></label><input id="sl-offset_r" type="range" min="-0.25" max="0.25" step="0.005" value="0" /></div>
+            <div class="slider-row"><label class="c-g">G <span id="val-offset_g">0.00</span></label><input id="sl-offset_g" type="range" min="-0.25" max="0.25" step="0.005" value="0" /></div>
+            <div class="slider-row"><label class="c-b">B <span id="val-offset_b">0.00</span></label><input id="sl-offset_b" type="range" min="-0.25" max="0.25" step="0.005" value="0" /></div>
+          </div>
+
+          <div class="control-section">
+            <h3>HDR Mastering &amp; Gamut</h3>
+            <div class="slider-row">
+              <label>Source Peak (nits) <span id="val-source_peak">4000</span></label>
+              <input id="sl-source_peak" type="range" min="203" max="10000" step="50" value="4000" />
+            </div>
+            <div class="slider-row">
+              <label>Diffuse White (nits) <span id="val-diffuse_white">203</span></label>
+              <input id="sl-diffuse_white" type="range" min="80" max="400" step="1" value="203" />
+            </div>
+            <div class="form-row">
+              <select id="agxPrimaries">
+                <option value="bt709">BT.709 / sRGB</option>
+                <option value="display_p3">Display P3</option>
+                <option value="bt2020">BT.2020</option>
+              </select>
+              <select id="agxGamut">
+                <option value="compress">OKLch SoftCompress</option>
+                <option value="clip">Hard Clip</option>
+                <option value="preserve">Preserve</option>
+              </select>
+            </div>
+          </div>
+        </aside>
+
+        <div class="agx-stage">
+          <div class="panel split-panel">
+            <div class="panel-head">
+              <h2 id="agxCompareTitle">Custom AgX vs Reference</h2>
+              <span id="agxClipStats" class="muted">--</span>
+            </div>
+            <div id="agxSplitStage" class="split-stage">
+              <img id="agxRightImg" class="split-img split-right" alt="Reference tone map" />
+              <div id="agxLeftClip" class="split-left-clip">
+                <img id="agxLeftImg" class="split-img split-left" alt="Custom AgX tone map" />
+              </div>
+              <canvas id="agxZebraCanvas" class="zebra-overlay" hidden></canvas>
+              <div id="agxDivider" class="split-divider" role="slider" aria-label="Split comparison curtain" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" tabindex="0">
+                <span class="split-handle">&harr;</span>
+              </div>
+              <span id="agxLeftBadge" class="corner-badge corner-left">AgX Custom</span>
+              <span id="agxRightBadge" class="corner-badge corner-right">BT.2408</span>
+            </div>
+          </div>
+
+          <div class="agx-charts-grid">
+            <div class="panel">
+              <div class="panel-head">
+                <h3>Path-to-White Highlight Desaturation Curve (-10..+6 EV)</h3>
+                <span class="muted">Solid = Left &middot; Dashed = Right</span>
+              </div>
+              <canvas id="agxCurveCanvas" class="chart-canvas" width="560" height="220"></canvas>
+            </div>
+            <div class="panel">
+              <div class="panel-head">
+                <h3>Output RGB Luminance Histogram</h3>
+                <span class="muted">64-bin sRGB distribution</span>
+              </div>
+              <canvas id="agxHistCanvas" class="chart-canvas" width="560" height="220"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: VIDEO & ANIMATION STREAMING LAB -->
+    <section id="tab-video" class="tab-panel">
+      <div class="toolbar">
+        <div class="tool-group">
+          <label class="inline-label">Clip / Animation</label>
+          <select id="videoFixtureSelect"></select>
+        </div>
+        <div class="tool-group">
+          <label class="inline-label">Target</label>
+          <select id="videoTargetSelect"></select>
+        </div>
+        <div class="tool-group">
+          <label class="inline-label">Resize W</label>
+          <input id="videoResizeW" type="number" value="240" min="64" max="1280" class="input-sm" />
+          <label class="inline-label">Tone/Look</label>
+          <select id="videoLookSelect">
+            <option value="none">None (Passthrough/Geo)</option>
+            <option value="agx_golden">AgX Golden ToneMap</option>
+            <option value="agx_punchy">AgX Punchy ToneMap</option>
+            <option value="vignette">zenfilters.vignette</option>
+            <option value="clarity">zenfilters.clarity</option>
+          </select>
+        </div>
+        <div class="tool-group">
+          <label class="inline-label">Max RAM (MB)</label>
+          <input id="videoMemMb" type="number" value="3" min="1" max="512" class="input-sm" />
+          <button id="videoTranscodeBtn" class="btn btn-primary">Stream Transcode</button>
+          <button id="videoPosterBtn" class="btn">Extract Poster</button>
+        </div>
+      </div>
+
+      <div class="video-grid">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Source Clip</h2>
+            <span id="videoSourceMeta" class="badge">--</span>
+          </div>
+          <div class="media-box">
+            <video id="videoSourcePlayer" controls loop muted playsinline></video>
+            <img id="videoSourceImg" alt="Source animation" hidden />
+          </div>
+          <div class="scrubber-row">
+            <label>Poster Timestamp (ms): <span id="videoPosterMsVal">330</span></label>
+            <input id="videoPosterMs" type="range" min="0" max="1500" step="33" value="330" />
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Streamed Output</h2>
+            <span id="videoOutMeta" class="badge">--</span>
+          </div>
+          <div class="media-box">
+            <video id="videoOutPlayer" controls loop muted playsinline></video>
+            <img id="videoOutImg" alt="Streamed output" hidden />
+          </div>
+          <div class="budget-meter">
+            <div class="budget-label">
+              <span>O(1)-Frame Streaming Budget</span>
+              <span id="videoBudgetText">Waiting for run...</span>
+            </div>
+            <div class="budget-bar"><div id="videoBudgetFill" class="budget-fill"></div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: ROUTES, TRACE & TILE PYRAMID LAB -->
+    <section id="tab-routes" class="tab-panel">
+      <div class="routes-grid">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>ImageJob &amp; RIAPI Explorer (Bake vs PreserveCarrier)</h2>
+            <button id="jobRunBtn" class="btn btn-primary">Run &amp; Compare</button>
+          </div>
+          <div class="form-grid">
+            <div>
+              <label class="inline-label">Source Fixture</label>
+              <select id="jobFixtureSelect"></select>
+            </div>
+            <div>
+              <label class="inline-label">RIAPI Querystring</label>
+              <input id="jobRiapiInput" type="text" class="input" value="w=300&mode=max&quality=82" />
+            </div>
+            <div>
+              <label class="inline-label">OrientationMode</label>
+              <select id="jobOrientSelect">
+                <option value="preserve_carrier">PreserveCarrier (0 B Materialization)</option>
+                <option value="bake">Bake (Materialize Upright)</option>
+              </select>
+            </div>
+            <div>
+              <label class="inline-label">GainMapMode</label>
+              <select id="jobGainMapSelect">
+                <option value="preserve">Preserve Sidecar</option>
+                <option value="reconstruct">Reconstruct HDR</option>
+                <option value="discard">Discard</option>
+              </select>
+            </div>
+            <div>
+              <label class="inline-label">Output Format</label>
+              <select id="jobFormatSelect">
+                <option value="jpeg">JPEG</option>
+                <option value="webp">WebP</option>
+                <option value="png">PNG</option>
+                <option value="avif">AVIF</option>
+                <option value="jxl">JXL</option>
+              </select>
+            </div>
+          </div>
+          <div id="jobResultBox" class="job-result-box">
+            <p class="muted">Click Run &amp; Compare to inspect FullPipelineTrace SVG and MemoryLedger delta.</p>
+          </div>
+          <div id="jobTraceSvgBox" class="trace-svg-box"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Streaming TilePyramidSink Explorer</h2>
+            <button id="tilesRunBtn" class="btn btn-primary">Build Pyramid</button>
+          </div>
+          <div class="form-grid">
+            <div>
+              <label class="inline-label">Source Fixture</label>
+              <select id="tilesFixtureSelect"></select>
+            </div>
+            <div>
+              <label class="inline-label">Layout</label>
+              <select id="tilesLayoutSelect">
+                <option value="dzi">Deep Zoom (DZI)</option>
+                <option value="google_maps">Google Maps (XYZ)</option>
+              </select>
+            </div>
+            <div>
+              <label class="inline-label">Tile Size (px)</label>
+              <input id="tilesSizeInput" type="number" class="input-sm" value="128" min="32" max="512" />
+            </div>
+            <div>
+              <label class="check-label"><input id="tilesSkipBlanks" type="checkbox" checked /> Skip Blank Tiles</label>
+            </div>
+          </div>
+          <div id="tilesSummary" class="muted">Click Build Pyramid to stream single-pass tiles.</div>
+          <div id="tilesGrid" class="tiles-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: CODE PATHS & GAP AUDIT -->
+    <section id="tab-audit" class="tab-panel">
+      <div class="toolbar">
+        <div class="tool-group" id="auditFilters">
+          <button class="btn chip active" data-filter="all">All</button>
+          <button class="btn chip" data-filter="newly_wired">Newly Wired</button>
+          <button class="btn chip" data-filter="wired">Wired</button>
+          <button class="btn chip" data-filter="open_gap">Open Gaps</button>
+        </div>
+        <div class="tool-group">
+          <input id="auditSearch" type="search" class="input" placeholder="Filter by crate, file, or capability..." />
+        </div>
+      </div>
+      <div id="auditSummaryBar" class="audit-summary"></div>
+      <div id="auditList" class="audit-list"></div>
+    </section>
+  </main>
+
+  <script src="/graph.js"></script>
+  <script src="/agx.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

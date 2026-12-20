@@ -168,6 +168,14 @@ pub(super) fn apply_unary_op(
                     meta,
                 ))
             }
+            #[cfg(all(feature = "std", feature = "tonemap"))]
+            NodeOp::ToneMap(render) => {
+                let meta = capture_meta(upstream.as_ref());
+                Ok((
+                    Box::new(crate::sources::ToneMapSource::new(upstream, render)?),
+                    meta,
+                ))
+            }
             NodeOp::RemoveAlpha { matte } => compile_remove_alpha(
                 upstream,
                 matte,

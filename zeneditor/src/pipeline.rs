@@ -72,10 +72,12 @@ pub(crate) fn geometry_to_nodes(
         }
     }
 
-    // Auto crop via CropWhitespace node (if/when available in pipeline)
+    // Auto crop via CropWhitespace node
     if matches!(geo.crop, CropMode::Auto) {
-        // TODO: push CropWhitespace node when zenpipe exposes it as a zennode_def.
-        // Currently crop_whitespace exists as NodeOp but not as a Node derive struct.
+        nodes.push(Box::new(zenpipe::zennode_defs::CropWhitespace {
+            threshold: 10,
+            percent_padding: 0.0,
+        }));
     }
 
     // 3. Rotation

@@ -6,7 +6,7 @@
 # impls omitted; re-export duplicates annotated `[also: path]`.
 # DO NOT EDIT BY HAND — commit regenerated changes with the code.
 #
-# files: zenpipe.txt 910 lines (supported surface) | zenpipe.features.txt 1085 added (features: job,job-ultrahdr,nodes-all,io-tokio,json-schema) | zenpipe.internal.txt 44 lines (44 hidden + 0 excluded-feature)
+# files: zenpipe.txt 910 lines (supported surface) | zenpipe.features.txt 1120 added (features: job,job-ultrahdr,nodes-all,io-tokio,json-schema) | zenpipe.internal.txt 44 lines (44 hidden + 0 excluded-feature)
 
 ## summary
 #

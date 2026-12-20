@@ -6,31 +6,31 @@
 # impls omitted; re-export duplicates annotated `[also: path]`.
 # DO NOT EDIT BY HAND — commit regenerated changes with the code.
 #
-# files: zencodecs.txt 1776 lines (supported surface) | zencodecs.features.txt 302 added (features: all,jp2-decode,metadata,tonemap,checked-transcode-async) | zencodecs.internal.txt 72 lines (72 hidden + 0 excluded-feature)
+# files: zencodecs.txt 1818 lines (supported surface) | zencodecs.features.txt 312 added (features: all,jp2-decode,metadata,tonemap,checked-transcode-async) | zencodecs.internal.txt 74 lines (74 hidden + 0 excluded-feature)
 
 ## summary
 #
 #   pub modules                                20
-#   pub types (struct/enum/trait/alias)       206
-#   pub consts/statics                        110
+#   pub types (struct/enum/trait/alias)       208
+#   pub consts/statics                        122
 #   free functions                             55
-#   inherent methods                          522
-#   struct fields                             382
-#   enum variants                             444
+#   inherent methods                          524
+#   struct fields                             394
+#   enum variants                             464
 #   re-exports                                 60
-#   trait roster entries (type × trait)       421
+#   trait roster entries (type × trait)       426
 #   conditional trait impls (verbatim)          2
-#   auto-trait-complete types                  80
+#   auto-trait-complete types                  81
 #   auto-trait exceptions                      21
 #
 # per-module pub lines:
-#   (root)                          791
+#   (root)                          820
 #   bundles                          19
 #   codec_id                         34
 #   color                             3
 #   config                            1
 #   decision                         29
-#   engine                          487
+#   engine                          506
 #   estimate                         16
 #   gainmap                           4
 #   intent                           54
@@ -44,7 +44,7 @@
 #   trace                            48
 #   transcode                       102
 
-## items (1658 lines)
+## items (1699 lines)
 
 pub mod zencodecs
 pub use AnimationFrame
@@ -322,10 +322,20 @@ pub engine::TargetFormat::Keep
 pub engine::TimingPolicy::Exact
 pub engine::TimingPolicy::QuantizeEndpoints
 pub engine::TimingPolicy::QuantizeEndpoints::max_boundary_error: zencodec::animation::FrameDuration
+pub engine::ToneMapMethod::AcesAp1
+pub engine::ToneMapMethod::AgxCustom
+pub engine::ToneMapMethod::AgxDefault
+pub engine::ToneMapMethod::AgxGolden
+pub engine::ToneMapMethod::AgxPunchy
 pub engine::ToneMapMethod::Bt2408
 pub engine::ToneMapMethod::Bt2446A
 pub engine::ToneMapMethod::Bt2446B
 pub engine::ToneMapMethod::Bt2446C
+pub engine::ToneMapMethod::Clamp
+pub engine::ToneMapMethod::FilmicSpline
+pub engine::ToneMapMethod::HableFilmic
+pub engine::ToneMapMethod::Mobius
+pub engine::ToneMapMethod::Narkowicz
 #[non_exhaustive] pub enum engine::ToneMapPolicy
 pub engine::ToneMapPolicy::MapToSdr(engine::ToneMap)
 pub engine::ToneMapPolicy::RequireCompatible
@@ -338,6 +348,17 @@ pub engine::UnspecifiedColor::AssumeSrgb
 pub engine::UnspecifiedColor::Refuse
 pub engine::WorkspacePolicy::BestEffort
 pub engine::WorkspacePolicy::Strict
+pub engine::AgxCustomLook::exposure_ev: f32
+pub engine::AgxCustomLook::offset: [f32; 3]
+pub engine::AgxCustomLook::power: [f32; 3]
+pub engine::AgxCustomLook::saturation: f32
+pub engine::AgxCustomLook::slope: [f32; 3]
+pub const fn engine::AgxCustomLook::cinema_warm() -> Self [also: (root)]
+pub const fn engine::AgxCustomLook::default_agx() -> Self [also: (root)]
+pub const fn engine::AgxCustomLook::golden() -> Self [also: (root)]
+pub const fn engine::AgxCustomLook::neon_cyber() -> Self [also: (root)]
+pub const fn engine::AgxCustomLook::punchy() -> Self [also: (root)]
+pub fn engine::AgxCustomLook::validate(&self) -> bool
 pub engine::CodecOptions::mode: engine::OptionMode
 pub engine::CodecOptions::namespaces: alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::collections::btree::map::BTreeMap<alloc::string::String, engine::OptionValue>>
 pub fn engine::CodecOptions::new() -> Self
@@ -534,6 +555,7 @@ pub fn engine::SelectionTrace::events(&self) -> &[engine::SelectionEvent]
 pub const fn engine::SelectionTrace::omitted(&self) -> u64 [also: (root)]
 pub fn engine::SelectionTrace::push(&mut self, engine::SelectionEvent)
 pub fn engine::SelectionTrace::with_limit(usize) -> Self
+pub engine::ToneMap::agx_custom: core::option::Option<engine::AgxCustomLook>
 pub engine::ToneMap::gamut: engine::GamutMode
 pub engine::ToneMap::hlg: core::option::Option<zenpixels::hdr::HlgRendering>
 pub engine::ToneMap::method: engine::ToneMapMethod
@@ -542,6 +564,7 @@ pub engine::ToneMap::target_peak: zenpixels::hdr::Nits
 pub engine::ToneMap::target_primaries: zenpixels::color::Primaries
 pub engine::ToneMap::white: zenpixels::hdr::DiffuseWhite
 pub fn engine::ToneMap::sdr(engine::ToneMapMethod, zenpixels::hdr::PeakSource, zenpixels::hdr::DiffuseWhite, zenpixels::hdr::Nits) -> engine::EngineResult<Self>
+pub const fn engine::ToneMap::with_agx_custom(self, engine::AgxCustomLook) -> Self [also: (root)]
 pub const fn engine::ToneMap::with_gamut(self, engine::GamutMode) -> Self [also: (root)]
 pub const fn engine::ToneMap::with_hlg(self, zenpixels::hdr::HlgRendering) -> Self [also: (root)]
 pub const fn engine::ToneMap::with_target_primaries(self, zenpixels::color::Primaries) -> Self [also: (root)]
@@ -1171,10 +1194,20 @@ pub TimingPolicy::Exact
 pub TimingPolicy::QuantizeEndpoints
 pub TimingPolicy::QuantizeEndpoints::max_boundary_error: zencodec::animation::FrameDuration
 #[non_exhaustive] pub enum ToneMapMethod [also: engine]
+pub ToneMapMethod::AcesAp1
+pub ToneMapMethod::AgxCustom
+pub ToneMapMethod::AgxDefault
+pub ToneMapMethod::AgxGolden
+pub ToneMapMethod::AgxPunchy
 pub ToneMapMethod::Bt2408
 pub ToneMapMethod::Bt2446A
 pub ToneMapMethod::Bt2446B
 pub ToneMapMethod::Bt2446C
+pub ToneMapMethod::Clamp
+pub ToneMapMethod::FilmicSpline
+pub ToneMapMethod::HableFilmic
+pub ToneMapMethod::Mobius
+pub ToneMapMethod::Narkowicz
 #[non_exhaustive] pub enum TrackPolicy [also: engine]
 pub TrackPolicy::DropNonVideo
 pub TrackPolicy::Preserve
@@ -1190,6 +1223,13 @@ pub UnspecifiedColor::Refuse
 pub enum WorkspacePolicy [also: engine]
 pub WorkspacePolicy::BestEffort
 pub WorkspacePolicy::Strict
+pub struct AgxCustomLook [also: engine]
+pub AgxCustomLook::exposure_ev: f32
+pub AgxCustomLook::offset: [f32; 3]
+pub AgxCustomLook::power: [f32; 3]
+pub AgxCustomLook::saturation: f32
+pub AgxCustomLook::slope: [f32; 3]
+pub fn engine::AgxCustomLook::validate(&self) -> bool
 pub struct AllowedFormats
 pub fn AllowedFormats::all() -> Self
 pub fn AllowedFormats::can_decode(&self, zencodec::format::ImageFormat) -> bool
@@ -1597,6 +1637,7 @@ pub fn transcode::SupplementSet::contains(self, Self) -> bool
 pub fn transcode::SupplementSet::is_empty(self) -> bool
 pub fn transcode::SupplementSet::union(self, Self) -> Self
 pub struct ToneMap [also: engine]
+pub ToneMap::agx_custom: core::option::Option<engine::AgxCustomLook>
 pub ToneMap::gamut: engine::GamutMode
 pub ToneMap::hlg: core::option::Option<zenpixels::hdr::HlgRendering>
 pub ToneMap::method: engine::ToneMapMethod
@@ -1705,7 +1746,7 @@ pub type PrepareResult<T, L> = core::result::Result<T, engine::PrepareError<L>> 
 pub type Result<T> = core::result::Result<T, whereat::at::At<CodecError>>
 pub type TranscodeWriter<'a> = alloc::boxed::Box<(dyn core::ops::function::FnMut(&[u8]) -> core::result::Result<(), zencodec::sink::SinkError> + core::marker::Send + 'a)> [also: transcode]
 
-## trait impls (94 types)
+## trait impls (95 types)
 
 AllowedFormats: Clone, Copy, Debug, Default
 AnimationRefusal: Clone, Copy, Debug, Display, Eq, Error, PartialEq
@@ -1714,6 +1755,7 @@ FormatSet: Clone, Copy, Debug, Default, Eq, PartialEq
 codec_id::CodecId: Clone, Copy, Debug, Display, Eq, Hash, PartialEq
 config::CodecConfig: Debug, Default
 decision::FormatDecision: Clone, Debug, Default
+engine::AgxCustomLook: Clone, Copy, Debug, Default, PartialEq
 engine::AlphaPolicy: Clone, Copy, Debug, Default, Eq, Hash, PartialEq
 engine::ChromaPolicy: Clone, Copy, Debug, Default, Eq, Hash, PartialEq
 engine::ChromaSampling: Clone, Copy, Debug, Eq, Hash, PartialEq
@@ -1806,7 +1848,7 @@ impl<C> CustomEncoderConfig for C where C: zencodec::traits::encoding::EncoderCo
 
 ## auto traits
 
-80 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
+81 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
 CodecError: !RefUnwindSafe !UnwindSafe
 CollectionTarget<'a>: !RefUnwindSafe !UnwindSafe
 ConfiguredJob: !RefUnwindSafe !Send !Sync !UnwindSafe

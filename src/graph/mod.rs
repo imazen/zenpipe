@@ -342,7 +342,7 @@ fn finish_resize_bracket(
 /// Wrap `upstream` in a streaming [`crate::sources::ResizeSource`] using the
 /// full `zenpixels 0.6` format-negotiation bracket (zero-copy matrix+TRC ICC
 /// relabel, BT.2020 linear F32 CMS bracket for LUT ICC, or minimal widening).
-#[cfg(all(feature = "std", feature = "job"))]
+#[cfg(feature = "std")]
 pub(crate) fn wrap_streaming_resize(
     upstream: Box<dyn Source>,
     mut config: zenresize::ResizeConfig,
@@ -717,6 +717,13 @@ pub enum NodeOp {
         /// Destination ICC profile bytes.
         dst_icc: alloc::sync::Arc<[u8]>,
     },
+
+    // === HDR / scene-referred -> SDR display tone mapping ===
+    /// Apply a streaming HDR/scene-referred -> SDR [`zencodecs::engine::ToneMap`]
+    /// (`BT.2408`, `BT.2446A/B/C`, `Mobius`, `FilmicSpline`, `AgX`, `AgX Custom CDL`,
+    /// `ACES AP1`, `Hable`, `Narkowicz`, `Clamp`) without full-frame materialization.
+    #[cfg(all(feature = "std", feature = "tonemap"))]
+    ToneMap(zencodecs::engine::ToneMap),
 
     // === Alpha operations ===
     /// Remove alpha channel by compositing onto a solid matte color.

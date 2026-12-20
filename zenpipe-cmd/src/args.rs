@@ -48,6 +48,17 @@ pub enum Subcommand {
     Info(InfoArgs),
     /// Compare two images (perceptual difference metrics).
     Compare(CompareArgs),
+    /// Launch the interactive zenpipe web studio (node graph, AgX display, video lab, gap audit).
+    Serve(ServeArgs),
+}
+
+// ─── Serve subcommand ───
+
+#[derive(Parser, Debug)]
+pub struct ServeArgs {
+    /// Socket address to bind the HTTP studio server to.
+    #[arg(long, default_value = "0.0.0.0:3450")]
+    pub bind: String,
 }
 
 // ─── Job subcommand ───
@@ -382,6 +393,7 @@ pub enum Command {
     Job(Box<JobArgs>),
     Info(InfoArgs),
     Compare(CompareArgs),
+    Serve(ServeArgs),
 }
 
 /// Fully resolved options for processing.
@@ -403,6 +415,7 @@ pub fn parse() -> ResolvedCli {
             Subcommand::Job(args) => Command::Job(Box::new(args)),
             Subcommand::Info(args) => Command::Info(args),
             Subcommand::Compare(args) => Command::Compare(args),
+            Subcommand::Serve(args) => Command::Serve(args),
         }
     } else {
         let input = cli.input.unwrap_or_else(|| {

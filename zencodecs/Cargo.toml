@@ -37,9 +37,10 @@ zenanalyze-api = { version = "0.1.1", optional = true, default-features = false 
 zenpixels = { version = ">=0.6.0, <0.7.0", default-features = false, features = ["imgref"] }
 zenpixels-convert = { version = ">=0.6.2, <0.7.0", default-features = false, features = ["imgref"] }
 linear-srgb = { version = "0.7.1", default-features = false }
-# HDR -> SDR tone mapping (BT.2408 EETF) for targets that carry neither HDR
+# HDR -> SDR tone mapping (BT.2408 EETF + AgX + Filmic) for targets that carry neither HDR
 # nor CICP. Optional: pulled only by the `tonemap` feature.
 zentone = { version = "0.3.0", optional = true, default-features = false }
+libm = { version = "0.2", optional = true }
 
 # Codecs (all optional, feature-gated)
 # zenjpeg 0.9.0 (git main) dropped the no-op `decoder`/`trellis` features —
@@ -187,7 +188,7 @@ inventory = ["zenjpeg?/inventory", "zenpng?/inventory", "zenwebp?/inventory", "z
 # EncodeRequest::with_tone_map_policy says Preserve, instead of
 # refusing them. ITU-R BT.2408 EETF with
 # the 203-nit reference white as SDR white. See `src/tonemap.rs`.
-tonemap = ["dep:zentone", "linear-srgb/transfer", "zenpixels-convert/hdr-transfers", "zenpixels-convert/oklab"]
+tonemap = ["dep:zentone", "dep:libm", "linear-srgb/transfer", "zenpixels-convert/hdr-transfers", "zenpixels-convert/oklab", "zenpixels-convert/bt2446a"]
 
 # Content-aware auto-format selection via an injected MLP (zenpicker over
 # zenanalyze features) — provides `MlpFormatPicker`, a `FormatPicker` impl.

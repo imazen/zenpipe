@@ -335,6 +335,16 @@ pub enum FilterNodeOp {
         /// Intensity.
         amount: f32,
     },
+    /// Any registered `zenfilters.*` zennode definition executed in Oklab linear light.
+    #[cfg(feature = "zennode")]
+    Zennode {
+        /// Upstream image handle.
+        src: ImageId,
+        /// Registered schema ID (e.g. `"zenfilters.clarity"`, `"zenfilters.film_look"`).
+        schema_id: String,
+        /// Typed node parameters.
+        params: zennode::ParamMap,
+    },
 }
 
 /// Blend mode for canonical `composite` node (node 9 of 10).
@@ -632,6 +642,15 @@ impl GraphBuilder {
                     if !amount.is_finite() || !(0.0..=1.0).contains(amount) {
                         return Err(GraphError::InvalidParameter(
                             "sepia amount must be in [0, 1]".into(),
+                        ));
+                    }
+                }
+                #[cfg(feature = "zennode")]
+                FilterNodeOp::Zennode { src, schema_id, .. } => {
+                    self.check_handle(*src)?;
+                    if schema_id.is_empty() {
+                        return Err(GraphError::InvalidParameter(
+                            "zennode filter schema_id cannot be empty".into(),
                         ));
                     }
                 }

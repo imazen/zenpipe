@@ -217,6 +217,7 @@ fn execute_single_output(
     });
     job = job.with_gain_map_mode(match out.hdr.as_deref() {
         Some("strip") => zenpipe::job::GainMapMode::Discard,
+        Some("reconstruct") => zenpipe::job::GainMapMode::Reconstruct,
         _ => zenpipe::job::GainMapMode::Preserve,
     });
 

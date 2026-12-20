@@ -41,7 +41,9 @@ std = [
     "dep:zenfilters",
 ]
 # Strict canonical JSON v1 wire contract (`P` + `OutputV2`) shared with imageflow.
-canonical-json = ["zennode", "dep:serde", "dep:serde_json"]
+canonical-json = ["tonemap", "dep:serde", "dep:serde_json"]
+# HDR -> SDR tone-mapping curves (zentone 0.3 + custom AgX display look).
+tonemap = ["zennode", "zencodecs/tonemap"]
 # Video/media container & codec pipeline support (AV1, VP8, VP9 × MP4, WebM, IVF).
 media = ["zennode", "dep:zencodec-media", "zencodecs/media"]
 mp4 = ["media", "zencodecs/mp4"]
@@ -76,7 +78,7 @@ zennode-defs = ["zennode"]
 # web delivery (decode -> resize -> re-encode) builds without the UltraHDR stack.
 # GainMapMetadata is a type alias for zencodec::GainMapParams (ultrahdr-core
 # 0.5); opt in with `job-ultrahdr` for gain-map encode.
-job = ["zennode", "std", "zencodecs/cms", "zencodecs/tonemap"]
+job = ["tonemap", "std", "zencodecs/cms"]
 # Opt-in: `job` plus gain-map (UltraHDR) encode via the zencodecs<->zenjpeg
 # bridge. Roundtrip-tested (tests/gainmap_roundtrip.rs).
 job-ultrahdr = ["job", "zencodecs/jpeg-ultrahdr"]

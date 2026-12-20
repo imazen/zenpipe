@@ -4546,6 +4546,7 @@ dependencies = [
  "heic",
  "imgref",
  "lcms",
+ "libm",
  "linear-srgb 0.7.1",
  "once_cell",
  "png",
@@ -4946,8 +4947,14 @@ dependencies = [
  "rayon",
  "serde",
  "serde_json",
+ "whereat",
+ "zencodec",
+ "zencodecs",
+ "zenlayout",
  "zennode",
  "zenpipe",
+ "zenpixels",
+ "zenpixels-convert",
 ]
 
 [[package]]
