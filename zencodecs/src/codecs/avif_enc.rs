@@ -23,60 +23,36 @@ pub(crate) fn build_streaming(params: EncodeParams<'_>) -> crate::error::Result<
     )
 }
 
-/// Build an AvifEncoderConfig from quality/effort/codec_config for still images.
-///
-/// Uses `EncoderConfig` trait methods for generic params, with
-/// codec_config taking priority for format-specific overrides.
-pub(crate) fn build_encoding(
-    quality: Option<f32>,
-    effort: Option<u32>,
-    lossless: bool,
-    codec_config: Option<&CodecConfig>,
-) -> zenavif::AvifEncoderConfig {
-    build_encoding_inner(quality, effort, lossless, codec_config, false)
-}
-
 /// Build an AvifEncoderConfig for animated AVIF encoding.
 ///
-/// SVT-AV1 animation in `zenavif` currently supports 4:2:0 only (still images
-/// support 4:4:4/lossless). Unless the caller explicitly requested an
-/// `avif_backend` or native `avif_encoder`, keep `zenavif`'s default `Ravif`
-/// backend for animations so odd dimensions, 4:4:4, and lossless animations all
-/// work cleanly.
+/// Delegates to [`build_encoding`] so `zenavif`'s automatic router prefers
+/// `Av1Backend::Zenav1Svt` for 4:2:0 lossy animations and falls back cleanly
+/// to `Av1Backend::Zenravif` for 4:4:4 or lossless animations unless the caller
+/// explicitly selects a backend or native `avif_encoder`.
 pub(crate) fn build_animation_encoding(
     quality: Option<f32>,
     effort: Option<u32>,
     lossless: bool,
     codec_config: Option<&CodecConfig>,
 ) -> zenavif::AvifEncoderConfig {
-    build_encoding_inner(quality, effort, lossless, codec_config, true)
+    build_encoding(quality, effort, lossless, codec_config)
 }
 
-fn build_encoding_inner(
+/// Build an AvifEncoderConfig from quality/effort/codec_config for still images.
+///
+/// Leaves `zenavif`'s backend selection automatic (`Av1Backend::Zenav1Svt` first,
+/// with transparent capability fallback to `Zenav1Aom` / `Zenravif`) unless the
+/// caller explicitly supplies `codec_config.avif_backend` or `avif_encoder`.
+pub(crate) fn build_encoding(
     quality: Option<f32>,
     effort: Option<u32>,
     lossless: bool,
     codec_config: Option<&CodecConfig>,
-    is_animation: bool,
 ) -> zenavif::AvifEncoderConfig {
     let mut enc = zenavif::AvifEncoderConfig::new();
     let has_native_encoder = codec_config
         .and_then(|cfg| cfg.avif_encoder.as_ref())
         .is_some();
-    let has_explicit_backend = codec_config.and_then(|cfg| cfg.avif_backend).is_some();
-
-    // Default to Zenav1Svt for lossy still images when compiled in and the
-    // caller did not supply an explicit backend or full native AvifEncoderConfig.
-    // Animated AVIF (4:2:0-only in SVT) and generic lossless (8-bit-only in SVT
-    // source-lossless, whereas Display-P3/10-bit inputs select 10-bit) stay on
-    // `zenavif`'s default `Zenravif` backend unless explicitly overridden.
-    #[cfg(feature = "avif-svt")]
-    if !has_native_encoder && !has_explicit_backend && !is_animation && !lossless {
-        let updated = enc.inner().clone().backend(zenavif::Av1Backend::Zenav1Svt);
-        *enc.inner_mut() = updated;
-    }
-    #[cfg(not(feature = "avif-svt"))]
-    let _ = (has_explicit_backend, is_animation);
 
     // Format-specific overrides from codec_config take priority
     if let Some(cfg) = codec_config {
