@@ -103,6 +103,7 @@ fn orient_rgb8(
                 zenlayout::Orientation::FlipV => (sx, height - 1 - sy),
                 zenlayout::Orientation::Rotate270 => (sy, width - 1 - sx),
                 zenlayout::Orientation::Transverse => (height - 1 - sy, width - 1 - sx),
+                #[allow(unreachable_patterns)]
                 _ => (sx, sy),
             };
             let src_off = (sy as usize * width as usize + sx as usize) * 3;

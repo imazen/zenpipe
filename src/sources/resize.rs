@@ -160,8 +160,8 @@ impl PendingRows {
                     if let Ok(typed) = bytemuck::try_cast_slice::<u8, u16>(row) {
                         data.extend_from_slice(typed);
                     } else {
-                        for c in row.chunks_exact(2) {
-                            data.push(u16::from_ne_bytes([c[0], c[1]]));
+                        for &c in row.as_chunks::<2>().0 {
+                            data.push(u16::from_ne_bytes(c));
                         }
                     }
                 }
@@ -179,8 +179,8 @@ impl PendingRows {
                     if let Ok(typed) = bytemuck::try_cast_slice::<u8, f32>(row) {
                         data.extend_from_slice(typed);
                     } else {
-                        for c in row.chunks_exact(4) {
-                            data.push(f32::from_ne_bytes([c[0], c[1], c[2], c[3]]));
+                        for &c in row.as_chunks::<4>().0 {
+                            data.push(f32::from_ne_bytes(c));
                         }
                     }
                 }
@@ -200,26 +200,21 @@ fn drain_rows(
     match sample {
         SampleType::U8 => {
             while buf.rows_filled() < strip_height {
-                if !buf.push_row_with(|dst| resizer.next_output_row_into(dst)) {
-                    break;
+                match resizer.next_output_row() {
+                    Some(row) => {
+                        buf.push_row(row);
+                    }
+                    None => break,
                 }
             }
         }
         SampleType::U16 => {
             while buf.rows_filled() < strip_height {
-                let pushed = buf.push_row_with(|dst| {
-                    if let Ok(typed) = bytemuck::try_cast_slice_mut::<u8, u16>(dst) {
-                        resizer.next_output_row_u16_into(typed)
-                    } else if let Some(row) = resizer.next_output_row_u16() {
-                        let bytes: &[u8] = bytemuck::cast_slice(row);
-                        dst[..bytes.len()].copy_from_slice(bytes);
-                        true
-                    } else {
-                        false
+                match resizer.next_output_row_u16() {
+                    Some(row) => {
+                        buf.push_row(bytemuck::cast_slice(row));
                     }
-                });
-                if !pushed {
-                    break;
+                    None => break,
                 }
             }
         }
@@ -257,8 +252,10 @@ fn push_byte_row(
             } else {
                 scratch_u16.clear();
                 scratch_u16.extend(
-                    row.chunks_exact(2)
-                        .map(|c| u16::from_ne_bytes([c[0], c[1]])),
+                    row.as_chunks::<2>()
+                        .0
+                        .iter()
+                        .map(|&c| u16::from_ne_bytes(c)),
                 );
                 resizer
                     .push_row_u16(scratch_u16)
@@ -273,8 +270,10 @@ fn push_byte_row(
             } else {
                 scratch_f32.clear();
                 scratch_f32.extend(
-                    row.chunks_exact(4)
-                        .map(|c| f32::from_ne_bytes([c[0], c[1], c[2], c[3]])),
+                    row.as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|&c| f32::from_ne_bytes(c)),
                 );
                 resizer
                     .push_row_f32(scratch_f32)

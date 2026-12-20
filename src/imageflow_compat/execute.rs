@@ -1771,7 +1771,7 @@ mod security_tests {
         let stride = w as usize * 4;
         for f in 0..frames {
             let mut px = vec![0u8; stride * h as usize];
-            for chunk in px.chunks_exact_mut(4) {
+            for chunk in px.as_chunks_mut::<4>().0 {
                 chunk[0] = ((f * 25) & 0xff) as u8;
                 chunk[1] = 100;
                 chunk[2] = 200;

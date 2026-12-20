@@ -10,7 +10,7 @@
 ## summary
 #
 #   inherent methods                           23
-#   trait roster entries (type × trait)        48
+#   trait roster entries (type × trait)        49
 #
 # per-module pub lines:
 #   (root)                            2
@@ -47,11 +47,12 @@ pub fn routing::Rule::assert_fields_are_eq(&self)
 pub fn routing::RuleKey::assert_fields_are_eq(&self)
 pub fn transcode::SupplementSet::assert_fields_are_eq(&self)
 
-## trait impls (48 types)
+## trait impls (49 types)
 
 AllowedFormats: TrivialClone
 AnimationRefusal: TrivialClone
 FormatSet: TrivialClone
+ToneMapPeak: TrivialClone
 ToneMapPolicy: TrivialClone
 checked_transcode::Refusal: TrivialClone
 checked_transcode::Stage: TrivialClone

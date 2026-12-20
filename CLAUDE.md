@@ -33,16 +33,37 @@ git dep to another rev of the *same* repo at all — cargo rejects it outright:
 `patch for X points to the same source, but patches must point to different
 sources`.
 
+## zenpixels 0.6 & Streaming Architecture
+
+- **Native streaming geometry & filters**: `OrientSource` is layout-polymorphic
+  across `U8`/`U16`/`F32` and channel orders; `ImageJob::with_orientation_mode`
+  supports `OrientationMode::Bake` (default) and `OrientationMode::PreserveCarrier`
+  (rewrites geometry into stored coordinates via D4 inverse transforms and passes
+  `EncodeOrientation::PreserveStored` to carriers, avoiding materialization on
+  rotated JPEG/AVIF/JXL/WebP/PNG).
+- **Precision- and gamut-preserving resize/filters**: `ResizeSource` runs natively
+  on `zenresize 0.4` (`U8`/`U16`/`F32`, Display-P3/BT.2020/HDR transfers) with
+  zero-copy matrix+TRC ICC relabeling and a BT.2020 linear F32 `Lcms` bracket for
+  general LUT ICC profiles. `FilterSource` preserves source RGB primaries and
+  bit depth (`zenfilters::Pipeline::set_primaries`). `MatteFlattenOp` /
+  `RemoveAlpha` composite in linear light by default (`MatteBlend::Linear`, opt-in
+  `MatteBlend::Srgb`).
+- **HDR / gain maps / tiles**: `ToneMapPeak` (`zenpixels_convert::PeakSource`),
+  `GainMapMode::Reconstruct`, `ToneMappingEncoder::with_rendered` (skipping
+  redundant SDR re-conversion), and `TileWriter::wants_tile_rows` (1-tile scratch
+  for sequential writers + default exact-background blank skipping on
+  `PyramidGeometry::PaddedSquare`).
+- **Frame-by-frame video streaming**: `PlanarStripSource` (`src/sources/planar.rs`)
+  preserves decoded video CICP primaries/transfer/bit depth over `zencodec-media`
+  + `zencodec-render`, and canonical `VideoStream` unary op chains stream one
+  frame at a time via `zencodecs::media::pump::encode_frame_stream_to_video`.
+
 ## Known Bugs
 
 - Animated `ImageJob` runs with a memory limit need a bound on the frame count.
   For sources such as animated JPEG XL that discover the count during decode,
   set `Limits::with_max_frames`. Without a known count or a caller cap, the job
   returns `LimitExceeded` before rendering frames.
-- ImageJob resize and filter paths can narrow 16-bit input before lossless
-  encoding (#118). The ignored placeholders in
-  `tests/wide_gamut_pipeline_gap.rs` leave HDR and wide-gamut routing
-  unqualified (#114). See [HDR coverage](docs/hdr-per-codec.md).
 - The RIAPI decoder downscale hints are parsed without changing JPEG or WebP
   decode resolution (W6). Some codec-specific RIAPI quality and effort keys
   still use the generic calibrated scale, and native encoder knobs need

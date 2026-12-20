@@ -10,19 +10,19 @@
 ## summary
 #
 #   pub modules                                14
-#   pub types (struct/enum/trait/alias)       161
+#   pub types (struct/enum/trait/alias)       163
 #   pub consts/statics                         45
 #   free functions                             45
-#   inherent methods                          204
-#   struct fields                             437
-#   enum variants                              42
+#   inherent methods                          207
+#   struct fields                             439
+#   enum variants                              47
 #   re-exports                                  6
-#   trait roster entries (type × trait)       331
+#   trait roster entries (type × trait)       332
 #   auto-trait-complete types                 110
 #   auto-trait exceptions                      27
 #
 # per-module pub lines:
-#   (root)                          125
+#   (root)                          126
 #   bridge                           56
 #   cache                            12
 #   canonical                       101
@@ -30,20 +30,20 @@
 #   codec_info                       15
 #   codegen_csharp                    3
 #   graph                             7
-#   io                               72
-#   job                              78
+#   io                               70
+#   job                              84
 #   limits                            3
-#   orchestrate                      49
+#   orchestrate                      55
 #   riapi                             2
 #   schema_export                    10
 #   session                           1
 #   sources                          18
 #   srcset                            2
-#   tiles                            19
+#   tiles                            20
 #   trace                           169
 #   zennode_defs                    211
 
-## items (921 lines)
+## items (932 lines)
 
 pub use CmsBackend
 pub use CmsTransform
@@ -134,13 +134,13 @@ pub canonical::runtime::HostServices::color_services: core::option::Option<zenpi
 pub canonical::runtime::HostServices::limits: core::option::Option<zencodec::limits::ResourceLimits>
 pub canonical::runtime::HostServices::routing: core::option::Option<zencodecs::routing::Routing>
 pub canonical::runtime::HostServices::trace_capacity: core::option::Option<core::num::nonzero::NonZeroU32>
-pub canonical::runtime::HostServices::workspace_policy: zencodecs::engine::WorkspacePolicy
+pub canonical::runtime::HostServices::workspace_policy: zencodecs::engine::types::WorkspacePolicy
 pub fn canonical::runtime::HostServices::new() -> Self
 pub fn canonical::runtime::HostServices::with_color_services(self, zenpixels_convert::cms::ColorServices) -> Self
 pub fn canonical::runtime::HostServices::with_limits(self, zencodec::limits::ResourceLimits) -> Self
 pub fn canonical::runtime::HostServices::with_routing(self, zencodecs::routing::Routing) -> Self
 pub const fn canonical::runtime::HostServices::with_trace(self, core::num::nonzero::NonZeroU32) -> Self [also: (root)]
-pub const fn canonical::runtime::HostServices::with_workspace_policy(self, zencodecs::engine::WorkspacePolicy) -> Self [also: (root)]
+pub const fn canonical::runtime::HostServices::with_workspace_policy(self, zencodecs::engine::types::WorkspacePolicy) -> Self [also: (root)]
 pub canonical::runtime::JobResult::outputs: alloc::vec::Vec<canonical::runtime::OutputArtifact>
 pub canonical::runtime::JobResult::warnings: alloc::vec::Vec<alloc::string::String>
 pub fn canonical::runtime::JobResult::artifact(&self, &str) -> core::option::Option<&canonical::runtime::OutputArtifact>
@@ -150,12 +150,12 @@ pub canonical::runtime::OutputArtifact::height: u32
 pub canonical::runtime::OutputArtifact::kind: &'static str
 pub canonical::runtime::OutputArtifact::mime: alloc::string::String
 pub canonical::runtime::OutputArtifact::pixels: core::option::Option<zenpixels::pixel::buf::PixelBuf>
-pub canonical::runtime::OutputArtifact::report: zencodecs::engine::RouteReport
+pub canonical::runtime::OutputArtifact::report: zencodecs::engine::types::RouteReport
 pub canonical::runtime::OutputArtifact::slot: canonical::graph::SlotName
 pub canonical::runtime::OutputArtifact::video_codec: core::option::Option<alloc::string::String>
 pub canonical::runtime::OutputArtifact::width: u32
-pub const fn canonical::runtime::PipelineRuntime::engine(&self) -> &alloc::rcs::arc::Arc<zencodecs::engine::Engine> [also: (root)]
-pub fn canonical::runtime::PipelineRuntime::new(alloc::rcs::arc::Arc<zencodecs::engine::Engine>, canonical::runtime::HostServices) -> Self
+pub const fn canonical::runtime::PipelineRuntime::engine(&self) -> &alloc::rcs::arc::Arc<zencodecs::engine::types::Engine> [also: (root)]
+pub fn canonical::runtime::PipelineRuntime::new(alloc::rcs::arc::Arc<zencodecs::engine::types::Engine>, canonical::runtime::HostServices) -> Self
 pub fn canonical::runtime::PipelineRuntime::prepare<'io>(&self, &canonical::graph::CanonicalJob, canonical::runtime::Bindings<'io>) -> PipeResult<canonical::runtime::PreparedJob<'io>>
 pub const fn canonical::runtime::PipelineRuntime::services(&self) -> &canonical::runtime::HostServices [also: (root)]
 pub const fn canonical::runtime::PreparedJob<'io>::admission(&self) -> &canonical::runtime::AdmissionReport [also: (root)]
@@ -181,7 +181,7 @@ pub canonical::HostServices::color_services: core::option::Option<zenpixels_conv
 pub canonical::HostServices::limits: core::option::Option<zencodec::limits::ResourceLimits>
 pub canonical::HostServices::routing: core::option::Option<zencodecs::routing::Routing>
 pub canonical::HostServices::trace_capacity: core::option::Option<core::num::nonzero::NonZeroU32>
-pub canonical::HostServices::workspace_policy: zencodecs::engine::WorkspacePolicy
+pub canonical::HostServices::workspace_policy: zencodecs::engine::types::WorkspacePolicy
 pub fn canonical::runtime::HostServices::new() -> Self
 pub fn canonical::runtime::HostServices::with_color_services(self, zenpixels_convert::cms::ColorServices) -> Self
 pub fn canonical::runtime::HostServices::with_limits(self, zencodec::limits::ResourceLimits) -> Self
@@ -196,12 +196,12 @@ pub canonical::OutputArtifact::height: u32
 pub canonical::OutputArtifact::kind: &'static str
 pub canonical::OutputArtifact::mime: alloc::string::String
 pub canonical::OutputArtifact::pixels: core::option::Option<zenpixels::pixel::buf::PixelBuf>
-pub canonical::OutputArtifact::report: zencodecs::engine::RouteReport
+pub canonical::OutputArtifact::report: zencodecs::engine::types::RouteReport
 pub canonical::OutputArtifact::slot: canonical::graph::SlotName
 pub canonical::OutputArtifact::video_codec: core::option::Option<alloc::string::String>
 pub canonical::OutputArtifact::width: u32
 pub struct canonical::PipelineRuntime [also: canonical::runtime]
-pub fn canonical::runtime::PipelineRuntime::new(alloc::rcs::arc::Arc<zencodecs::engine::Engine>, canonical::runtime::HostServices) -> Self
+pub fn canonical::runtime::PipelineRuntime::new(alloc::rcs::arc::Arc<zencodecs::engine::types::Engine>, canonical::runtime::HostServices) -> Self
 pub fn canonical::runtime::PipelineRuntime::prepare<'io>(&self, &canonical::graph::CanonicalJob, canonical::runtime::Bindings<'io>) -> PipeResult<canonical::runtime::PreparedJob<'io>>
 pub struct canonical::PreparedJob<'io> [also: canonical::runtime]
 pub fn canonical::runtime::PreparedJob<'io>::run(self) -> PipeResult<canonical::runtime::JobResult>
@@ -287,8 +287,6 @@ pub io::OrientationCost::orientation: zenpixels::orientation::Orientation
 pub io::OrientationCost::reverses_rows: bool
 pub io::OrientationCost::swaps_axes: bool
 pub io::OrientationCost::width: u32
-pub fn io::OrientationCost::new(zenpixels::orientation::Orientation, u32, u32, zenpixels::color::PixelFormat) -> Self
-pub fn io::OrientationCost::streams(&self) -> bool
 pub struct io::PipelineRows<S>
 pub fn io::PipelineRows<S>::from_source(S) -> PipeResult<Self>
 pub fn io::PipelineRows<S>::new(S, core::option::Option<zenpixels::color::ColorOrigin>) -> PipeResult<Self>
@@ -324,9 +322,13 @@ pub job::DefaultsPreset::Web
 pub enum job::GainMapMode
 pub job::GainMapMode::Discard
 pub job::GainMapMode::Preserve
+pub job::GainMapMode::Reconstruct
 pub enum job::IoSlot
 pub job::IoSlot::Input(alloc::vec::Vec<u8>)
 pub job::IoSlot::Output
+#[non_exhaustive] pub enum job::OrientationMode [also: orchestrate]
+pub job::OrientationMode::Bake
+pub job::OrientationMode::PreserveCarrier
 pub struct job::CompareResult
 pub job::CompareResult::dimensions_differ: bool
 pub job::CompareResult::height_a: u32
@@ -367,12 +369,14 @@ pub fn job::ImageJob<'a>::with_converters(self, &'a [&'a dyn bridge::NodeConvert
 pub fn job::ImageJob<'a>::with_decode_io(self, i32) -> Self
 pub fn job::ImageJob<'a>::with_defaults(self, job::DefaultsPreset) -> Self
 pub fn job::ImageJob<'a>::with_encode_io(self, i32) -> Self
+pub fn job::ImageJob<'a>::with_gain_map_headroom(self, f32) -> Self
 pub fn job::ImageJob<'a>::with_gain_map_mode(self, job::GainMapMode) -> Self
 pub fn job::ImageJob<'a>::with_intent(self, zencodecs::intent::CodecIntent) -> Self
 pub fn job::ImageJob<'a>::with_limits(self, limits::Limits) -> Self
 pub fn job::ImageJob<'a>::with_lossless(self, bool) -> Self
 pub fn job::ImageJob<'a>::with_metadata_policy(self, zencodec::metadata::MetadataPolicy) -> Self
 pub fn job::ImageJob<'a>::with_nodes(self, &'a [alloc::boxed::Box<dyn zennode::traits::NodeInstance>]) -> Self
+pub fn job::ImageJob<'a>::with_orientation_mode(self, orchestrate::OrientationMode) -> Self
 pub fn job::ImageJob<'a>::with_output_extension(self, &str) -> Self
 pub fn job::ImageJob<'a>::with_output_policy(self, zencodec::operation::policy::PolicySet) -> Self
 pub fn job::ImageJob<'a>::with_policy(self, zencodecs::policy::CodecPolicy) -> Self
@@ -391,16 +395,20 @@ pub fn job::get_io_bytes(&hashbrown::map::HashMap<i32, job::IoSlot>, i32) -> cor
 pub limits::Limits::max_duration: core::option::Option<core::time::Duration>
 pub fn limits::Limits::with_max_duration(self, core::time::Duration) -> Self
 pub mod orchestrate
+pub orchestrate::OrientationMode::Bake
+pub orchestrate::OrientationMode::PreserveCarrier
 pub orchestrate::ProcessConfig::converters: &'a [&'a dyn bridge::NodeConverter]
 pub orchestrate::ProcessConfig::hdr_mode: &'a str
 pub orchestrate::ProcessConfig::limits: core::option::Option<&'a limits::Limits>
 pub orchestrate::ProcessConfig::nodes: &'a [alloc::boxed::Box<dyn zennode::traits::NodeInstance>]
+pub orchestrate::ProcessConfig::orientation_mode: orchestrate::OrientationMode
 pub orchestrate::ProcessConfig::source_info: &'a orchestrate::SourceImageInfo
 pub orchestrate::ProcessConfig::trace_config: core::option::Option<&'a trace::TraceConfig>
 pub fn orchestrate::ProcessConfig<'a>::new(&'a [alloc::boxed::Box<dyn zennode::traits::NodeInstance>], &'a orchestrate::SourceImageInfo) -> Self
 pub fn orchestrate::ProcessConfig<'a>::with_converters(self, &'a [&'a dyn bridge::NodeConverter]) -> Self
 pub fn orchestrate::ProcessConfig<'a>::with_hdr_mode(self, &'a str) -> Self
 pub fn orchestrate::ProcessConfig<'a>::with_limits(self, &'a limits::Limits) -> Self
+pub fn orchestrate::ProcessConfig<'a>::with_orientation_mode(self, orchestrate::OrientationMode) -> Self
 pub fn orchestrate::ProcessConfig<'a>::with_trace_config(self, &'a trace::TraceConfig) -> Self
 pub orchestrate::ProcessedImage::decode_config: DecodeConfig
 pub orchestrate::ProcessedImage::encode_config: EncodeConfig
@@ -482,6 +490,7 @@ pub fn tiles::PyramidWriter<L, S>::tiles_skipped(&self) -> u64
 pub fn tiles::PyramidWriter<L, S>::tiles_written(&self) -> u64
 pub fn tiles::PyramidWriter<L, S>::with_skip_blanks(self, [u8; 4], u8) -> Self
 pub fn tiles::PyramidWriter<L, S>::with_threads(self, usize) -> Self
+pub fn tiles::PyramidWriter<L, S>::without_skip_blanks(self) -> Self
 pub fn tiles::PyramidWriter<L, S>::set_image_size(&mut self, u32, u32)
 pub fn tiles::TilePyramidSink<tiles::PyramidWriter<L, S>>::with_pyramid_writer(u32, u32, zenpixels::color::PixelFormat, tiles::TilePyramidConfig, tiles::PyramidWriter<L, S>) -> PipeResult<Self>
 pub struct tiles::ZipStore<W: core::io::write::Write + core::marker::Send>
@@ -919,12 +928,14 @@ pub ProcessConfig::converters: &'a [&'a dyn bridge::NodeConverter]
 pub ProcessConfig::hdr_mode: &'a str
 pub ProcessConfig::limits: core::option::Option<&'a limits::Limits>
 pub ProcessConfig::nodes: &'a [alloc::boxed::Box<dyn zennode::traits::NodeInstance>]
+pub ProcessConfig::orientation_mode: orchestrate::OrientationMode
 pub ProcessConfig::source_info: &'a orchestrate::SourceImageInfo
 pub ProcessConfig::trace_config: core::option::Option<&'a trace::TraceConfig>
 pub fn orchestrate::ProcessConfig<'a>::new(&'a [alloc::boxed::Box<dyn zennode::traits::NodeInstance>], &'a orchestrate::SourceImageInfo) -> Self
 pub fn orchestrate::ProcessConfig<'a>::with_converters(self, &'a [&'a dyn bridge::NodeConverter]) -> Self
 pub fn orchestrate::ProcessConfig<'a>::with_hdr_mode(self, &'a str) -> Self
 pub fn orchestrate::ProcessConfig<'a>::with_limits(self, &'a limits::Limits) -> Self
+pub fn orchestrate::ProcessConfig<'a>::with_orientation_mode(self, orchestrate::OrientationMode) -> Self
 pub fn orchestrate::ProcessConfig<'a>::with_trace_config(self, &'a trace::TraceConfig) -> Self
 pub struct ProcessedImage [also: orchestrate]
 pub ProcessedImage::decode_config: DecodeConfig
@@ -984,7 +995,6 @@ codec_info::FormatInfo: Clone, Debug
 codegen_csharp::CSharpOutput: Debug
 io::DecodeSource<R, P>: Source
 io::DecodeStats: Clone, Copy, Debug, Default, Eq, PartialEq
-io::OrientationCost: Clone, Copy, Debug, Eq, PartialEq
 io::PipelineRows<S>: zencodec_io::row_encode::Source
 io::Refusal: Clone, Copy, Debug, Display, Eq, Error, PartialEq
 io::RowStats: Clone, Copy, Debug, Default, Eq, PartialEq
@@ -1002,6 +1012,7 @@ job::EncodeResult: Clone, Debug
 job::GainMapMode: Clone, Copy, Debug, Default, Eq, PartialEq
 job::IoSlot: Clone
 job::JobResult: Clone, Debug
+orchestrate::OrientationMode: Clone, Copy, Debug, Default, Eq, PartialEq
 orchestrate::SourceImageInfo: Clone, Debug
 schema_export::ExportedSchemas: Debug
 sources::FilterSource: Source

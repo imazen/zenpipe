@@ -793,7 +793,7 @@ pub(crate) fn dyn_animation_frame_encoder(
 
         #[cfg(feature = "avif-encode")]
         ImageFormat::Avif => {
-            build_ffe!(crate::codecs::avif_enc::build_encoding(
+            build_ffe!(crate::codecs::avif_enc::build_animation_encoding(
                 _params.quality,
                 _params.effort,
                 _params.lossless,

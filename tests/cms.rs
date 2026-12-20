@@ -71,8 +71,13 @@ fn icc_srgb_to_p3_basic() {
 
     assert_eq!(transform.width(), 4);
     assert_eq!(transform.height(), 4);
-    // Format (layout/depth) is preserved — only color values change.
-    assert_eq!(transform.format(), format::RGBA8_SRGB);
+    // Sample layout/depth is preserved and primaries reflect the Display-P3 destination profile.
+    assert_eq!(
+        transform.format(),
+        format::RGBA8_SRGB
+            .with_primaries(zenpixels::Primaries::DisplayP3)
+            .unwrap()
+    );
 
     let data = drain(&mut transform);
     assert_eq!(data.len(), 4 * 4 * 4);

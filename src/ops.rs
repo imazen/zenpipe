@@ -183,7 +183,7 @@ pub enum MatteBlend {
 }
 
 enum MatteImpl {
-    Plan(zenpixels_convert::RowPlan),
+    Plan(alloc::boxed::Box<zenpixels_convert::RowPlan>),
     SrgbU8([u8; 3]),
 }
 
@@ -252,7 +252,7 @@ impl MatteFlattenOp {
             blend: MatteBlend::Linear,
             from,
             to,
-            inner: MatteImpl::Plan(plan),
+            inner: MatteImpl::Plan(alloc::boxed::Box::new(plan)),
         }
     }
 
@@ -295,7 +295,7 @@ impl MatteFlattenOp {
                         blend,
                         from,
                         to,
-                        inner: MatteImpl::Plan(plan),
+                        inner: MatteImpl::Plan(alloc::boxed::Box::new(plan)),
                     });
                 }
                 let fallback_to = format::RGB8_SRGB;
@@ -305,7 +305,7 @@ impl MatteFlattenOp {
                     blend,
                     from,
                     to: fallback_to,
-                    inner: MatteImpl::Plan(plan),
+                    inner: MatteImpl::Plan(alloc::boxed::Box::new(plan)),
                 })
             }
         }

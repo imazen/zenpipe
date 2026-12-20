@@ -854,6 +854,27 @@ impl JobStreamingEncoder {
     }
 }
 
+fn is_encode_planning_refusal(err: &(dyn core::error::Error + 'static)) -> bool {
+    if err.downcast_ref::<zencodec::UnsupportedOperation>()
+        == Some(&zencodec::UnsupportedOperation::EncodePlanning)
+    {
+        return true;
+    }
+    let check_codec = |ce: &zencodec::CodecError| {
+        ce.category()
+            == zencodec::ErrorCategory::Request(zencodec::errors::RequestError::Unsupported(
+                zencodec::UnsupportedOperation::EncodePlanning,
+            ))
+    };
+    if let Some(ce) = err.downcast_ref::<zencodec::CodecError>() {
+        return check_codec(ce);
+    }
+    if let Some(at_ce) = err.downcast_ref::<whereat::At<zencodec::CodecError>>() {
+        return check_codec(at_ce.error());
+    }
+    false
+}
+
 impl DynStreamingEncoder for JobStreamingEncoder {
     fn preferred_strip_height(&self) -> u32 {
         match &self.state {
@@ -934,11 +955,33 @@ impl DynStreamingEncoder for JobStreamingEncoder {
                 return Err("begin after an earlier declaration or rows".into());
             }
         };
-        let declaration = zencodec::encode::EncodeDeclaration::new(width, height, adapted_fmt);
-        let row = job.into_row_encoder(&declaration)?;
-        let timing = row.plan().timing;
-        self.state = JobStreamingState::Row(row);
-        Ok(timing)
+        let declaration =
+            zencodec::encode::EncodeDeclaration::new(width, height, adapted_fmt.clone());
+        match job.plan_encode(&declaration) {
+            Ok(_) => {
+                let row = job.into_row_encoder(&declaration)?;
+                let timing = row.plan().timing;
+                self.state = JobStreamingState::Row(row);
+                Ok(timing)
+            }
+            Err(e) if is_encode_planning_refusal(e.as_ref()) => {
+                self.limits.check_dimensions(width, height)?;
+                let row_bytes = Self::row_bytes(width, &adapted_fmt)?;
+                let total = row_bytes
+                    .checked_mul(height as usize)
+                    .ok_or("image size overflows usize")?;
+                self.limits.check_memory(total as u64)?;
+                self.state = JobStreamingState::Buffered {
+                    job,
+                    width,
+                    format: adapted_fmt,
+                    rows: alloc::vec::Vec::new(),
+                    filled: 0,
+                };
+                Ok(zencodec::encode::OutputTiming::AT_FINISH)
+            }
+            Err(e) => Err(e),
+        }
     }
 
     fn pending_output(&self) -> &[u8] {

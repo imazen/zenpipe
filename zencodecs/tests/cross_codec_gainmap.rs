@@ -248,7 +248,12 @@ fn jpeg_ultrahdr_gainmap_re_embeds_into_jxl_jhgm() {
         .expect("JXL encode with precomputed gain map")
         .into_vec();
 
+    let jxl_level10 = zencodecs::config::CodecConfig::default().with_jxl_decoder(
+        zencodecs::JxlDecoderConfig::new()
+            .with_max_still_codestream_level(zencodecs::JxlCodestreamLevel::Level10),
+    );
     let (_, gm_out) = DecodeRequest::new(&jxl_bytes)
+        .with_codec_config(&jxl_level10)
         .decode_gain_map()
         .expect("decode JXL gain map");
     let gm_out = gm_out.expect("JXL round-trip must yield a gain map");

@@ -603,6 +603,7 @@ dependencies = [
  "enough",
  "how-far",
  "linear-srgb 0.7.1",
+ "magemath",
  "magetypes",
  "whereat",
  "zenpixels",
