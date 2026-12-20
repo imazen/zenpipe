@@ -15,6 +15,7 @@ mod process;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
+    zenpipe::format::enable_simd_accelerators();
     // Initialize rayon thread pool globally. All parallel work (fan-out,
     // batch, srcset) shares this pool. Default: one thread per logical core.
     rayon::ThreadPoolBuilder::new()

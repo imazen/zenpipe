@@ -117,7 +117,16 @@
 
 extern crate alloc;
 
-whereat::define_at_crate_info!();
+whereat::define_at_crate_info!(path = "zencodecs/");
+
+/// Default SIMD accelerator table attached to `ConvertPolicy` instances built by `zencodecs`.
+pub(crate) const DEFAULT_ACCELERATORS: zenpixels_convert::accelerators::Accelerators =
+    zenpixels_convert::accelerators::Accelerators::ALL;
+
+/// Enable all `zenpixels-convert` SIMD accelerators in the process-wide registry.
+pub fn enable_simd_accelerators() {
+    zenpixels_convert::accelerators::enable_all();
+}
 
 pub mod bundles;
 #[cfg(feature = "cms")]
@@ -301,7 +310,8 @@ pub fn to_rgb8_if_opaque<S: zenpixels_convert::PixelSource + ?Sized>(
 pub fn to_rgba8<S: zenpixels_convert::PixelSource + ?Sized>(
     src: &S,
 ) -> core::result::Result<zenpixels::PixelBuf, whereat::At<zenpixels_convert::ConvertError>> {
-    let policy = zenpixels_convert::ConvertPolicy::codec_fit();
+    let policy =
+        zenpixels_convert::ConvertPolicy::codec_fit().with_accelerators(DEFAULT_ACCELERATORS);
     #[cfg(feature = "cms")]
     let policy = policy.with_cms(crate::cms::default_backend());
     zenpixels_convert::PixelPlan::convert(src, &zenpixels::formats::RGBA8_SRGB, &policy)

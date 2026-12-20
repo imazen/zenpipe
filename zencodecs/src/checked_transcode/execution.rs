@@ -199,7 +199,8 @@ impl<'request, J: PreparedJob> Execution<'request, J> {
                     } else {
                         (
                             source_format.clone(),
-                            ConvertPolicy::lossless(),
+                            ConvertPolicy::lossless()
+                                .with_accelerators(crate::DEFAULT_ACCELERATORS),
                             self.request
                                 .signaling
                                 .clone()

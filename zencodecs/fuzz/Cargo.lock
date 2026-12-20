@@ -1378,6 +1378,7 @@ dependencies = [
  "zenpixels",
  "zenpixels-convert",
  "zenpng",
+ "zenraw",
  "zenwebp",
 ]
 
@@ -1538,7 +1539,8 @@ dependencies = [
 [[package]]
 name = "zenpixels"
 version = "0.6.0"
-source = "git+https://github.com/imazen/zenpixels?rev=2576d5eddd59ce44c05923493ba21475421288f9#2576d5eddd59ce44c05923493ba21475421288f9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5f655a3e7017a7ea205a3cf821c94273d81b5297b41c7ebfb7541e29aa800f6e"
 dependencies = [
  "bytemuck",
  "imgref",
@@ -1600,7 +1602,8 @@ dependencies = [
 [[package]]
 name = "zenpsy-api"
 version = "0.1.2"
-source = "git+https://github.com/imazen/zenpixels?rev=2576d5eddd59ce44c05923493ba21475421288f9#2576d5eddd59ce44c05923493ba21475421288f9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "daa785df9bd403ca91cb35d4eaf7ad1a9d8c07cf57f3760b6f922f6cedf6a3f1"
 dependencies = [
  "enough",
  "how-far",
@@ -1622,6 +1625,67 @@ dependencies = [
  "num-traits",
  "rgb",
  "thiserror",
+]
+
+[[package]]
+name = "zenraw"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "32bb3fe46baaf8c9dad955b2778d6e662da87992aae7fe3fdc883e4f2f0e2c3a"
+dependencies = [
+ "enough",
+ "how-far",
+ "thiserror",
+ "whereat",
+ "zencodec",
+ "zenpixels",
+ "zenraw-cameras",
+ "zenraw-develop",
+ "zenraw-parse",
+]
+
+[[package]]
+name = "zenraw-cameras"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "106c0ee6e09013243c5cdca7d05ed95b6f130bd39078b7ada6d6f0cb544548d2"
+dependencies = [
+ "whereat",
+ "zenraw-parse",
+]
+
+[[package]]
+name = "zenraw-develop"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d3835ae4c74bda4e6ae6a8c09b716bd1012150b977cd48236b6522ad27b420df"
+dependencies = [
+ "archmage",
+ "bytemuck",
+ "enough",
+ "how-far",
+ "linear-srgb 0.7.1",
+ "magemath",
+ "magetypes",
+ "thiserror",
+ "whereat",
+ "zenpixels",
+ "zenraw-parse",
+ "zentone",
+]
+
+[[package]]
+name = "zenraw-parse"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9bff8ba070135410409efb0c6d07ca614b040bc27f0b132f67024a7fbd5bc2c4"
+dependencies = [
+ "bytemuck",
+ "enough",
+ "how-far",
+ "memchr",
+ "thiserror",
+ "whereat",
 ]
 
 [[package]]
@@ -1722,8 +1786,8 @@ checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
 
 [[patch.unused]]
 name = "hayro-syntax"
-version = "0.8.0"
-source = "git+https://github.com/lilith/hayro?rev=2ce50d0164878b8505e118f81dcb1d0367b26957#2ce50d0164878b8505e118f81dcb1d0367b26957"
+version = "0.10.0"
+source = "git+https://github.com/lilith/hayro?rev=a7b6ffb9fba7572d9fbce4d2e39b8bf2e4c9a211#a7b6ffb9fba7572d9fbce4d2e39b8bf2e4c9a211"
 
 [[patch.unused]]
 name = "imageflow_riapi"
@@ -1752,8 +1816,8 @@ source = "git+https://github.com/imazen/zenavif?rev=5cdfd4416b1f3d839f940d5eb93c
 
 [[patch.unused]]
 name = "zenpdf"
-version = "0.2.0"
-source = "git+https://github.com/imazen/zenextras?rev=93be545ea342db98f6902441bd303d0792fef37d#93be545ea342db98f6902441bd303d0792fef37d"
+version = "0.3.0"
+source = "git+https://github.com/imazen/zenextras?rev=8c874dc848ca98c14022e793fa6b2c4987b781a4#8c874dc848ca98c14022e793fa6b2c4987b781a4"
 
 [[patch.unused]]
 name = "zenpredict"
@@ -1773,12 +1837,12 @@ source = "git+https://github.com/imazen/zensally?rev=e99d537593d180ef78434afc1cf
 [[patch.unused]]
 name = "zensim"
 version = "0.3.0"
-source = "git+https://github.com/imazen/zensim?rev=f5f25c40734310bf7a8ea1e68aad6490d50dcc86#f5f25c40734310bf7a8ea1e68aad6490d50dcc86"
+source = "git+https://github.com/imazen/zensim?rev=7c5bac555424ad16f3866264726918ca387c85a4#7c5bac555424ad16f3866264726918ca387c85a4"
 
 [[patch.unused]]
 name = "zensim-regress"
 version = "0.4.0"
-source = "git+https://github.com/imazen/zensim?rev=f5f25c40734310bf7a8ea1e68aad6490d50dcc86#f5f25c40734310bf7a8ea1e68aad6490d50dcc86"
+source = "git+https://github.com/imazen/zensim?rev=7c5bac555424ad16f3866264726918ca387c85a4#7c5bac555424ad16f3866264726918ca387c85a4"
 
 [[patch.unused]]
 name = "zentiff"

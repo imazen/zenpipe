@@ -248,7 +248,12 @@ fn collect_rgba(pixels: &PixelBuf) -> Vec<Rgba<u8>> {
     let rgba_desc = PixelFormat::RGBA8_SRGB;
     let need_convert = desc != rgba_desc;
     let converter = need_convert.then(|| {
-        RowPlan::build(&desc, &rgba_desc, &ConvertPolicy::permissive(), None)
+        RowPlan::build(
+            &desc,
+            &rgba_desc,
+            &ConvertPolicy::permissive().with_accelerators(crate::DEFAULT_ACCELERATORS),
+            None,
+        )
             .expect("conversion to RGBA8 should succeed")
     });
 
@@ -312,7 +317,7 @@ fn with_rows_rgba(slice: &mut PixelViewMut<'_>, mut f: impl FnMut(&mut [Rgba<u8>
         }
     } else {
         // Convert each row to RGBA8, process, convert back
-        let policy = ConvertPolicy::permissive();
+        let policy = ConvertPolicy::permissive().with_accelerators(crate::DEFAULT_ACCELERATORS);
         let to_rgba = RowPlan::build(&desc, &rgba_desc, &policy, None)
             .expect("conversion to RGBA8 should succeed");
         let from_rgba = RowPlan::build(&rgba_desc, &desc, &policy, None)

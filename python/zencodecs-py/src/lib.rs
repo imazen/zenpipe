@@ -553,6 +553,7 @@ fn normalize_decoded_pixels(
             .unwrap_or_else(|_| current.format().clone());
         let origin = ColorOrigin::from_icc(src_icc_arc);
         let policy = ConvertPolicy::permissive()
+            .with_accelerators(zenpixels_convert::accelerators::Accelerators::ALL)
             .with_cms(zencodecs::cms::default_backend())
             .with_alpha(AlphaPolicy::DiscardUnchecked);
         if let Ok(plan) = OutputPlan::build(
@@ -601,6 +602,7 @@ fn normalize_decoded_pixels(
     let target_fmt = canonical_target_format(current.format(), requested_dtype, can_convert_color)?;
     if current.format() != &target_fmt {
         let policy = ConvertPolicy::permissive()
+            .with_accelerators(zenpixels_convert::accelerators::Accelerators::ALL)
             .with_cms(zencodecs::cms::default_backend())
             .with_alpha(AlphaPolicy::DiscardUnchecked);
         current = PixelPlan::convert(&current.as_view(), &target_fmt, &policy)
@@ -1305,7 +1307,9 @@ fn decode_frames_bytes(
             let raw_buf = frame.into_buffer();
             let target_fmt = canonical_target_format(raw_buf.format(), None, false)?;
             let pixels = if raw_buf.format().layout() != target_fmt.layout() {
-                let policy = ConvertPolicy::permissive().with_alpha(AlphaPolicy::DiscardUnchecked);
+                let policy = ConvertPolicy::permissive()
+                    .with_accelerators(zenpixels_convert::accelerators::Accelerators::ALL)
+                    .with_alpha(AlphaPolicy::DiscardUnchecked);
                 PixelPlan::convert(&raw_buf.as_view(), &target_fmt, &policy)
                     .map_err(|e| PyValueError::new_err(e.to_string()))?
             } else {
@@ -1368,7 +1372,8 @@ fn encode_animation_arrays<'py>(
         let mut buf = numpy_to_pixel_buf(frame, None, None, None)?;
         // Animation encoders uniformly accept RGBA8 sRGB (and GIF/APNG/WebP/AVIF/JXL all handle it).
         if *buf.format() != PixelFormat::RGBA8_SRGB {
-            let policy = ConvertPolicy::permissive();
+            let policy = ConvertPolicy::permissive()
+                .with_accelerators(zenpixels_convert::accelerators::Accelerators::ALL);
             buf = PixelPlan::convert(&buf.as_view(), &PixelFormat::RGBA8_SRGB, &policy)
                 .map_err(|e| PyValueError::new_err(format!("frame conversion failed: {e}")))?;
         }
@@ -1469,6 +1474,7 @@ fn supported_formats<'py>(py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
 
 #[pymodule]
 fn _zencodecs(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
+    zenpixels_convert::accelerators::enable_all();
     m.add("CodecError", py.get_type::<PyCodecError>())?;
     m.add(
         "UnrecognizedFormatError",

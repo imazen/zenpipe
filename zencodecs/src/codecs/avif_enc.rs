@@ -37,6 +37,19 @@ pub(crate) fn build_encoding(
     let has_native_encoder = codec_config
         .and_then(|cfg| cfg.avif_encoder.as_ref())
         .is_some();
+    let has_explicit_backend = codec_config
+        .and_then(|cfg| cfg.avif_backend)
+        .is_some();
+
+    // Default to Zenav1Svt when compiled in and the caller did not supply an
+    // explicit backend or full native AvifEncoderConfig.
+    #[cfg(feature = "avif-svt")]
+    if !has_native_encoder && !has_explicit_backend {
+        let updated = enc.inner().clone().backend(zenavif::Av1Backend::Zenav1Svt);
+        *enc.inner_mut() = updated;
+    }
+    #[cfg(not(feature = "avif-svt"))]
+    let _ = has_explicit_backend;
 
     // Format-specific overrides from codec_config take priority
     if let Some(cfg) = codec_config {
@@ -209,7 +222,8 @@ pub(crate) fn encode_with_precomputed_gainmap(
         view,
         &zenpixels::ColorOrigin::assumed(),
         zenavif::AvifEncoderConfig::supported_pixel_formats(),
-        &zenpixels_convert::ConvertPolicy::permissive(),
+        &zenpixels_convert::ConvertPolicy::permissive()
+            .with_accelerators(crate::DEFAULT_ACCELERATORS),
         zenpixels::PeakSource::Declared,
         zenpixels_convert::OutputSignaling::Strip,
     ))

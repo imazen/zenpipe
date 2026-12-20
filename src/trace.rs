@@ -861,7 +861,8 @@ impl Tracer {
         let cost = zenpixels_convert::Negotiate::select(
             &current,
             core::slice::from_ref(&target),
-            &zenpixels_convert::ConvertPolicy::permissive(),
+            &zenpixels_convert::ConvertPolicy::permissive()
+                .with_accelerators(crate::format::DEFAULT_ACCELERATORS),
         )
         .map(|n| n.cost());
 

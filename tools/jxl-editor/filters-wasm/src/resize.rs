@@ -1,5 +1,5 @@
 use serde::Serialize;
-use zenresize::{Filter, PixelDescriptor, ResizeConfig, Resizer};
+use zenresize::{Filter, PixelFormat, ResizeConfig, Resizer};
 
 #[derive(Serialize)]
 struct KernelInfo {
@@ -137,7 +137,7 @@ pub fn resize_rgba_impl(
     let filter = parse_kernel(kernel)?;
     let mut builder = ResizeConfig::builder(src_w, src_h, dst_w, dst_h)
         .filter(filter)
-        .format(PixelDescriptor::RGBA8_SRGB);
+        .format(PixelFormat::RGBA8_SRGB);
     builder = if linear {
         builder.linear()
     } else {

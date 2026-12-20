@@ -14,7 +14,7 @@
 
 extern crate alloc;
 
-whereat::define_at_crate_info!();
+whereat::define_at_crate_info!(path = "zenlayout/");
 
 mod float_math;
 

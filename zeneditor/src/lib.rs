@@ -36,6 +36,10 @@
 //! └──────────────────────────────────────────┘
 //! ```
 
+#![forbid(unsafe_code)]
+
+whereat::define_at_crate_info!(path = "zeneditor/");
+
 pub mod command;
 pub mod decode;
 pub mod encode;

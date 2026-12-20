@@ -82,6 +82,26 @@ EXPECTED = {
 # The parser, serializer and MP4 container are members of the selected AVIF source.
 TRACKED_PACKAGES = {"zentiff", "zenavif", "zenavif-parse", "zenavif-serialize", "zenmp4", "rav1d-safe"}
 
+# Core zen* packages that must never split into two versions in the workspace
+# root `Cargo.lock` (a split causes type/trait non-unification across crates).
+UNIQUE_CORE_PACKAGES = {
+    "zenpixels",
+    "zenpixels-convert",
+    "zenpsy-api",
+    "zencodec",
+    "zenmeta",
+    "zenresize",
+    "zenblend",
+    "zentone",
+    "zenrav1e",
+    "zenavif",
+    "zentiff",
+    "zenraw",
+    "zenanalyze-api",
+    "zenquant",
+    "zenlayout",
+}
+
 SKIP_DIRS = {"target", ".git", ".jj", "node_modules", ".github"}
 
 # `name = { ... git = "URL" ... }`, tolerating any key order and line wrapping.
@@ -274,6 +294,24 @@ def check_locks(root: Path) -> tuple[list[str], list[str], int]:
         resolved = parse_blocks(resolved_sec, "[[package]]")
         present = {p["name"] for p in resolved}
 
+        # Check for duplicate core zen* package versions in the root lockfile.
+        if path.parent == root:
+            by_name: dict[str, list[dict]] = {}
+            for pkg in resolved:
+                if pkg["name"] in UNIQUE_CORE_PACKAGES:
+                    by_name.setdefault(pkg["name"], []).append(pkg)
+            for name, entries in sorted(by_name.items()):
+                if len(entries) > 1:
+                    summary = ", ".join(
+                        f"{e.get('version', '?')} ({e.get('source', 'path')})"
+                        for e in entries
+                    )
+                    problems.append(
+                        f"DUPLICATE {rel}: `{name}` appears {len(entries)} times in root lockfile:\n"
+                        f"          {summary}\n"
+                        f"          Unify dependency versions/patches so only one copy exists."
+                    )
+
         # A third way the decoder can float, distinct from a missing `rev`: a
         # workspace that reaches a tracked crate by PATH into a sibling
         # checkout. Then the rev is whatever that other repo's working tree
@@ -451,6 +489,16 @@ _CASES = [
         + f'\n[[patch.unused]]\nname = "zenavif"\nversion = "0.1.7"\n'
         f'source = "git+{ZENAVIF}?rev={GOOD_AVIF}#{GOOD_AVIF}"\n',
         False,
+    ),
+    (
+        "DUPLICATE: core zen* crate split into two versions in root lock",
+        _CLEAN_MANIFEST,
+        _CLEAN_LOCK
+        + '\n[[package]]\nname = "zenpixels"\nversion = "0.5.0"\n'
+        'source = "registry+https://github.com/rust-lang/crates.io-index"\n'
+        '\n[[package]]\nname = "zenpixels"\nversion = "0.6.0"\n'
+        'source = "registry+https://github.com/rust-lang/crates.io-index"\n',
+        True,
     ),
 ]
 

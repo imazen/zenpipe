@@ -1,5 +1,3 @@
-use alloc::vec;
-
 use zenpixels::BufferError;
 use zenpixels::ColorOrigin;
 
@@ -44,8 +42,9 @@ impl StripBuf {
     pub fn try_new(width: u32, max_rows: u32, format: PixelFormat) -> crate::PipeResult<Self> {
         let stride = aligned_stride(&format, width);
         let total = crate::limits::checked_stride_buffer(stride, max_rows)?;
+        let data = crate::format::try_alloc_bytes(total, "StripBuf::try_new")?;
         Ok(Self {
-            data: vec![0u8; total],
+            data,
             width,
             stride,
             format,
@@ -162,7 +161,11 @@ impl StripBuf {
             self.format = format;
             self.capacity_rows = max_rows;
             if self.data.len() < needed {
-                self.data.resize(needed, 0);
+                crate::format::try_resize_zeroed(
+                    &mut self.data,
+                    needed,
+                    "StripBuf::try_reconfigure",
+                )?;
             }
         }
         self.rows_filled = 0;

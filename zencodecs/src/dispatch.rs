@@ -407,7 +407,8 @@ where
                 pixels,
                 &zenpixels::ColorOrigin::assumed(),
                 C::supported_pixel_formats(),
-                &zenpixels_convert::ConvertPolicy::permissive(),
+                &zenpixels_convert::ConvertPolicy::permissive()
+            .with_accelerators(crate::DEFAULT_ACCELERATORS),
                 zenpixels::PeakSource::Declared,
                 zenpixels_convert::OutputSignaling::Strip,
             )
@@ -561,7 +562,8 @@ where
             pixels,
             &zenpixels::ColorOrigin::assumed(),
             C::supported_pixel_formats(),
-            &zenpixels_convert::ConvertPolicy::permissive(),
+            &zenpixels_convert::ConvertPolicy::permissive()
+            .with_accelerators(crate::DEFAULT_ACCELERATORS),
             zenpixels::PeakSource::Declared,
             zenpixels_convert::OutputSignaling::Strip,
         )
@@ -1458,7 +1460,8 @@ fn with_rendered<R>(
         pixels,
         &zenpixels::ColorOrigin::assumed(),
         supported,
-        &zenpixels_convert::ConvertPolicy::permissive(),
+        &zenpixels_convert::ConvertPolicy::permissive()
+            .with_accelerators(crate::DEFAULT_ACCELERATORS),
         zenpixels::PeakSource::Declared,
         zenpixels_convert::OutputSignaling::Strip,
     )

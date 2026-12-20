@@ -83,7 +83,12 @@ impl Source for FilterSource {
         // Apply filter pipeline directly from upstream strip data (zero-copy when tight).
         let in_bytes = strip.to_contiguous_bytes().pipe_err()?;
         let in_f32: &[f32] = bytemuck::cast_slice(&in_bytes);
-        self.dst_buf.resize(pixels * 4, 0.0);
+        let needed_f32 = pixels.checked_mul(4).ok_or_else(|| {
+            at!(PipeError::LimitExceeded(alloc::format!(
+                "FilterSource f32 buffer overflow: {w}x{h}"
+            )))
+        })?;
+        crate::format::try_resize_zeroed(&mut self.dst_buf, needed_f32, "FilterSource")?;
         self.pipeline
             .apply(in_f32, &mut self.dst_buf, w, h, 4, &mut self.ctx)
             .map_err(|e| at!(PipeError::Op(e.to_string())))?;

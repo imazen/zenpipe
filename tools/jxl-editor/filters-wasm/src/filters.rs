@@ -503,12 +503,8 @@ fn blend_with_filter_mask(
     }
 }
 
-fn pack_buffer(
-    buf: &filter_pixels::PixelBuffer,
-    width: u32,
-    height: u32,
-) -> Result<Vec<u8>, String> {
-    let view = buf.as_slice();
+fn pack_buffer(buf: &zenpixels::PixelBuf, width: u32, height: u32) -> Result<Vec<u8>, String> {
+    let view = buf.as_view();
     let mut packed = Vec::new();
     packed
         .try_reserve_exact(width as usize * height as usize * 4)
@@ -547,11 +543,11 @@ pub fn apply_zenfilters_rgba_impl(
         .is_some_and(|m| !m.kind.is_empty() && m.kind != "none");
     let original_copy = if has_mask { Some(pixels.clone()) } else { None };
 
-    let mut buf = filter_pixels::PixelBuffer::from_vec(
+    let mut buf = zenpixels::PixelBuf::from_bytes(
         pixels,
         width,
         height,
-        filter_pixels::PixelDescriptor::RGBA8_SRGB,
+        zenpixels::PixelFormat::RGBA8_SRGB,
     )
     .map_err(|e| e.to_string())?;
     let mut ctx = FilterContext::new();
@@ -612,11 +608,11 @@ pub fn filter_rgba_compat(
     if exposure == 0.0 && contrast == 1.0 && saturation == 1.0 {
         return Ok(pixels);
     }
-    let input = filter_pixels::PixelBuffer::from_vec(
+    let input = zenpixels::PixelBuf::from_bytes(
         pixels,
         width,
         height,
-        filter_pixels::PixelDescriptor::RGBA8_SRGB,
+        zenpixels::PixelFormat::RGBA8_SRGB,
     )
     .map_err(|e| e.to_string())?;
     let mut pipeline = Pipeline::new(PipelineConfig::default()).map_err(|e| e.to_string())?;

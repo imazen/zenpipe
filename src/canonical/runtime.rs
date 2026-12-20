@@ -2677,7 +2677,9 @@ fn convert_pixel_buf(
     } else {
         ConvertPolicy::permissive()
     };
-    let policy = base_policy.with_color_services(cs);
+    let policy = base_policy
+        .with_accelerators(crate::format::DEFAULT_ACCELERATORS)
+        .with_color_services(cs);
     let plan = RowPlan::build(src.format(), dst_fmt, &policy, None)
         .map_err(|e| at!(PipeError::Op(format!("color conversion plan failed: {e}"))))?;
     let src_view = src.as_view();
@@ -3196,7 +3198,9 @@ fn apply_extend_canvas(
     if dst_fmt == PixelFormat::RGBA8_SRGB {
         fill_px.copy_from_slice(&fill_rgba);
     } else {
-        let policy = ConvertPolicy::permissive().with_color_services(cs);
+        let policy = ConvertPolicy::permissive()
+            .with_accelerators(crate::format::DEFAULT_ACCELERATORS)
+            .with_color_services(cs);
         let fill_plan = RowPlan::build(&PixelFormat::RGBA8_SRGB, &dst_fmt, &policy, None)
             .map_err(|e| at!(PipeError::Op(format!("canvas fill conversion failed: {e}"))))?;
         fill_plan

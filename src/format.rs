@@ -63,6 +63,18 @@ pub const RGBAF32_SRGB: PixelFormat = PixelFormat::new_const(
     ),
 );
 
+/// Default SIMD accelerator table attached to `zenpixels_convert::ConvertPolicy`
+/// instances built by `zenpipe`.
+pub const DEFAULT_ACCELERATORS: zenpixels_convert::accelerators::Accelerators =
+    zenpixels_convert::accelerators::Accelerators::ALL;
+
+/// Enable all `zenpixels-convert` SIMD accelerators in the process-wide registry.
+///
+/// Safe to call repeatedly (e.g. from CLI or binding entrypoints).
+pub fn enable_simd_accelerators() {
+    zenpixels_convert::accelerators::enable_all();
+}
+
 /// Tight byte stride for `width` pixels of `format`, saturating on overflow.
 #[inline]
 pub(crate) const fn aligned_stride(format: &PixelFormat, width: u32) -> usize {
@@ -80,16 +92,55 @@ pub(crate) const fn format_has_alpha(format: &PixelFormat) -> bool {
 }
 
 /// Transfer function carried by `format`'s color space, if parametric.
+///
+/// Only genuinely linear spaces (`Xyz`, or explicit `Transfer::Linear`) report
+/// `Transfer::Linear`. `Cmyk`, `Untagged`, and `Icc` return `Transfer::Unknown`
+/// here — use [`effective_transfer`] when ICC identification should be consulted.
 #[inline]
 pub(crate) const fn format_transfer(format: &PixelFormat) -> Transfer {
     match *format.color() {
         ColorSpace::Rgb { transfer, .. }
         | ColorSpace::RgbCustom { transfer, .. }
         | ColorSpace::Gray { transfer, .. } => transfer,
-        ColorSpace::Xyz { .. } | ColorSpace::Cmyk { .. } | ColorSpace::Untagged { .. } => {
-            Transfer::Linear
-        }
+        ColorSpace::Xyz { .. } => Transfer::Linear,
         _ => Transfer::Unknown,
+    }
+}
+
+/// Transfer function of `format`, consulting [`zenpixels::icc::IccIdentification`]
+/// when `format` carries an ICC profile.
+#[allow(dead_code)]
+#[inline]
+pub(crate) fn effective_transfer(format: &PixelFormat) -> Transfer {
+    match format.color() {
+        ColorSpace::Icc { profile, .. } => {
+            if zenpixels::icc::IccIdentification::is_common_srgb(profile) {
+                return Transfer::Srgb;
+            }
+            zenpixels::icc::IccIdentification::from_icc(profile)
+                .map(|id| id.transfer())
+                .unwrap_or(Transfer::Unknown)
+        }
+        _ => format_transfer(format),
+    }
+}
+
+/// Primaries of `format`, consulting [`zenpixels::icc::IccIdentification`]
+/// when `format` carries an ICC profile.
+#[allow(dead_code)]
+#[inline]
+pub(crate) fn effective_primaries(format: &PixelFormat) -> Primaries {
+    match format.color() {
+        ColorSpace::Rgb { primaries, .. } => *primaries,
+        ColorSpace::Icc { profile, .. } => {
+            if zenpixels::icc::IccIdentification::is_common_srgb(profile) {
+                return Primaries::Bt709;
+            }
+            zenpixels::icc::IccIdentification::from_icc(profile)
+                .map(|id| id.primaries())
+                .unwrap_or(Primaries::Unknown)
+        }
+        _ => Primaries::Unknown,
     }
 }
 
@@ -98,6 +149,49 @@ pub(crate) const fn format_transfer(format: &PixelFormat) -> Transfer {
 #[inline]
 pub(crate) const fn format_is_linear(format: &PixelFormat) -> bool {
     matches!(format_transfer(format), Transfer::Linear)
+}
+
+/// Fallibly allocate a zeroed `Vec<u8>` of length `len`, returning
+/// `PipeError::LimitExceeded` on allocation failure instead of aborting.
+#[inline]
+pub(crate) fn try_alloc_bytes(len: usize, label: &str) -> crate::PipeResult<alloc::vec::Vec<u8>> {
+    bytemuck::allocation::try_zeroed_vec(len).map_err(|_| {
+        whereat::at!(crate::error::PipeError::LimitExceeded(alloc::format!(
+            "{label}: failed to allocate {len} bytes"
+        )))
+    })
+}
+
+/// Fallibly allocate a zeroed `Vec<f32>` of length `len`, returning
+/// `PipeError::LimitExceeded` on allocation failure instead of aborting.
+#[allow(dead_code)]
+#[inline]
+pub(crate) fn try_alloc_f32(len: usize, label: &str) -> crate::PipeResult<alloc::vec::Vec<f32>> {
+    bytemuck::allocation::try_zeroed_vec(len).map_err(|_| {
+        whereat::at!(crate::error::PipeError::LimitExceeded(alloc::format!(
+            "{label}: failed to allocate {len} f32 elements"
+        )))
+    })
+}
+
+/// Fallibly grow `buf` to at least `len` zeroed elements without aborting on OOM.
+#[inline]
+pub(crate) fn try_resize_zeroed<T: Copy + Default>(
+    buf: &mut alloc::vec::Vec<T>,
+    len: usize,
+    label: &str,
+) -> crate::PipeResult<()> {
+    if buf.len() < len {
+        buf.try_reserve(len - buf.len()).map_err(|_| {
+            whereat::at!(crate::error::PipeError::LimitExceeded(alloc::format!(
+                "{label}: failed to reserve {len} elements"
+            )))
+        })?;
+        buf.resize(len, T::default());
+    } else {
+        buf.truncate(len);
+    }
+    Ok(())
 }
 
 #[cfg(test)]

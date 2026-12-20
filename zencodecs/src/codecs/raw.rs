@@ -136,7 +136,8 @@ pub(crate) fn extract_gainmap(
         &gm_output.pixels(),
         &zenpixels::PixelFormat::RGB8_SRGB,
         &zenpixels_convert::ConvertPolicy::codec_fit()
-            .with_alpha(zenpixels_convert::AlphaPolicy::DiscardUnchecked),
+            .with_alpha(zenpixels_convert::AlphaPolicy::DiscardUnchecked)
+            .with_accelerators(crate::DEFAULT_ACCELERATORS),
     )
     .map_err(|e| {
         at!(CodecError::InvalidInput(alloc::format!(

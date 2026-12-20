@@ -339,7 +339,8 @@ fn convert_to(
         .map_err(|e| e.to_string())?
         .with_origin(&origin);
     #[allow(unused_mut)]
-    let mut policy = zenpixels_convert::ConvertPolicy::permissive();
+    let mut policy = zenpixels_convert::ConvertPolicy::permissive()
+        .with_accelerators(crate::DEFAULT_ACCELERATORS);
     #[cfg(feature = "cms")]
     {
         policy = policy.with_cms(crate::cms::default_backend());
@@ -387,7 +388,8 @@ pub(crate) fn fit_to_supported(
         return Ok(None);
     }
     #[allow(unused_mut)]
-    let mut policy = zenpixels_convert::ConvertPolicy::permissive();
+    let mut policy = zenpixels_convert::ConvertPolicy::permissive()
+        .with_accelerators(crate::DEFAULT_ACCELERATORS);
     #[cfg(feature = "cms")]
     {
         policy = policy.with_cms(crate::cms::default_backend());

@@ -39,7 +39,7 @@ zenpixels-convert = { version = ">=0.6.2, <0.7.0", default-features = false, fea
 linear-srgb = { version = "0.7.1", default-features = false }
 # HDR -> SDR tone mapping (BT.2408 EETF) for targets that carry neither HDR
 # nor CICP. Optional: pulled only by the `tonemap` feature.
-zentone = { version = ">=0.1.0, <0.3.0", optional = true, default-features = false }
+zentone = { version = "0.3.0", optional = true, default-features = false }
 
 # Codecs (all optional, feature-gated)
 # zenjpeg 0.9.0 (git main) dropped the no-op `decoder`/`trellis` features —
@@ -89,17 +89,17 @@ zentiff = { version = "0.2.0", optional = true, features = ["collections"] }
 # SVG/SVGZ rasterization (resvg) behind a zencodec decode adapter. Unpublished —
 # lives in the imazen/zenextras workspace, so it is a git dep
 # rather than a registry spec + root patch. Powers `svg` (zenpipe#1).
-zenjp2 = { git = "https://github.com/imazen/zenextras", rev = "97c76231b6e5f0427e428ff611e749b98ab291a7", optional = true }
-zensvg = { git = "https://github.com/imazen/zenextras", rev = "97c76231b6e5f0427e428ff611e749b98ab291a7", optional = true }
+zenjp2 = { git = "https://github.com/imazen/zenextras", rev = "8c874dc848ca98c14022e793fa6b2c4987b781a4", optional = true }
+zensvg = { git = "https://github.com/imazen/zenextras", rev = "8c874dc848ca98c14022e793fa6b2c4987b781a4", optional = true }
 # Media containers & video codecs (all opt-in; zencodec-media/render patched at workspace root).
 zencodec-media = { version = "0.1.0", optional = true, default-features = false }
 zencodec-render = { version = "0.1.0", optional = true, default-features = false }
 zenmp4 = { version = "0.1.0", git = "https://github.com/imazen/zenavif", rev = "5cdfd4416b1f3d839f940d5eb93cae22c5f6282c", optional = true, default-features = false }
-zenwebm = { version = "0.1.0", git = "https://github.com/imazen/zenextras", rev = "97c76231b6e5f0427e428ff611e749b98ab291a7", optional = true, default-features = false }
-zenivf = { version = "0.1.0", git = "https://github.com/imazen/zenextras", rev = "97c76231b6e5f0427e428ff611e749b98ab291a7", optional = true, default-features = false }
+zenwebm = { version = "0.1.0", git = "https://github.com/imazen/zenextras", rev = "8c874dc848ca98c14022e793fa6b2c4987b781a4", optional = true, default-features = false }
+zenivf = { version = "0.1.0", git = "https://github.com/imazen/zenextras", rev = "8c874dc848ca98c14022e793fa6b2c4987b781a4", optional = true, default-features = false }
 once_cell = { version = "1.21.4", optional = true, default-features = false, features = ["alloc", "race"] }
-zenvp8 = { version = "=0.1.0", git = "https://github.com/imazen/zenextras", rev = "97c76231b6e5f0427e428ff611e749b98ab291a7", optional = true, default-features = false }
-zenvp9 = { version = "0.1.0", git = "https://github.com/imazen/zenextras", rev = "97c76231b6e5f0427e428ff611e749b98ab291a7", optional = true, default-features = false }
+zenvp8 = { version = "=0.1.0", git = "https://github.com/imazen/zenextras", rev = "8c874dc848ca98c14022e793fa6b2c4987b781a4", optional = true, default-features = false }
+zenvp9 = { version = "0.1.0", git = "https://github.com/imazen/zenextras", rev = "8c874dc848ca98c14022e793fa6b2c4987b781a4", optional = true, default-features = false }
 zenjxl = { version = "0.3.0", optional = true, default-features = false, features = ["zencodec"] }
 # Lossless JXL→JPEG reconstruction (reconstruct_jpeg, JBRD / brunsli-parity). Its
 # `jpeg` feature pulls brotli for the JBRD box; needs neither zenjpeg nor the JXL
@@ -114,7 +114,7 @@ zenbitmaps = { version = "0.2.0", optional = true, features = ["zencodec"] }
 zenraw = { version = "0.4.0", optional = true, default-features = false, features = ["std", "zencodec", "exif"] }
 # PDF page rendering via the hayro engine (decode-only; renders pages to RGBA8).
 # Optional and out of default — hayro is a heavy dependency.
-zenpdf = { version = "0.2.0", optional = true, default-features = false, features = ["zencodec"] }
+zenpdf = { version = "0.3.0", optional = true, default-features = false, features = ["zencodec"] }
 
 # Node definitions (optional)
 zennode = { version = "0.1.1", default-features = false, features = ["derive"], optional = true }
@@ -187,7 +187,7 @@ inventory = ["zenjpeg?/inventory", "zenpng?/inventory", "zenwebp?/inventory", "z
 # EncodeRequest::with_tone_map_policy says Preserve, instead of
 # refusing them. ITU-R BT.2408 EETF with
 # the 203-nit reference white as SDR white. See `src/tonemap.rs`.
-tonemap = ["dep:zentone", "linear-srgb/transfer"]
+tonemap = ["dep:zentone", "linear-srgb/transfer", "zenpixels-convert/hdr-transfers", "zenpixels-convert/oklab"]
 
 # Content-aware auto-format selection via an injected MLP (zenpicker over
 # zenanalyze features) — provides `MlpFormatPicker`, a `FormatPicker` impl.

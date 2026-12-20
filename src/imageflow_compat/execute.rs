@@ -226,7 +226,7 @@ pub fn execute_framewise(
             })
         }
         Framewise::Graph(graph) => {
-            let results = execute_graph(graph, io_buffers)?;
+            let results = execute_graph(graph, io_buffers, security, job_options)?;
             Ok(ExecuteResult {
                 encode_results: results,
                 captured_dimensions: CapturedBitmaps {
@@ -453,10 +453,11 @@ fn execute_steps_with_overrides(
 
             let converters = super::converter::imageflow_converters();
             let converters: &[&dyn crate::bridge::NodeConverter] = &converters;
+            let codec_limits = codec_limits_from_security(security);
             match crate::job::transcode_animated_nodes(
                 input_data,
                 &registry,
-                None,
+                Some(&codec_limits),
                 None,
                 &pipeline.nodes,
                 converters,
@@ -485,7 +486,12 @@ fn execute_steps_with_overrides(
                 // Static target format: fall through — the standard path
                 // encodes the composited first frame (imageflow behavior).
                 Ok(None) => {}
-                Err(e) => return Err(ZenError::Pipeline(e)),
+                Err(e) => {
+                    if let crate::PipeError::LimitExceeded(msg) = e.error() {
+                        return Err(ZenError::SizeLimit(msg.clone()));
+                    }
+                    return Err(ZenError::Pipeline(e));
+                }
             }
         }
     }
@@ -493,11 +499,13 @@ fn execute_steps_with_overrides(
     // `JobOptions` is an empty reserved struct upstream (cms_mode was removed
     // from imageflow_types); the compat path defaults to v2 sRGB behavior.
     let _ = job_options;
+    let codec_limits = codec_limits_from_security(security);
     let (decision, source, exif_flag) = probe_resolve_decode(
         input_data,
         &pipeline,
         &pipeline.decoder_commands,
         super::CompatCmsMode::default(),
+        &codec_limits,
     )?;
 
     // Auto-apply EXIF orientation unless the pipeline already has an explicit orient node.
@@ -610,6 +618,8 @@ fn execute_steps_with_overrides(
 fn execute_graph(
     graph: &s::Graph,
     io_buffers: &HashMap<i32, Vec<u8>>,
+    security: &imageflow_types::ExecutionSecurity,
+    job_options: &imageflow_types::JobOptions,
 ) -> Result<Vec<ZenEncodeResult>, ZenError> {
     // Decompose the DAG into per-output pipelines.
     //
@@ -632,7 +642,9 @@ fn execute_graph(
                     "non-integer graph key: {key}"
                 )))
             })?;
-            encode_branches.push(resolve_graph_branch(graph, &preds, key_i32, io_buffers, 0)?);
+            encode_branches.push(resolve_graph_branch(
+                graph, &preds, key_i32, io_buffers, security, 0,
+            )?);
         }
     }
 
@@ -643,16 +655,14 @@ fn execute_graph(
     }
 
     // Execute each branch as a linear steps pipeline with overlay overrides.
-    let security = imageflow_types::ExecutionSecurity::sane_defaults();
-    let job_options = imageflow_types::JobOptions::default();
     let mut all_results = Vec::new();
 
     for branch in encode_branches {
         let (results, _captures) = execute_steps_with_overrides(
             &branch.path,
             io_buffers,
-            &security,
-            &job_options,
+            security,
+            job_options,
             branch.overrides,
         )?;
         all_results.extend(results);
@@ -690,6 +700,7 @@ fn resolve_graph_branch(
     preds: &HashMap<i32, Vec<(i32, s::EdgeKind)>>,
     tail: i32,
     io_buffers: &HashMap<i32, Vec<u8>>,
+    security: &imageflow_types::ExecutionSecurity,
     depth: u32,
 ) -> Result<GraphBranch, ZenError> {
     if depth > MAX_GRAPH_COMPOSITE_DEPTH {
@@ -737,8 +748,9 @@ fn resolve_graph_branch(
                         )))));
                     }
                 };
-                let overlay =
-                    resolve_input_overlay(graph, preds, node, input_pred, io_buffers, depth)?;
+                let overlay = resolve_input_overlay(
+                    graph, preds, node, input_pred, io_buffers, security, depth,
+                )?;
                 rev_path.push((node.clone(), Some(overlay)));
                 current = canvas_pred;
             }
@@ -777,10 +789,13 @@ fn resolve_input_overlay(
     composite_node: &s::Node,
     input_pred: i32,
     io_buffers: &HashMap<i32, Vec<u8>>,
+    security: &imageflow_types::ExecutionSecurity,
     depth: u32,
 ) -> Result<Box<dyn zennode::NodeInstance>, ZenError> {
-    let branch = resolve_graph_branch(graph, preds, input_pred, io_buffers, depth + 1)?;
-    let (mut pixels, mut width, mut height) = execute_branch_to_rgba8(&branch, io_buffers)?;
+    let branch =
+        resolve_graph_branch(graph, preds, input_pred, io_buffers, security, depth + 1)?;
+    let (mut pixels, mut width, mut height) =
+        execute_branch_to_rgba8(&branch, io_buffers, security)?;
 
     let overlay = match composite_node {
         s::Node::DrawImageExact {
@@ -836,6 +851,7 @@ fn resolve_input_overlay(
 fn execute_branch_to_rgba8(
     branch: &GraphBranch,
     io_buffers: &HashMap<i32, Vec<u8>>,
+    security: &imageflow_types::ExecutionSecurity,
 ) -> Result<(Vec<u8>, u32, u32), ZenError> {
     let pipeline = translate::translate_nodes_with_overrides(
         &branch.path,
@@ -848,7 +864,6 @@ fn execute_branch_to_rgba8(
     )?;
 
     // Build the source: solid canvas or decode.
-    let security = imageflow_types::ExecutionSecurity::sane_defaults();
     let mut nodes = pipeline.nodes;
     let source: Box<dyn crate::Source> = if let Some(ref canvas) = pipeline.create_canvas {
         check_security_limit(
@@ -862,6 +877,14 @@ fn execute_branch_to_rgba8(
         let input_data = io_buffers
             .get(&decode_io)
             .ok_or_else(|| ZenError::Io(format!("no input buffer for io_id {decode_io}")))?;
+        if let Some(max_bytes) = security.max_input_file_bytes
+            && input_data.len() > max_bytes
+        {
+            return Err(ZenError::SizeLimit(format!(
+                "input is {} bytes; security.max_input_file_bytes is {max_bytes}",
+                input_data.len()
+            )));
+        }
         // Preset is irrelevant for a subtree (never encoded) — format
         // selection inside probe_resolve_decode falls back to defaults.
         let translated_ref = TranslatedPipeline {
@@ -872,11 +895,13 @@ fn execute_branch_to_rgba8(
             decoder_commands: pipeline.decoder_commands.clone(),
             create_canvas: None,
         };
+        let codec_limits = codec_limits_from_security(security);
         let (_decision, source, exif_flag) = probe_resolve_decode(
             input_data,
             &translated_ref,
             &pipeline.decoder_commands,
             super::CompatCmsMode::default(),
+            &codec_limits,
         )?;
         // Auto-orient like the steps path.
         let has_explicit_orient = nodes.iter().any(|n| n.schema().id == "zenlayout.orient");
@@ -945,6 +970,34 @@ fn crop_rgba8(
 
 // ─── Decode ───
 
+/// Translate `imageflow_types::ExecutionSecurity` into codec-level [`zencodecs::Limits`].
+fn codec_limits_from_security(security: &imageflow_types::ExecutionSecurity) -> zencodecs::Limits {
+    let mut limits = zencodecs::Limits::none();
+    if let Some(ref lim) = security.max_decode_size {
+        limits.max_width = Some(lim.w);
+        limits.max_height = Some(lim.h);
+        if lim.megapixels.is_finite() && lim.megapixels > 0.0 {
+            let px = (f64::from(lim.megapixels) * 1_000_000.0).ceil();
+            limits.max_pixels = Some(px.min(u64::MAX as f64) as u64);
+        }
+    }
+    if let Some(max_bytes) = security.max_input_file_bytes {
+        limits.max_input_bytes = Some(max_bytes as u64);
+    }
+    if let Some(max_total) = security.max_total_file_pixels {
+        limits.max_total_pixels = Some(max_total);
+    }
+    limits
+}
+
+fn map_codec_decode_err(label: &str, err: whereat::At<zencodecs::CodecError>) -> ZenError {
+    if matches!(err.error(), zencodecs::CodecError::LimitExceeded(_)) {
+        ZenError::SizeLimit(format!("{label}: {err}"))
+    } else {
+        ZenError::Codec(format!("{label}: {err}"))
+    }
+}
+
 /// Probe, resolve format/quality, and build a streaming decode source.
 /// Return type includes EXIF orientation flag (1-8, 1=identity) for auto-orient.
 fn probe_resolve_decode(
@@ -952,6 +1005,7 @@ fn probe_resolve_decode(
     pipeline: &TranslatedPipeline,
     decoder_commands: &Option<Vec<imageflow_types::DecoderCommand>>,
     cms_mode: super::CompatCmsMode,
+    codec_limits: &zencodecs::Limits,
 ) -> Result<(zencodecs::FormatDecision, Box<dyn crate::Source>, u8), ZenError> {
     let registry = AllowedFormats::all();
     let info =
@@ -982,9 +1036,9 @@ fn probe_resolve_decode(
 
     let mut source = if let Some(frame_idx) = frame_index {
         // Frame selection: use full-frame decode and select the requested frame.
-        decode_to_source_frame(input_data, &registry, frame_idx)?
+        decode_to_source_frame(input_data, &registry, frame_idx, codec_limits)?
     } else {
-        decode_to_source(input_data, &registry)?
+        decode_to_source(input_data, &registry, codec_limits)?
     };
 
     // ICC color management: if the source has an embedded ICC profile that
@@ -1033,13 +1087,15 @@ fn decode_to_source_frame(
     data: &[u8],
     registry: &AllowedFormats,
     frame_index: usize,
+    codec_limits: &zencodecs::Limits,
 ) -> Result<Box<dyn crate::Source>, ZenError> {
     let codec_config = jpeg_decode_codec_config();
     let mut decoder = zencodecs::DecodeRequest::new(data)
         .with_registry(*registry)
+        .with_limits(*codec_limits)
         .with_codec_config(&codec_config)
         .animation_frame_decoder()
-        .map_err(|e| ZenError::Codec(format!("frame decoder: {e}")))?;
+        .map_err(|e| map_codec_decode_err("frame decoder", e))?;
 
     // Iterate to the requested frame.
     for i in 0..=frame_index {
@@ -1091,6 +1147,7 @@ fn jpeg_decode_codec_config() -> zencodecs::config::CodecConfig {
 fn decode_to_source(
     data: &[u8],
     registry: &AllowedFormats,
+    codec_limits: &zencodecs::Limits,
 ) -> Result<Box<dyn crate::Source>, ZenError> {
     // Reject truncated/corrupt files (v2 compat) but allow everything else.
     let mut policy = zencodecs::DecodePolicy::none();
@@ -1098,6 +1155,7 @@ fn decode_to_source(
     let codec_config = jpeg_decode_codec_config();
     match zencodecs::DecodeRequest::new(data)
         .with_registry(*registry)
+        .with_limits(*codec_limits)
         .with_decode_policy(policy)
         .with_codec_config(&codec_config)
         .build_streaming_decoder()
@@ -1106,13 +1164,17 @@ fn decode_to_source(
             let source = crate::codec::DecoderSource::new(streaming)?;
             Ok(Box::new(source))
         }
+        Err(e) if matches!(e.error(), zencodecs::CodecError::LimitExceeded(_)) => {
+            Err(ZenError::SizeLimit(format!("decode: {e}")))
+        }
         Err(_) => {
             let decoded = zencodecs::DecodeRequest::new(data)
                 .with_registry(*registry)
+                .with_limits(*codec_limits)
                 .with_decode_policy(policy)
                 .with_codec_config(&codec_config)
                 .decode_full_frame()
-                .map_err(|e| ZenError::Codec(format!("decode: {e}")))?;
+                .map_err(|e| map_codec_decode_err("decode", e))?;
 
             let w = decoded.width();
             let h = decoded.height();
@@ -1226,7 +1288,9 @@ fn stream_encode(
     // does this internally; zen needs it explicitly.
     if !decision.format.supports_alpha() && crate::format::format_has_alpha(&source.format()) {
         let matte = decision.matte.unwrap_or([255, 255, 255]);
-        let policy = zenpixels_convert::ConvertPolicy::permissive().with_alpha(
+        let policy = zenpixels_convert::ConvertPolicy::permissive()
+            .with_accelerators(crate::format::DEFAULT_ACCELERATORS)
+            .with_alpha(
             zenpixels_convert::AlphaPolicy::CompositeOnto(zenpixels::Color::linear(
                 [
                     linear_srgb::default::srgb_u8_to_linear(matte[0]),
@@ -1692,4 +1756,111 @@ fn strip_trim_from_qs(qs: &str) -> String {
         })
         .collect::<Vec<_>>()
         .join("&")
+}
+
+#[cfg(all(test, feature = "nodes-gif"))]
+mod security_tests {
+    use super::*;
+
+    fn make_animated_gif(w: u32, h: u32, frames: u32) -> Vec<u8> {
+        let mut enc = zencodecs::EncodeRequest::new(zencodecs::ImageFormat::Gif)
+            .with_registry(zencodecs::AllowedFormats::all())
+            .animation_frame_encoder(w, h)
+            .expect("gif animation encoder");
+        let fmt = crate::format::RGBA8_SRGB;
+        let _ = enc.begin(w, h, fmt.clone(), Some(frames));
+        let stride = w as usize * 4;
+        for f in 0..frames {
+            let mut px = vec![0u8; stride * h as usize];
+            for chunk in px.chunks_exact_mut(4) {
+                chunk[0] = ((f * 25) & 0xff) as u8;
+                chunk[1] = 100;
+                chunk[2] = 200;
+                chunk[3] = 255;
+            }
+            let view = zenpixels::PixelView::new(&px, w, h, stride, &fmt).unwrap();
+            enc.push_frame(
+                view,
+                zencodec::animation::FrameDuration::from_millis(50),
+                None,
+            )
+            .unwrap();
+        }
+        enc.finish(None).unwrap().into_vec()
+    }
+
+    #[test]
+    fn animated_gif_exceeding_max_total_file_pixels_is_rejected_in_steps_and_graph() {
+        // 8x8 x 10 frames = 640 total pixels.
+        let gif = make_animated_gif(8, 8, 10);
+        let info = zencodecs::from_bytes(&gif).unwrap();
+        assert!(info.is_animation());
+
+        let mut io = HashMap::new();
+        io.insert(0, gif);
+
+        let mut security = imageflow_types::ExecutionSecurity::sane_defaults();
+        security.max_total_file_pixels = Some(300); // allows at most 4 frames of 8x8 (256 px)
+        let opts = imageflow_types::JobOptions::default();
+
+        // 1. Steps mode: animated transcode must reject with SizeLimit.
+        let steps = s::Framewise::Steps(vec![
+            s::Node::Decode {
+                io_id: 0,
+                commands: None,
+            },
+            s::Node::Encode {
+                io_id: 1,
+                preset: s::EncoderPreset::Gif,
+            },
+        ]);
+        let err = execute_framewise(&steps, &io, &security, &opts)
+            .err()
+            .expect("steps mode must reject animated GIF over max_total_file_pixels");
+        assert!(
+            matches!(err, ZenError::SizeLimit(_)),
+            "steps mode should reject animated GIF over max_total_file_pixels with SizeLimit, got {err:?}"
+        );
+
+        // 2. Graph mode: calling execute_graph directly proves caller ExecutionSecurity
+        //    is threaded into graph branches & transcode_animated_nodes (not sane_defaults).
+        let mut nodes = HashMap::new();
+        nodes.insert(
+            "0".to_string(),
+            s::Node::Decode {
+                io_id: 0,
+                commands: None,
+            },
+        );
+        nodes.insert(
+            "1".to_string(),
+            s::Node::Encode {
+                io_id: 1,
+                preset: s::EncoderPreset::Gif,
+            },
+        );
+        let graph = s::Graph {
+            nodes,
+            edges: vec![s::Edge {
+                from: 0,
+                to: 1,
+                kind: s::EdgeKind::Canvas,
+            }],
+        };
+        let err = execute_graph(&graph, &io, &security, &opts)
+            .err()
+            .expect("execute_graph must reject animated GIF over max_total_file_pixels");
+        assert!(
+            matches!(err, ZenError::SizeLimit(_)),
+            "execute_graph should reject animated GIF over max_total_file_pixels with SizeLimit, got {err:?}"
+        );
+        let fw_graph = s::Framewise::Graph(graph);
+        let err = execute_framewise(&fw_graph, &io, &security, &opts)
+            .err()
+            .expect("framewise graph mode must reject animated GIF over max_total_file_pixels");
+        assert!(
+            matches!(err, ZenError::SizeLimit(_)),
+            "framewise graph mode should reject animated GIF over max_total_file_pixels with SizeLimit, got {err:?}"
+        );
+    }
 }
