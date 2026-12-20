@@ -1,5 +1,3 @@
-#![forbid(unsafe_code)]
-
 mod filters;
 mod mask;
 mod resize;
@@ -62,6 +60,84 @@ pub fn apply_layer_mask_rgba(
     overlay_ruby: bool,
 ) -> Result<Vec<u8>, String> {
     mask::apply_layer_mask_rgba_impl(pixels, width, height, spec_json, raster_mask, overlay_ruby)
+}
+
+/// Apply `zentone 0.3` AgX tone mapping (`default`, `punchy`, `golden`, `filmic`, or `custom`
+/// CDL look) directly to an RGBA8 sRGB layer in linear light, preserving alpha.
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
+pub fn tonemap_agx_rgba(
+    mut pixels: Vec<u8>,
+    width: u32,
+    height: u32,
+    look: &str,
+    exposure_ev: f32,
+    power: f32,
+    saturation: f32,
+) -> Result<Vec<u8>, String> {
+    use zentone::{AgxLook, ToneMap, ToneMapCurve};
+
+    let expected = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|n| n.checked_mul(4))
+        .ok_or_else(|| "AgX buffer dimensions overflow.".to_string())?;
+    if pixels.len() != expected {
+        return Err(format!(
+            "AgX expected {expected} RGBA bytes, got {}.",
+            pixels.len()
+        ));
+    }
+    if !exposure_ev.is_finite() || !power.is_finite() || !saturation.is_finite() {
+        return Err("AgX parameters must be finite.".into());
+    }
+    let curve = match look {
+        "punchy" => ToneMapCurve::Agx(AgxLook::Punchy),
+        "golden" => ToneMapCurve::Agx(AgxLook::Golden),
+        "filmic" => ToneMapCurve::HableFilmic,
+        _ => ToneMapCurve::Agx(AgxLook::Default),
+    };
+    let custom_cdl = look == "custom";
+    let p = power.clamp(0.4, 2.5);
+    let sat = saturation.clamp(0.0, 2.5);
+    let gain = 2.0_f32.powf(exposure_ev.clamp(-6.0, 6.0));
+
+    let srgb_to_lin = |u: u8| -> f32 {
+        let x = f32::from(u) / 255.0;
+        if x <= 0.04045 {
+            x / 12.92
+        } else {
+            ((x + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let lin_to_srgb = |v: f32| -> u8 {
+        let c = v.clamp(0.0, 1.0);
+        let s = if c <= 0.003_130_8 {
+            c * 12.92
+        } else {
+            1.055 * c.powf(1.0 / 2.4) - 0.055
+        };
+        (s * 255.0 + 0.5).clamp(0.0, 255.0) as u8
+    };
+
+    for px in pixels.as_chunks_mut::<4>().0 {
+        let [mut r, mut g, mut b] = curve.map_rgb([
+            srgb_to_lin(px[0]) * gain,
+            srgb_to_lin(px[1]) * gain,
+            srgb_to_lin(px[2]) * gain,
+        ]);
+        if custom_cdl {
+            r = r.max(0.0).powf(p);
+            g = g.max(0.0).powf(p);
+            b = b.max(0.0).powf(p);
+            let y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            r = (y + sat * (r - y)).clamp(0.0, 1.0);
+            g = (y + sat * (g - y)).clamp(0.0, 1.0);
+            b = (y + sat * (b - y)).clamp(0.0, 1.0);
+        }
+        px[0] = lin_to_srgb(r);
+        px[1] = lin_to_srgb(g);
+        px[2] = lin_to_srgb(b);
+    }
+    Ok(pixels)
 }
 
 #[cfg(test)]
@@ -283,5 +359,18 @@ mod tests {
                 "spec {spec} produced a horizontal band seam of {max_jump} at y={jump_y}"
             );
         }
+    }
+
+    #[test]
+    fn zentone_agx_preserves_alpha_and_tones_highlights() {
+        let img = vec![240, 180, 60, 128, 30, 90, 220, 255];
+        let punchy = tonemap_agx_rgba(img.clone(), 2, 1, "punchy", 0.5, 1.0, 1.0).unwrap();
+        let custom = tonemap_agx_rgba(img.clone(), 2, 1, "custom", 0.5, 1.3, 1.2).unwrap();
+        assert_eq!(punchy[3], 128);
+        assert_eq!(punchy[7], 255);
+        assert_eq!(custom[3], 128);
+        assert_ne!(punchy, img);
+        assert_ne!(custom, punchy);
+        assert!(tonemap_agx_rgba(img, 2, 1, "default", f32::NAN, 1.0, 1.0).is_err());
     }
 }

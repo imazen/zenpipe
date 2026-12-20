@@ -14,6 +14,7 @@
 let editor = null;       // WasmEditor or MockEditor
 let backend = 'pending'; // 'wasm' | 'mock' | 'pending'
 let originalBytes = null; // Original file bytes for native decode upgrade
+let cancelSabCell = null; // Optional Int32Array backed by SharedArrayBuffer
 
 // ─── WASM loading ───
 
@@ -39,6 +40,9 @@ async function tryLoadWasm() {
     }
 
     wasmModule = mod;
+    if (cancelSabCell && typeof mod.wasm_attach_cancel_sab === 'function') {
+      mod.wasm_attach_cancel_sab(cancelSabCell);
+    }
     backend = 'wasm';
     return true;
   } catch (e) {
@@ -223,6 +227,40 @@ async function handleMessage(msg) {
 
   try {
     switch (msg.type) {
+      case 'init_sab': {
+        if (msg.sab && typeof Int32Array !== 'undefined') {
+          cancelSabCell = new Int32Array(msg.sab);
+          if (backend === 'wasm' && typeof wasmModule?.wasm_attach_cancel_sab === 'function') {
+            wasmModule.wasm_attach_cancel_sab(cancelSabCell);
+          }
+        }
+        self.postMessage({ id, type: 'result', sab: Boolean(cancelSabCell), backend });
+        break;
+      }
+
+      case 'init_rgba': {
+        const w = msg.width;
+        const h = msg.height;
+        const clamped = new Uint8ClampedArray(msg.data);
+        const imageData = new ImageData(clamped, w, h);
+        originalBytes = null;
+        if (backend === 'wasm') {
+          editor = new WasmEditorWrapper(imageData);
+        } else {
+          const bitmap = await createImageBitmap(imageData);
+          editor = new MockEditor(imageData, bitmap);
+        }
+        self.postMessage({
+          id, type: 'ready',
+          width: editor.width,
+          height: editor.height,
+          backend,
+          decoder: 'rgba',
+          threads: threadsAvailable,
+        });
+        break;
+      }
+
       case 'init': {
         // Store original bytes for native decode upgrade
         originalBytes = new Uint8Array(msg.data);
@@ -262,19 +300,75 @@ async function handleMessage(msg) {
           has_exif: result.has_exif,
           has_xmp: result.has_xmp,
           has_gain_map: result.has_gain_map,
+          is_hdr: result.is_hdr,
           backend,
         });
         result.free();
         break;
       }
 
+      case 'set_display': {
+        if (editor && backend === 'wasm' && msg.display) {
+          editor.inner.set_display_config(JSON.stringify(msg.display));
+        }
+        self.postMessage({ id, type: 'result', backend });
+        break;
+      }
+
+      case 'display_curve': {
+        let curve = [];
+        if (editor && backend === 'wasm') {
+          if (msg.display) {
+            editor.inner.set_display_config(JSON.stringify(msg.display));
+          }
+          curve = JSON.parse(editor.inner.sample_display_curve());
+        }
+        self.postMessage({ id, type: 'result', curve, backend });
+        break;
+      }
+
+      case 'set_export_policy': {
+        if (editor && backend === 'wasm' && msg.policy) {
+          editor.inner.set_export_policy(JSON.stringify(msg.policy));
+        }
+        self.postMessage({ id, type: 'result', backend });
+        break;
+      }
+
+      case 'canonical_json': {
+        let json = '{}';
+        if (editor && backend === 'wasm') {
+          if (msg.display) editor.inner.set_display_config(JSON.stringify(msg.display));
+          if (msg.policy) editor.inner.set_export_policy(JSON.stringify(msg.policy));
+          json = editor.inner.to_canonical_json();
+        }
+        self.postMessage({ id, type: 'result', json, backend });
+        break;
+      }
+
       case 'overview': {
         if (!editor) throw new Error('Editor not initialized');
-        const result = editor.renderOverview(
-          msg.adjustments || {},
-          msg.maxDim || 512,
-          msg.film_preset || null,
-        );
+        if (backend === 'wasm') {
+          if (msg.display) editor.inner.set_display_config(JSON.stringify(msg.display));
+          if (msg.gen != null && cancelSabCell) editor.inner.set_expected_gen(msg.gen | 0);
+        }
+        let result;
+        try {
+          result = editor.renderOverview(
+            msg.adjustments || {},
+            msg.maxDim || 512,
+            msg.film_preset || null,
+          );
+        } catch (err) {
+          const text = err?.message || String(err);
+          if (/cancel/i.test(text)) {
+            self.postMessage({ id, type: 'cancelled', cancelled: true, backend });
+            break;
+          }
+          throw err;
+        } finally {
+          if (backend === 'wasm') editor.inner.clear_external_stop();
+        }
         // Send raw RGBA bytes + dimensions (not ImageData — its buffer
         // gets detached on transfer, breaking putImageData on the main thread).
         const pixels = new Uint8Array(result.data.buffer, result.data.byteOffset, result.data.byteLength);
@@ -287,12 +381,28 @@ async function handleMessage(msg) {
 
       case 'region': {
         if (!editor) throw new Error('Editor not initialized');
-        const result = editor.renderRegion(
-          msg.adjustments || {},
-          msg.rect || { x: 0.25, y: 0.25, w: 0.5, h: 0.5 },
-          msg.maxDim || 800,
-          msg.film_preset || null,
-        );
+        if (backend === 'wasm') {
+          if (msg.display) editor.inner.set_display_config(JSON.stringify(msg.display));
+          if (msg.gen != null && cancelSabCell) editor.inner.set_expected_gen(msg.gen | 0);
+        }
+        let result;
+        try {
+          result = editor.renderRegion(
+            msg.adjustments || {},
+            msg.rect || { x: 0.25, y: 0.25, w: 0.5, h: 0.5 },
+            msg.maxDim || 800,
+            msg.film_preset || null,
+          );
+        } catch (err) {
+          const text = err?.message || String(err);
+          if (/cancel/i.test(text)) {
+            self.postMessage({ id, type: 'cancelled', cancelled: true, backend });
+            break;
+          }
+          throw err;
+        } finally {
+          if (backend === 'wasm') editor.inner.clear_external_stop();
+        }
         const pixels = new Uint8Array(result.data.buffer, result.data.byteOffset, result.data.byteLength);
         self.postMessage(
           { id, type: 'result', pixels, width: result.width, height: result.height, backend },
@@ -331,6 +441,8 @@ async function handleMessage(msg) {
         const adjustmentsJson = JSON.stringify(msg.adjustments || {});
         const optionsJson = JSON.stringify(msg.options || {});
         const filmPreset = msg.film_preset || undefined;
+        if (msg.display) editor.inner.set_display_config(JSON.stringify(msg.display));
+        if (msg.policy) editor.inner.set_export_policy(JSON.stringify(msg.policy));
 
         const encResult = editor.inner.encode_preview(
           adjustmentsJson, msg.format || 'jpeg', optionsJson, filmPreset,
@@ -363,6 +475,8 @@ async function handleMessage(msg) {
           const adjustmentsJson = JSON.stringify(msg.adjustments || {});
           const optionsJson = JSON.stringify(msg.options || {});
           const filmPreset = msg.film_preset || undefined;
+          if (msg.display) editor.inner.set_display_config(JSON.stringify(msg.display));
+          if (msg.policy) editor.inner.set_export_policy(JSON.stringify(msg.policy));
 
           const encResult = editor.inner.encode_full(
             adjustmentsJson, exportWidth, exportHeight,

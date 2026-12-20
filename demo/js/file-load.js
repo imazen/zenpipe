@@ -6,6 +6,7 @@ import { $, state } from './state.js';
 import { sendToWorker } from './worker-client.js';
 import { exportPool } from './worker-pool.js';
 import { renderOverview, renderDetail } from './render.js';
+import { refreshSourceBadges, refreshDisplayCurve } from './display-panel.js';
 import { showError } from './toasts.js';
 import { resetHistory } from './history.js';
 
@@ -87,13 +88,24 @@ async function triggerNativeUpgrade(label, backendLabel) {
   try {
     const result = await sendToWorker('upgrade', {});
     state.nativeUpgraded = true;
+    state.sourceMeta = {
+      format: result.format || null,
+      is_hdr: Boolean(result.is_hdr),
+      has_gain_map: Boolean(result.has_gain_map),
+      has_icc: Boolean(result.has_icc),
+      has_exif: Boolean(result.has_exif),
+      has_xmp: Boolean(result.has_xmp),
+    };
+    refreshSourceBadges();
+    refreshDisplayCurve();
     // Build metadata badges for the status bar
     const badges = [];
     if (result.format) badges.push(result.format.toUpperCase());
+    if (result.is_hdr) badges.push('HDR');
     if (result.has_icc) badges.push('ICC');
     if (result.has_exif) badges.push('EXIF');
     if (result.has_xmp) badges.push('XMP');
-    if (result.has_gain_map) badges.push('HDR');
+    if (result.has_gain_map) badges.push('GAINMAP');
     const meta = badges.length > 0 ? ` [${badges.join(' ')}]` : '';
     $('status').textContent = `${state.sourceWidth}\u00d7${state.sourceHeight} \u2014 ${label} [${backendLabel}]${meta}`;
 

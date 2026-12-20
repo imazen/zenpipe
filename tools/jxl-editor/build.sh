@@ -55,17 +55,12 @@ for mode in "$@"; do
         baseline) features=-simd128,-relaxed-simd; dec_flags="--no-default-features" ;;
         *) echo "Unknown WebAssembly build mode: $mode" >&2; exit 1 ;;
     esac
+    rm -f "dist/wasm/$mode"/jxl_editor_filters* "dist/wasm/$mode"/jxl_editor_native*
     RUSTFLAGS="-C target-feature=$features" CARGO_TARGET_DIR="target/$mode" \
-        cargo build --locked --release --target wasm32-unknown-unknown
+        cargo build --locked --release --target wasm32-unknown-unknown -p jxl-editor-codecs -p jxl-editor-zensr
     RUSTFLAGS="-C target-feature=$features" CARGO_TARGET_DIR="target/$mode" \
-        cargo build --locked --release --target wasm32-unknown-unknown --manifest-path filters-wasm/Cargo.toml
-    RUSTFLAGS="-C target-feature=$features" CARGO_TARGET_DIR="target/$mode" \
-        cargo build --locked --release --target wasm32-unknown-unknown --manifest-path native-wasm/Cargo.toml
-    RUSTFLAGS="-C target-feature=$features" CARGO_TARGET_DIR="target/$mode" \
-        cargo build --locked --release --target wasm32-unknown-unknown --manifest-path zensr-wasm/Cargo.toml
-    RUSTFLAGS="-C target-feature=$features" CARGO_TARGET_DIR="target/$mode" \
-        cargo build --locked --release --target wasm32-unknown-unknown --manifest-path decoders-wasm/Cargo.toml $dec_flags
-    for module in codecs filters native zensr decoders; do
+        cargo build --locked --release --target wasm32-unknown-unknown -p jxl-editor-decoders $dec_flags
+    for module in codecs zensr decoders; do
         wasm-bindgen --target web --no-typescript --out-dir "dist/wasm/$mode" \
             "target/$mode/wasm32-unknown-unknown/release/jxl_editor_${module}.wasm"
     done

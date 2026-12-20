@@ -16,7 +16,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.send_header('Cross-Origin-Embedder-Policy', 'require-corp')
         super().end_headers()
 
-port = int([a for a in sys.argv[1:] if a != '--coop'][0]) if len(sys.argv) > 1 and sys.argv[1] != '--coop' else 3847
+_port_args = [a for a in sys.argv[1:] if a != '--coop']
+port = int(_port_args[0]) if _port_args else 3847
 coop_status = 'COOP/COEP enabled' if enable_coop else 'no COOP/COEP'
 print(f'Serving at http://localhost:{port}/ ({coop_status})')
 http.server.HTTPServer(('', port), Handler).serve_forever()

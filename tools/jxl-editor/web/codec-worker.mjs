@@ -22,22 +22,12 @@ function initialize() {
   })();
 }
 
-async function loadFilters(optimized) {
-  return filters ??= (async () => {
-    const module = optimized ? await import("./wasm/relaxed/jxl_editor_filters.js")
-      : await import("./wasm/baseline/jxl_editor_filters.js");
-    await module.default();
-    return module;
-  })();
+async function loadFilters(_optimized) {
+  return filters ??= (await initialize()).codec;
 }
 
-async function loadNative(optimized) {
-  return native ??= (async () => {
-    const module = optimized ? await import("./wasm/relaxed/jxl_editor_native.js")
-      : await import("./wasm/baseline/jxl_editor_native.js");
-    await module.default();
-    return module;
-  })();
+async function loadNative(_optimized) {
+  return native ??= (await initialize()).codec;
 }
 
 async function loadZensr(optimized) {

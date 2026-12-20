@@ -52,7 +52,8 @@ pub use command::Command;
 pub use decode::{DecodedImage, NativeDecodeOutput};
 pub use encode::EncodeResult;
 pub use model::{
-    AdjustmentModel, ExportModel, GeometryModel, HistoryModel, Recipe, RegionModel, SchemaModel,
+    AdjustmentModel, DisplayModel, ExportModel, GeometryModel, HistoryModel, Recipe, RegionModel,
+    SchemaModel,
 };
 pub use pipeline::RenderOutput;
 pub use state::EditorState;

@@ -15,23 +15,26 @@ default = ["std", "encode", "decode"]
 std = [
     "zenpipe/std",
     "zenpipe/zennode",
+    "zenpipe/tonemap",
     "zenpipe/nodes-filters",
     "zenpipe/json-schema",
     "dep:zenfilters",
 ]
-# Encoding via zencodecs (JPEG, WebP, PNG, GIF, JXL, AVIF).
+# Encoding via zencodecs (JPEG, UltraHDR, WebP, PNG, GIF, JXL, AVIF) + pure-Rust CMS & zentone AgX.
 encode = [
     "dep:zencodecs",
-    "zencodecs/jpeg", "zencodecs/png", "zencodecs/webp",
+    "zencodecs/cms", "zencodecs/tonemap",
+    "zencodecs/jpeg", "zencodecs/jpeg-ultrahdr", "zencodecs/png", "zencodecs/webp",
     "zencodecs/gif", "zencodecs/gif-quantizr",
     "zencodecs/jxl-encode", "zencodecs/avif-encode",
 ]
-# Native decoding via zencodecs (JXL, AVIF, BMP + browser-native formats).
+# Native decoding via zencodecs (JXL, AVIF, UltraHDR, BMP + browser-native formats).
 # bitmaps-qoi / bitmaps-tga / bitmaps-hdr are zencodecs stubs
 # (compile errors) — re-add them here when the backends land (zenpipe#43).
 decode = [
     "dep:zencodecs",
-    "zencodecs/jpeg", "zencodecs/png", "zencodecs/webp", "zencodecs/gif",
+    "zencodecs/cms", "zencodecs/tonemap",
+    "zencodecs/jpeg", "zencodecs/jpeg-ultrahdr", "zencodecs/png", "zencodecs/webp", "zencodecs/gif",
     "zencodecs/jxl-decode", "zencodecs/avif-decode",
     "zencodecs/bitmaps", "zencodecs/bitmaps-bmp",
 ]
@@ -47,8 +50,10 @@ zenfilters = { workspace = true, features = ["zennode"], optional = true }
 # Codec traits and types (Metadata, ImageFormat)
 zencodec.workspace = true
 
-# Pixel format descriptors
+# Pixel format descriptors & color/tone-map conversion
 zenpixels.workspace = true
+zenpixels-convert = { workspace = true, features = ["hdr-transfers", "gainmap", "cms-lcms", "bt2446a", "oklab"] }
+zentone = { version = "0.3.0", default-features = false }
 
 # Cooperative cancellation
 enough.workspace = true
@@ -64,7 +69,8 @@ zencodecs = { workspace = true, optional = true }
 [dev-dependencies]
 zenfilters = { workspace = true, features = ["zennode"] }
 zencodecs = { workspace = true, features = [
-    "jpeg", "png", "webp", "gif", "gif-quantizr",
+    "cms", "tonemap",
+    "jpeg", "jpeg-ultrahdr", "png", "webp", "gif", "gif-quantizr",
     "jxl-encode", "avif-encode",
     "jxl-decode", "avif-decode",
     "bitmaps", "bitmaps-bmp",

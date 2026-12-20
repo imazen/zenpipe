@@ -3,8 +3,88 @@
 //! Thin wrapper over `zeneditor::EditorState` that exposes methods to
 //! JavaScript with JS-friendly types (Uint8Array, JSON strings, numbers).
 
+use std::cell::RefCell;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+
 use wasm_bindgen::prelude::*;
 use zeneditor::EditorState;
+
+thread_local! {
+    /// Worker-local handle to the shared 32-bit generation counter backed by a
+    /// `SharedArrayBuffer` from the main thread. Polled via `js_sys::Atomics::load`
+    /// with zero `unsafe` code, remaining safe across `WebAssembly.Memory.grow`.
+    static CANCEL_SAB: RefCell<Option<js_sys::Int32Array>> = const { RefCell::new(None) };
+}
+
+/// Zero-`unsafe` `enough::Stop` token that polls a `SharedArrayBuffer` generation
+/// cell from the worker thread every 16 checks and latches a shared `AtomicBool`
+/// so both single-threaded and Rayon sub-thread renders cancel within < 20 ms.
+struct SabCancelStop {
+    tripped: Arc<AtomicBool>,
+    expected_gen: i32,
+    polls: AtomicU32,
+}
+
+impl SabCancelStop {
+    fn new(expected_gen: i32) -> Self {
+        Self {
+            tripped: Arc::new(AtomicBool::new(false)),
+            expected_gen,
+            polls: AtomicU32::new(0),
+        }
+    }
+}
+
+impl enough::Stop for SabCancelStop {
+    fn check(&self) -> Result<(), enough::StopReason> {
+        if self.tripped.load(Ordering::Relaxed) {
+            return Err(enough::StopReason::Cancelled);
+        }
+        let n = self.polls.fetch_add(1, Ordering::Relaxed);
+        if n & 15 == 0 {
+            let cancelled = CANCEL_SAB.with(|slot| {
+                if let Some(ref arr) = *slot.borrow() {
+                    js_sys::Atomics::load(arr, 0)
+                        .map(|cur| cur != self.expected_gen)
+                        .unwrap_or(false)
+                } else {
+                    false
+                }
+            });
+            if cancelled {
+                self.tripped.store(true, Ordering::Relaxed);
+                return Err(enough::StopReason::Cancelled);
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Attach a `SharedArrayBuffer`-backed `Int32Array` for cooperative cancellation.
+///
+/// Main thread increments slot `0` via `Atomics.add(cell, 0, 1)` when superseding
+/// or cancelling an in-flight WASM render; the worker polls it inside `enough::Stop`.
+#[wasm_bindgen]
+pub fn wasm_attach_cancel_sab(cell: js_sys::Int32Array) {
+    CANCEL_SAB.with(|slot| {
+        *slot.borrow_mut() = Some(cell);
+    });
+}
+
+#[derive(serde::Deserialize)]
+struct ExportPolicyPatch {
+    #[serde(default)]
+    hdr_mode: Option<zeneditor::model::export::HdrMode>,
+    #[serde(default)]
+    colorspace: Option<zeneditor::model::export::ColorspaceTarget>,
+    #[serde(default)]
+    transfer_function: Option<zeneditor::model::export::TransferFunction>,
+    #[serde(default)]
+    bit_depth: Option<u8>,
+    #[serde(default)]
+    metadata_policy: Option<zeneditor::model::export::MetadataPolicy>,
+}
 
 /// WASM-exposed image editor backed by zeneditor.
 #[wasm_bindgen]
@@ -98,6 +178,7 @@ pub struct WasmUpgradeResult {
     has_exif: bool,
     has_xmp: bool,
     has_gain_map: bool,
+    is_hdr: bool,
 }
 
 #[wasm_bindgen]
@@ -129,6 +210,10 @@ impl WasmUpgradeResult {
     #[wasm_bindgen(getter)]
     pub fn has_gain_map(&self) -> bool {
         self.has_gain_map
+    }
+    #[wasm_bindgen(getter)]
+    pub fn is_hdr(&self) -> bool {
+        self.is_hdr
     }
 }
 
@@ -177,7 +262,82 @@ impl WasmEditor {
             has_exif: info.metadata.exif.is_some(),
             has_xmp: info.metadata.xmp.is_some(),
             has_gain_map: info.has_gain_map,
+            is_hdr: info.is_hdr,
         })
+    }
+
+    /// Install a `SharedArrayBuffer` generation-checked `enough::Stop` token.
+    #[wasm_bindgen]
+    pub fn set_expected_gen(&mut self, gen_id: i32) {
+        self.inner
+            .set_external_stop(Some(Arc::new(SabCancelStop::new(gen_id))));
+    }
+
+    /// Clear any installed external cancellation token.
+    #[wasm_bindgen]
+    pub fn clear_external_stop(&mut self) {
+        self.inner.set_external_stop(None);
+    }
+
+    /// Whether the decoded source carries HDR transfer / luminance.
+    #[wasm_bindgen(getter)]
+    pub fn is_hdr(&self) -> bool {
+        self.inner.is_hdr()
+    }
+
+    /// Whether the decoded source carries an ISO 21496-1 gain map.
+    #[wasm_bindgen(getter)]
+    pub fn has_gain_map(&self) -> bool {
+        self.inner.has_gain_map()
+    }
+
+    /// Update display & `zentone` AgX tone-mapping configuration from JSON.
+    #[wasm_bindgen]
+    pub fn set_display_config(&mut self, display_json: &str) -> Result<(), JsError> {
+        let display: zeneditor::DisplayModel = serde_json::from_str(display_json)
+            .map_err(|e| JsError::new(&format!("Invalid display JSON: {e}")))?;
+        self.inner
+            .dispatch(zeneditor::Command::SetDisplay { display });
+        Ok(())
+    }
+
+    /// Sample the active display tone-mapping response curve as JSON `[[f32; 13], ...]`.
+    #[wasm_bindgen]
+    pub fn sample_display_curve(&self) -> String {
+        let curve = self.inner.sample_display_curve();
+        serde_json::to_string(&curve).unwrap_or_else(|_| "[]".into())
+    }
+
+    /// Update export color/HDR/bit-depth/metadata policy from JSON.
+    #[wasm_bindgen]
+    pub fn set_export_policy(&mut self, policy_json: &str) -> Result<(), JsError> {
+        if policy_json.is_empty() || policy_json == "{}" {
+            return Ok(());
+        }
+        let patch: ExportPolicyPatch = serde_json::from_str(policy_json)
+            .map_err(|e| JsError::new(&format!("Invalid export policy JSON: {e}")))?;
+        if let Some(m) = patch.hdr_mode {
+            self.inner.export.hdr_mode = m;
+        }
+        if let Some(cs) = patch.colorspace {
+            self.inner.export.colorspace = cs;
+        }
+        if let Some(tf) = patch.transfer_function {
+            self.inner.export.transfer_function = tf;
+        }
+        if let Some(bd) = patch.bit_depth {
+            self.inner.export.bit_depth = bd;
+        }
+        if let Some(mp) = patch.metadata_policy {
+            self.inner.export.metadata_policy = mp;
+        }
+        Ok(())
+    }
+
+    /// Export the current edit stack as a portable Canonical JSON v1 document.
+    #[wasm_bindgen]
+    pub fn to_canonical_json(&self) -> String {
+        self.inner.to_canonical_json()
     }
 
     /// Whether the editor has metadata from native decode.
@@ -409,10 +569,10 @@ fn apply_adjustments_json(
                         zeneditor::model::schema::ParamKind::ArrayElement => {
                             // Array elements: the JSON has the full array on the param_name
                             // but the adjust_key has the index
-                            if let (Some(arr), Some(idx)) = (val.as_array(), p.array_index) {
-                                if let Some(elem) = arr.get(idx).and_then(|v| v.as_f64()) {
-                                    state.adjustments.set(&p.adjust_key, elem);
-                                }
+                            if let (Some(arr), Some(idx)) = (val.as_array(), p.array_index)
+                                && let Some(elem) = arr.get(idx).and_then(|v| v.as_f64())
+                            {
+                                state.adjustments.set(&p.adjust_key, elem);
                             }
                         }
                     }

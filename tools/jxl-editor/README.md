@@ -73,22 +73,16 @@ instead reopens the selected regular frame from its preserved JPEG XL bytes.
 
 ## Codec pins and validation
 
-`filters-wasm/Cargo.lock` uses Zenpipe's ZenPixels Convert and ZenPixels
-0.3.1 revision `18afc75f1fd40c7feafeef6deae4df8e97e5e1b9`. The codec uses
-Zencodec's plane-capable 0.3.1 revision. Separate Wasm modules preserve both
-dependency sets. New projects use `zenfilters-v1`. Earlier projects keep their
-original Canvas 2D filter semantics.
-
-`Cargo.lock` records all Git revisions. The worker's pixel views use
-ZenPixels 0.4 PR 165 at `2099470337b8f2089a49f208d6b6bbacd2f8e485`.
-Zencodec PR 214 at `b0ae9ae2211726c14b7d8fe696fb3c374acc8f83`
-and the encoder's ZenPixels Convert use the compatible ZenPixels 0.3.1
-cohort at `fde59b96632557592cffa9b7301acd8db96ed078`. The two pixel
-crate versions meet at the editor's byte-row boundary. The native
-Zencodec `DecodeOutput` size assertion remains in force. On x86-64,
-`PixelBuffer` measures 72 bytes in the compatible cohort and 64 bytes in 0.4. PR 214 needs plane
-types gated behind `planar` in 0.4. The direct 0.4-plus-planar pairing
-compiled for wasm32, where the native size assertion is inactive.
+`Cargo.toml` is a single unified workspace (`jxl-editor-codecs`, `zensr-wasm`,
+and `decoders-wasm`) pinned to `zenpixels 0.6.0`, `zenpixels-convert 0.6.2`,
+`zenjxl-decoder 0.5.0`, `jxl-encoder 0.5.0`, `zenfilters`, `zenresize 0.4.0`,
+and `zentone 0.3.0`. The previous `filters-wasm` and `native-wasm` crates
+(originally split out because of the pre-0.6 `zenpixels 0.3.1` vs `0.4` split)
+are now folded directly into `jxl-editor-codecs` (`src/filters_mod/` and
+`src/native_mod/`), collapsing the browser bundle from 5 WASM modules down to 3
+(`jxl_editor_codecs`, `jxl_editor_zensr`, and `jxl_editor_decoders`). New
+projects use `zenfilters-v1`; earlier projects keep their original Canvas 2D
+filter semantics.
 
 Run `just test` and `just wasm-audit`. With Chromium installed via
 `npm ci` and `npx playwright install chromium --only-shell`, start

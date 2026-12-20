@@ -5,11 +5,7 @@ serve port="3761":
     python3 -m http.server {{port}} --bind 0.0.0.0 --directory dist
 
 test:
-    cargo test --locked
-    cargo test --locked --manifest-path filters-wasm/Cargo.toml --target-dir target
-    cargo test --locked --manifest-path native-wasm/Cargo.toml --target-dir target
-    cargo test --locked --manifest-path zensr-wasm/Cargo.toml --target-dir target
-    cargo test --locked --manifest-path decoders-wasm/Cargo.toml --target-dir target
+    cargo test --locked --workspace
     node --test tests/project.test.mjs
 
 browser:
@@ -18,7 +14,7 @@ browser:
 wasm-audit:
     #!/usr/bin/env bash
     set -eu
-    for module in codecs filters native zensr decoders; do
+    for module in codecs zensr decoders; do
         wasm-tools validate "dist/wasm/relaxed/jxl_editor_${module}_bg.wasm"
         wasm-tools validate --features=-simd,-relaxed-simd "dist/wasm/baseline/jxl_editor_${module}_bg.wasm"
     done

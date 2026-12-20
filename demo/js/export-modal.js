@@ -2,7 +2,7 @@
 // Export Modal
 // =====================================================================
 
-import { $, state, getFilterAdjustments } from './state.js';
+import { $, state, getFilterAdjustments, buildExportPolicyPayload } from './state.js';
 import { recordExport, initExportHistory } from './export-history.js';
 import { sendToWorker } from './worker-client.js';
 import { initSrcset, refreshSrcset } from './srcset.js';
@@ -168,6 +168,8 @@ async function runEncodePreview() {
       format: exportFormat,
       options: { ...settings },
       film_preset: state.filmPreset,
+      display: state.display,
+      policy: buildExportPolicyPayload(),
     });
 
     // Update preview image
@@ -257,6 +259,31 @@ export function initExportModal() {
   initExportHistory();
   initSrcset(exportSettingsFor);
 
+  // Color / HDR / Bit-depth / Metadata policy controls
+  const syncPolicyFromDom = () => {
+    state.exportPolicy.hdr_mode = $('export-hdr-mode')?.value || 'preserve';
+    const csVal = $('export-colorspace')?.value || 'auto';
+    if (csVal === 'rec2020_pq') {
+      state.exportPolicy.colorspace = 'rec2020';
+      state.exportPolicy.transfer_function = 'pq';
+    } else {
+      state.exportPolicy.colorspace = csVal;
+      state.exportPolicy.transfer_function = 'auto';
+    }
+    state.exportPolicy.bit_depth = parseInt($('export-bit-depth')?.value || '0', 10) || 0;
+    state.exportPolicy.keep_exif = Boolean($('export-meta-exif')?.checked);
+    state.exportPolicy.keep_icc = Boolean($('export-meta-icc')?.checked);
+    state.exportPolicy.keep_xmp = Boolean($('export-meta-xmp')?.checked);
+    state.exportPolicy.keep_cicp = Boolean($('export-meta-cicp')?.checked);
+    updateExportEstimates();
+  };
+  for (const id of [
+    'export-hdr-mode', 'export-colorspace', 'export-bit-depth',
+    'export-meta-exif', 'export-meta-icc', 'export-meta-xmp', 'export-meta-cicp',
+  ]) {
+    $(id)?.addEventListener('change', syncPolicyFromDom);
+  }
+
   // Aspect ratio lock
   $('export-aspect-lock').addEventListener('click', () => {
     exportAspectLocked = !exportAspectLocked;
@@ -320,6 +347,8 @@ export function initExportModal() {
         height: exportHeight,
         options: { ...settings },
         film_preset: state.filmPreset,
+        display: state.display,
+        policy: buildExportPolicyPayload(),
       };
 
       // Full-resolution encodes run on the export pool so the primary

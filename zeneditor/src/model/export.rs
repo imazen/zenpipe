@@ -76,6 +76,18 @@ pub enum MetadataKind {
     GainMap,
 }
 
+impl MetadataPolicy {
+    /// Whether this policy preserves a specific metadata kind.
+    pub fn preserves(&self, kind: MetadataKind) -> bool {
+        match self {
+            MetadataPolicy::PreserveAll => true,
+            MetadataPolicy::StripAll => false,
+            MetadataPolicy::Strip(kinds) => !kinds.contains(&kind),
+            MetadataPolicy::Keep(kinds) => kinds.contains(&kind),
+        }
+    }
+}
+
 /// Output color space target.
 ///
 /// SPEC.md §17.2, §17.7: color space dropdown in export panel.

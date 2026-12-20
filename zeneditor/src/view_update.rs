@@ -56,6 +56,8 @@ pub enum ViewUpdate {
         has_exif: bool,
         has_xmp: bool,
         has_gain_map: bool,
+        #[serde(default)]
+        is_hdr: bool,
     },
 
     // ─── Export results ───

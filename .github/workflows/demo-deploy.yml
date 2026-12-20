@@ -43,7 +43,7 @@ jobs:
         # Must equal the exact `wasm-bindgen = "=…"` pin in demo/crate/Cargo.toml
         # (bindgen schema versions must match). Keep the committed lock and
         # bump the crate and CLI together.
-        run: cargo install wasm-bindgen-cli --version 0.2.123
+        run: cargo install wasm-bindgen-cli --version 0.2.129
 
       - name: Build WASM (threaded, nightly)
         run: |

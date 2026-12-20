@@ -1,3 +1,7 @@
+[workspace]
+members = [".", "zensr-wasm", "decoders-wasm"]
+resolver = "2"
+
 [package]
 name = "jxl-editor-codecs"
 version = "0.1.0"
@@ -6,21 +10,28 @@ rust-version = "1.93"
 license = "AGPL-3.0-only OR LicenseRef-Imazen-Commercial"
 publish = false
 
-[workspace]
-
 [lib]
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-jxl-encoder = { git = "https://github.com/imazen/jxl-encoder", rev = "7b806f0dd39cb1f9183e6ba25c7abda8a3db0c9a", default-features = false, features = ["std"] }
+bytemuck = "1.25.2"
+jxl-encoder = { version = "0.5.0", default-features = false, features = ["std"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-zenjxl-decoder = { version = "0.4.0", default-features = false, features = ["wasm128", "cms", "jpeg"] }
-zenpixels = { version = "0.6.0", default-features = false }
 zencodec = { version = "0.2.0", default-features = false }
+zenfilters = { path = "../../zenfilters" }
+zenjxl-decoder = { version = "0.5.0", default-features = false, features = ["wasm128", "cms", "jpeg"] }
+zenpixels = { version = "0.6.0", default-features = false }
+zenpixels-convert = { version = "0.6.2", default-features = false, features = ["hdr-transfers"] }
+zenresize = { version = "0.4.0", default-features = false, features = ["std"] }
+zentone = { version = "0.3.0", default-features = false }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "=0.2.129"
+
+[patch.crates-io]
+jxl-encoder = { git = "https://github.com/imazen/jxl-encoder", rev = "36286dfdea9bfe0486b7550dee70dcd2de6bf365" }
+zenjxl-decoder = { git = "https://github.com/imazen/zenjxl-decoder", rev = "f5dcf69d59b80fe185d58d0eab72319f47c3ddd2" }
 
 [profile.release]
 lto = "thin"

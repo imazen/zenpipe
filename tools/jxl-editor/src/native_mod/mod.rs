@@ -1,5 +1,3 @@
-#![forbid(unsafe_code)]
-
 mod inspect;
 
 use core::fmt::Display;

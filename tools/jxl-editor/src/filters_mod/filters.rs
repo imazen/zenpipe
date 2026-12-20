@@ -11,7 +11,7 @@ use zenfilters::filters::{
 use zenfilters::presets::{PresetCategory, builtin_presets};
 use zenfilters::{FilterContext, Pipeline, PipelineConfig, apply_to_buffer};
 
-use crate::mask::{oklab_l_from_srgb, smoothstep};
+use super::mask::{oklab_l_from_srgb, smoothstep};
 
 thread_local! {
     static FILM_LUT_CACHE: RefCell<HashMap<&'static str, TensorLut>> = RefCell::new(HashMap::new());

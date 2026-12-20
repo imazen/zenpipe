@@ -6,17 +6,14 @@ import { extname } from "node:path";
 import { chromium } from "playwright";
 import init, {
   decode_jxl, encode_cmyk_jxl, encode_jxl, encode_layers, generate_minimal_cmyk_icc,
-} from "../dist/wasm/relaxed/jxl_editor_codecs.js";
-import initNative, {
   native_extract_cmyk, native_jxl_info, native_jxl_timeline,
-} from "../dist/wasm/relaxed/jxl_editor_native.js";
+} from "../dist/wasm/relaxed/jxl_editor_codecs.js";
 import { box, jxlBoxes, opaqueBoxes, readProject } from "../web/project.mjs";
 
 const baseUrl = process.env.EDITOR_URL ?? "http://127.0.0.1:3761";
 const output = process.env.EDITOR_OUTPUT ?? "test-results";
 await mkdir(output, { recursive: true });
 await init({ module_or_path: await readFile(new URL("../dist/wasm/relaxed/jxl_editor_codecs_bg.wasm", import.meta.url)) });
-await initNative({ module_or_path: await readFile(new URL("../dist/wasm/relaxed/jxl_editor_native_bg.wasm", import.meta.url)) });
 
 function assertBytesEqual(actual, expected, label = "buffer") {
   if (actual.length === expected.length && Buffer.compare(actual, expected) === 0) return;

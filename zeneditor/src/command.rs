@@ -132,6 +132,11 @@ pub enum Command {
         target: crate::model::export::ColorspaceTarget,
     },
 
+    /// Set display / HDR tone-mapping configuration (`zentone 0.3` + Custom AgX CDL + P3 canvas).
+    SetDisplay {
+        display: crate::model::display::DisplayModel,
+    },
+
     // ─── Geometry ───
     /// Set the crop mode.
     SetCrop {

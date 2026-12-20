@@ -23,30 +23,38 @@ use zenpipe::sources::MaterializedSource;
 
 use crate::command::Command;
 #[cfg(feature = "encode")]
-use crate::encode::{EncodeResult, encode_pixels};
-use crate::model::{AdjustmentModel, ExportModel, HistoryModel, RegionModel, SchemaModel};
-use crate::pipeline::{RenderOutput, make_source_info, pack_rgba};
+use crate::encode::{EncodeResult, encode_rendered_source};
+use crate::model::{
+    AdjustmentModel, DisplayModel, ExportModel, HistoryModel, RegionModel, SchemaModel,
+};
+use crate::pipeline::{
+    RenderOutput, build_canonical_json, make_source_info_rich, pack_display_rgba,
+};
 use crate::view_update::ViewUpdate;
 
-/// AtomicBool-backed cancellation token for `enough::Stop`.
-struct AtomicStop(Arc<AtomicBool>);
+/// AtomicBool + optional external `enough::Stop` (e.g. WASM SharedArrayBuffer) token.
+struct CombinedStop {
+    local: Arc<AtomicBool>,
+    external: Option<Arc<dyn enough::Stop>>,
+}
 
-impl enough::Stop for AtomicStop {
+impl enough::Stop for CombinedStop {
     fn check(&self) -> Result<(), enough::StopReason> {
-        if self.0.load(Ordering::Relaxed) {
-            Err(enough::StopReason::Cancelled)
-        } else {
-            Ok(())
+        if self.local.load(Ordering::Relaxed) {
+            return Err(enough::StopReason::Cancelled);
         }
+        if let Some(ref ext) = self.external {
+            ext.check()?;
+        }
+        Ok(())
     }
 }
 
-/// Cached rendered pixels for re-encoding with different codec settings.
+/// Cached rendered native pixels for re-encoding with different codec settings.
+#[cfg(feature = "encode")]
 struct PreEncodeCache {
     key: u64,
-    data: Vec<u8>,
-    width: u32,
-    height: u32,
+    source: MaterializedSource,
 }
 
 /// The complete editor state — owns all models, Sessions, and controllers.
@@ -63,6 +71,7 @@ pub struct EditorState {
     // ─── Models ───
     pub adjustments: AdjustmentModel,
     pub geometry: crate::model::GeometryModel,
+    pub display: DisplayModel,
     pub region: RegionModel,
     pub export: ExportModel,
     pub history: HistoryModel,
@@ -71,6 +80,9 @@ pub struct EditorState {
     // ─── Metadata ───
     metadata: Option<zencodec::Metadata>,
     source_format: Option<zencodec::ImageFormat>,
+    source_is_hdr: bool,
+    source_has_gain_map: bool,
+    source_exif_orientation: u8,
 
     // ─── Pipeline ───
     overview_session: Session,
@@ -81,8 +93,10 @@ pub struct EditorState {
     // ─── Cancellation ───
     overview_cancel: Arc<AtomicBool>,
     detail_cancel: Arc<AtomicBool>,
+    external_stop: Option<Arc<dyn enough::Stop>>,
 
     // ─── Caches ───
+    #[cfg(feature = "encode")]
     pre_encode_cache: Option<PreEncodeCache>,
 
     // ─── Dirty flags ───
@@ -113,18 +127,24 @@ impl EditorState {
             source_hash: 0,
             adjustments,
             geometry: crate::model::GeometryModel::default(),
+            display: DisplayModel::default(),
             region: RegionModel::default(),
             export: ExportModel::default(),
             history: HistoryModel::default(),
             schema,
             metadata: None,
             source_format: None,
+            source_is_hdr: false,
+            source_has_gain_map: false,
+            source_exif_orientation: 1,
             overview_session: Session::new(128 * 1024 * 1024),
             detail_session: Session::new(128 * 1024 * 1024),
             overview_max,
             detail_max,
             overview_cancel: Arc::new(AtomicBool::new(false)),
             detail_cancel: Arc::new(AtomicBool::new(false)),
+            external_stop: None,
+            #[cfg(feature = "encode")]
             pre_encode_cache: None,
             render_needed: false,
             detail_only: false,
@@ -143,7 +163,13 @@ impl EditorState {
         self.region.set_source_dims(width, height);
         self.metadata = None;
         self.source_format = None;
-        self.pre_encode_cache = None;
+        self.source_is_hdr = false;
+        self.source_has_gain_map = false;
+        self.source_exif_orientation = 1;
+        #[cfg(feature = "encode")]
+        {
+            self.pre_encode_cache = None;
+        }
         self.render_needed = true;
         self.detail_only = false;
     }
@@ -157,6 +183,7 @@ impl EditorState {
         metadata: zencodec::Metadata,
         format: zencodec::ImageFormat,
     ) {
+        let orient = (metadata.orientation as u8).clamp(1, 8);
         self.source_pixels = Some(MaterializedSource::from_data(
             pixels, width, height, RGBA8_SRGB,
         ));
@@ -164,7 +191,13 @@ impl EditorState {
         self.source_height = height;
         self.metadata = Some(metadata);
         self.source_format = Some(format);
-        self.pre_encode_cache = None;
+        self.source_is_hdr = false;
+        self.source_has_gain_map = false;
+        self.source_exif_orientation = orient;
+        #[cfg(feature = "encode")]
+        {
+            self.pre_encode_cache = None;
+        }
         self.source_hash = compute_hash(width, height, Some(format));
         self.region.set_source_dims(width, height);
         self.render_needed = true;
@@ -173,10 +206,8 @@ impl EditorState {
 
     /// Initialize from raw image bytes — decode natively via zencodecs.
     ///
-    /// This is the authoritative decode path. Returns metadata info on success.
-    /// The frontend may have already called `init_from_rgba()` with a fast
-    /// browser-decoded preview; this replaces those pixels with the correct
-    /// high-quality decode and preserves metadata.
+    /// Preserves native `zenpixels 0.6` HDR / 16-bit / wide-gamut / ICC pixel format
+    /// inside `source_pixels` so edits and 16-bit/HDR exports retain full fidelity.
     #[cfg(feature = "decode")]
     pub fn init_from_bytes(
         &mut self,
@@ -185,19 +216,35 @@ impl EditorState {
         let decoded = crate::decode::decode_native(bytes)?;
         let output_info = crate::decode::NativeDecodeOutput {
             data: Vec::new(), // don't clone the pixels for the return value
+            native_source: None,
             width: decoded.width,
             height: decoded.height,
+            pixel_format: decoded.pixel_format.clone(),
             metadata: decoded.metadata.clone(),
             format: decoded.format,
             has_gain_map: decoded.has_gain_map,
+            is_hdr: decoded.is_hdr,
+            exif_orientation: decoded.exif_orientation,
         };
-        self.upgrade_source(
-            decoded.data,
-            decoded.width,
-            decoded.height,
-            decoded.metadata,
-            decoded.format,
-        );
+        let native_src = decoded.native_source.unwrap_or_else(|| {
+            MaterializedSource::from_data(decoded.data, decoded.width, decoded.height, RGBA8_SRGB)
+        });
+        self.source_pixels = Some(native_src);
+        self.source_width = decoded.width;
+        self.source_height = decoded.height;
+        self.metadata = Some(decoded.metadata);
+        self.source_format = Some(decoded.format);
+        self.source_is_hdr = decoded.is_hdr;
+        self.source_has_gain_map = decoded.has_gain_map;
+        self.source_exif_orientation = decoded.exif_orientation;
+        #[cfg(feature = "encode")]
+        {
+            self.pre_encode_cache = None;
+        }
+        self.source_hash = compute_hash(decoded.width, decoded.height, Some(decoded.format));
+        self.region.set_source_dims(decoded.width, decoded.height);
+        self.render_needed = true;
+        self.detail_only = false;
         Ok(output_info)
     }
 
@@ -217,6 +264,39 @@ impl EditorState {
 
     pub fn source_format(&self) -> Option<zencodec::ImageFormat> {
         self.source_format
+    }
+
+    pub fn is_hdr(&self) -> bool {
+        self.source_is_hdr
+    }
+
+    pub fn has_gain_map(&self) -> bool {
+        self.source_has_gain_map
+    }
+
+    /// Attach an external cooperative cancellation token (e.g. a WASM `SharedArrayBuffer`
+    /// atomic stop) polled alongside the editor's internal cancel flags.
+    pub fn set_external_stop(&mut self, stop: Option<Arc<dyn enough::Stop>>) {
+        self.external_stop = stop;
+    }
+
+    /// Sample the current AgX / display tone-mapping curve for interactive UI plotting.
+    pub fn sample_display_curve(&self) -> Vec<[f32; 13]> {
+        self.display.sample_curve(self.source_is_hdr)
+    }
+
+    /// Export the current edit stack as a portable Canonical JSON v1 document.
+    pub fn to_canonical_json(&self) -> String {
+        let adj = self.adjustments.to_pipeline_format(&self.schema);
+        build_canonical_json(
+            &self.geometry,
+            &adj,
+            self.adjustments.film_preset.as_deref(),
+            self.adjustments.film_preset_intensity,
+            &self.display,
+            &self.export,
+            self.source_is_hdr,
+        )
     }
 
     pub fn has_source(&self) -> bool {
@@ -275,6 +355,7 @@ impl EditorState {
                                     has_exif,
                                     has_xmp,
                                     has_gain_map: info.has_gain_map,
+                                    is_hdr: info.is_hdr,
                                 },
                                 ViewUpdate::RenderNeeded,
                             ]
@@ -315,6 +396,7 @@ impl EditorState {
                             has_exif,
                             has_xmp,
                             has_gain_map: false,
+                            is_hdr: false,
                         },
                         ViewUpdate::RenderNeeded,
                     ]
@@ -531,6 +613,17 @@ impl EditorState {
                 vec![]
             }
 
+            Command::SetDisplay { display } => {
+                self.display = display;
+                #[cfg(feature = "encode")]
+                {
+                    self.pre_encode_cache = None;
+                }
+                self.render_needed = true;
+                self.detail_only = false;
+                vec![ViewUpdate::RenderNeeded]
+            }
+
             Command::SetCrop { crop } => {
                 self.geometry.crop = crop;
                 self.render_needed = true;
@@ -707,10 +800,33 @@ impl EditorState {
         self.render_detail_internal()
     }
 
-    /// Render at a specific max dimension (for export at arbitrary size).
+    /// Render at a specific max dimension, returning display-packed RGBA8 pixels.
     #[cfg(feature = "std")]
     pub fn render_at_size(&mut self, max_dim: u32) -> Result<RenderOutput, String> {
+        let mat = self.render_at_size_native(max_dim, true)?;
+        Ok(RenderOutput {
+            width: mat.width(),
+            height: mat.height(),
+            data: pack_display_rgba(&mat, self.display.is_display_p3()),
+        })
+    }
+
+    /// Render at a specific max dimension, retaining the native `zenpixels 0.6` format
+    /// (HDR / 16-bit / wide-gamut) for high-fidelity export.
+    #[cfg(feature = "std")]
+    fn render_at_size_native(
+        &mut self,
+        max_dim: u32,
+        apply_display_tonemap: bool,
+    ) -> Result<MaterializedSource, String> {
         let source = self.source_box()?;
+        let info = make_source_info_rich(
+            &source,
+            self.metadata.as_ref(),
+            self.source_is_hdr,
+            self.source_has_gain_map,
+            self.source_exif_orientation,
+        );
         let adj = self.adjustments.to_pipeline_format(&self.schema);
 
         let mut nodes: Vec<Box<dyn zennode::NodeInstance>> = Vec::new();
@@ -735,8 +851,12 @@ impl EditorState {
             self.adjustments.film_preset_intensity,
         );
         crate::pipeline::append_filter_nodes(&mut nodes, &adj);
+        if apply_display_tonemap {
+            if let Some(tm_node) = self.display.to_tonemap_node(self.source_is_hdr) {
+                nodes.push(Box::new(tm_node));
+            }
+        }
 
-        let info = make_source_info(self.source_width, self.source_height);
         let converters: &[&dyn zenpipe::bridge::NodeConverter] =
             &[&crate::pipeline::FILTERS_CONVERTER];
         let config = ProcessConfig::new(&nodes, &info).with_converters(converters);
@@ -744,7 +864,10 @@ impl EditorState {
         self.overview_cancel.store(true, Ordering::Relaxed);
         let fresh = Arc::new(AtomicBool::new(false));
         self.overview_cancel = Arc::clone(&fresh);
-        let stop = AtomicStop(fresh);
+        let stop = CombinedStop {
+            local: fresh,
+            external: self.external_stop.clone(),
+        };
 
         let output = self
             .overview_session
@@ -757,17 +880,11 @@ impl EditorState {
             )
             .map_err(|e| format!("render: {e}"))?;
 
-        let mat = MaterializedSource::from_source_with_pulse(
+        MaterializedSource::from_source_with_pulse(
             output.source,
             Some(&zencodec::how_far::StopOnly::borrowed(&stop)),
         )
-        .map_err(|e| format!("materialize: {e}"))?;
-
-        Ok(RenderOutput {
-            width: mat.width(),
-            height: mat.height(),
-            data: pack_rgba(&mat),
-        })
+        .map_err(|e| format!("materialize: {e}"))
     }
 
     /// Render all film preset thumbnails.
@@ -828,41 +945,7 @@ impl EditorState {
         format: &str,
         options: &serde_json::Value,
     ) -> Result<EncodeResult, String> {
-        let adj = self.adjustments.to_pipeline_format(&self.schema);
-        let key = pre_encode_key(
-            &adj,
-            self.adjustments.film_preset.as_deref(),
-            self.overview_max,
-        );
-
-        if let Some(ref cache) = self.pre_encode_cache {
-            if cache.key == key {
-                return encode_pixels(
-                    &cache.data,
-                    cache.width,
-                    cache.height,
-                    format,
-                    options,
-                    self.metadata.as_ref(),
-                );
-            }
-        }
-
-        let rendered = self.render_overview_internal()?;
-        self.pre_encode_cache = Some(PreEncodeCache {
-            key,
-            data: rendered.data.clone(),
-            width: rendered.width,
-            height: rendered.height,
-        });
-        encode_pixels(
-            &rendered.data,
-            rendered.width,
-            rendered.height,
-            format,
-            options,
-            self.metadata.as_ref(),
-        )
+        self.encode_at_size(self.overview_max, format, options)
     }
 
     /// Encode at requested size with specific format and options.
@@ -874,14 +957,20 @@ impl EditorState {
         options: &serde_json::Value,
     ) -> Result<EncodeResult, String> {
         let adj = self.adjustments.to_pipeline_format(&self.schema);
-        let key = pre_encode_key(&adj, self.adjustments.film_preset.as_deref(), max_dim);
+        let key = pre_encode_key(
+            &adj,
+            self.adjustments.film_preset.as_deref(),
+            &self.geometry,
+            &self.display,
+            max_dim,
+        );
 
         if let Some(ref cache) = self.pre_encode_cache {
             if cache.key == key {
-                return encode_pixels(
-                    &cache.data,
-                    cache.width,
-                    cache.height,
+                return encode_rendered_source(
+                    &cache.source,
+                    &self.export,
+                    &self.display,
                     format,
                     options,
                     self.metadata.as_ref(),
@@ -889,21 +978,20 @@ impl EditorState {
             }
         }
 
-        let rendered = self.render_at_size(max_dim)?;
-        self.pre_encode_cache = Some(PreEncodeCache {
-            key,
-            data: rendered.data.clone(),
-            width: rendered.width,
-            height: rendered.height,
-        });
-        encode_pixels(
-            &rendered.data,
-            rendered.width,
-            rendered.height,
+        let rendered = self.render_at_size_native(max_dim, false)?;
+        let res = encode_rendered_source(
+            &rendered,
+            &self.export,
+            &self.display,
             format,
             options,
             self.metadata.as_ref(),
-        )
+        );
+        self.pre_encode_cache = Some(PreEncodeCache {
+            key,
+            source: rendered,
+        });
+        res
     }
 
     // ─── Cancellation ───
@@ -957,74 +1045,34 @@ impl EditorState {
         // Export (only override fields present in recipe)
         recipe.apply_export(&mut self.export);
 
-        self.pre_encode_cache = None;
+        #[cfg(feature = "encode")]
+        {
+            self.pre_encode_cache = None;
+        }
     }
 
     // ─── Internal rendering methods ───
 
     #[cfg(feature = "std")]
     fn render_overview_internal(&mut self) -> Result<RenderOutput, String> {
-        let source = self.source_box()?;
-        let adj = self.adjustments.to_pipeline_format(&self.schema);
-
-        let mut nodes: Vec<Box<dyn zennode::NodeInstance>> = Vec::new();
-
-        // Geometry edits first (orient → crop → rotate → flip → pad)
-        crate::pipeline::geometry_to_nodes(&self.geometry, self.metadata.as_ref(), &mut nodes);
-
-        // Then constrain to overview size
-        nodes.push(Box::new(zenpipe::zennode_defs::Constrain {
-            w: Some(self.overview_max),
-            h: Some(self.overview_max),
-            mode: "within".into(),
-            ..Default::default()
-        }));
-
-        crate::pipeline::append_film_look(
-            &mut nodes,
-            &adj,
-            self.adjustments.film_preset.as_deref(),
-            self.adjustments.film_preset_intensity,
-        );
-        crate::pipeline::append_filter_nodes(&mut nodes, &adj);
-
-        let info = make_source_info(self.source_width, self.source_height);
-        let converters: &[&dyn zenpipe::bridge::NodeConverter] =
-            &[&crate::pipeline::FILTERS_CONVERTER];
-        let config = ProcessConfig::new(&nodes, &info).with_converters(converters);
-
-        self.overview_cancel.store(true, Ordering::Relaxed);
-        let fresh = Arc::new(AtomicBool::new(false));
-        self.overview_cancel = Arc::clone(&fresh);
-        let stop = AtomicStop(fresh);
-
-        let output = self
-            .overview_session
-            .stream_with_pulse(
-                source,
-                &config,
-                None,
-                self.source_hash,
-                Some(&zencodec::how_far::StopOnly::borrowed(&stop)),
-            )
-            .map_err(|e| format!("overview render: {e}"))?;
-
-        let mat = MaterializedSource::from_source_with_pulse(
-            output.source,
-            Some(&zencodec::how_far::StopOnly::borrowed(&stop)),
-        )
-        .map_err(|e| format!("overview materialize: {e}"))?;
-
+        let mat = self.render_at_size_native(self.overview_max, true)?;
         Ok(RenderOutput {
             width: mat.width(),
             height: mat.height(),
-            data: pack_rgba(&mat),
+            data: pack_display_rgba(&mat, self.display.is_display_p3()),
         })
     }
 
     #[cfg(feature = "std")]
     fn render_detail_internal(&mut self) -> Result<RenderOutput, String> {
         let source = self.source_box()?;
+        let info = make_source_info_rich(
+            &source,
+            self.metadata.as_ref(),
+            self.source_is_hdr,
+            self.source_has_gain_map,
+            self.source_exif_orientation,
+        );
         let adj = self.adjustments.to_pipeline_format(&self.schema);
 
         let mut nodes: Vec<Box<dyn zennode::NodeInstance>> = Vec::new();
@@ -1057,8 +1105,10 @@ impl EditorState {
             self.adjustments.film_preset_intensity,
         );
         crate::pipeline::append_filter_nodes(&mut nodes, &adj);
+        if let Some(tm_node) = self.display.to_tonemap_node(self.source_is_hdr) {
+            nodes.push(Box::new(tm_node));
+        }
 
-        let info = make_source_info(self.source_width, self.source_height);
         let converters: &[&dyn zenpipe::bridge::NodeConverter] =
             &[&crate::pipeline::FILTERS_CONVERTER];
         let config = ProcessConfig::new(&nodes, &info).with_converters(converters);
@@ -1077,7 +1127,10 @@ impl EditorState {
         self.detail_cancel.store(true, Ordering::Relaxed);
         let fresh = Arc::new(AtomicBool::new(false));
         self.detail_cancel = Arc::clone(&fresh);
-        let stop = AtomicStop(fresh);
+        let stop = CombinedStop {
+            local: fresh,
+            external: self.external_stop.clone(),
+        };
 
         let output = self
             .detail_session
@@ -1099,7 +1152,7 @@ impl EditorState {
         Ok(RenderOutput {
             width: mat.width(),
             height: mat.height(),
-            data: pack_rgba(&mat),
+            data: pack_display_rgba(&mat, self.display.is_display_p3()),
         })
     }
 
@@ -1110,8 +1163,15 @@ impl EditorState {
         thumb_size: u32,
     ) -> Result<RenderOutput, String> {
         let source = self.source_box()?;
+        let info = make_source_info_rich(
+            &source,
+            self.metadata.as_ref(),
+            self.source_is_hdr,
+            self.source_has_gain_map,
+            self.source_exif_orientation,
+        );
 
-        let nodes: Vec<Box<dyn zennode::NodeInstance>> = vec![
+        let mut nodes: Vec<Box<dyn zennode::NodeInstance>> = vec![
             Box::new(zenpipe::zennode_defs::Constrain {
                 w: Some(thumb_size),
                 h: Some(thumb_size),
@@ -1123,8 +1183,10 @@ impl EditorState {
                 strength: 1.0,
             }),
         ];
+        if let Some(tm_node) = self.display.to_tonemap_node(self.source_is_hdr) {
+            nodes.push(Box::new(tm_node));
+        }
 
-        let info = make_source_info(self.source_width, self.source_height);
         let converters: &[&dyn zenpipe::bridge::NodeConverter] =
             &[&crate::pipeline::FILTERS_CONVERTER];
         let config = ProcessConfig::new(&nodes, &info).with_converters(converters);
@@ -1140,7 +1202,7 @@ impl EditorState {
         Ok(RenderOutput {
             width: mat.width(),
             height: mat.height(),
-            data: pack_rgba(&mat),
+            data: pack_display_rgba(&mat, self.display.is_display_p3()),
         })
     }
 
@@ -1168,6 +1230,8 @@ fn compute_hash(width: u32, height: u32, format: Option<zencodec::ImageFormat>) 
 fn pre_encode_key(
     adjustments: &BTreeMap<String, serde_json::Value>,
     film_preset: Option<&str>,
+    geometry: &crate::model::GeometryModel,
+    display: &DisplayModel,
     max_dim: u32,
 ) -> u64 {
     use std::hash::{Hash, Hasher};
@@ -1177,6 +1241,12 @@ fn pre_encode_key(
         v.to_string().hash(&mut h);
     }
     film_preset.hash(&mut h);
+    serde_json::to_string(geometry)
+        .unwrap_or_default()
+        .hash(&mut h);
+    serde_json::to_string(display)
+        .unwrap_or_default()
+        .hash(&mut h);
     max_dim.hash(&mut h);
     h.finish()
 }
@@ -1473,5 +1543,139 @@ mod tests {
             (out_rotated.width, out_rotated.height),
             "90° rotation should change output dimensions"
         );
+    }
+
+    #[cfg(all(feature = "decode", feature = "encode"))]
+    #[test]
+    fn hdr_pq_png_roundtrip_agx_p3_ultrahdr_and_canonical_json() {
+        use zenpixels::{
+            AlphaMode, ColorSpace, DiffuseWhite, PixelBuf, PixelFormat, Primaries, SampleLayout,
+            SignalRange, Transfer,
+        };
+
+        // Build a 16-bit BT.2020 PQ HDR PNG with a bright highlight ramp.
+        let pq_fmt = PixelFormat::new(
+            SampleLayout::RGB16,
+            ColorSpace::rgb(
+                Primaries::Bt2020,
+                Transfer::Pq,
+                SignalRange::Full,
+                AlphaMode::None,
+                Some(DiffuseWhite::BT2408),
+            ),
+        )
+        .unwrap();
+        let mut buf = PixelBuf::new_raw_zeroed(32, 16, pq_fmt).unwrap();
+        let mut view = buf.as_view_mut();
+        for y in 0..16 {
+            let row = view.row_as_mut::<[u16; 3]>(y).unwrap();
+            for (x, px) in row.iter_mut().enumerate() {
+                // PQ ~0.58 is ~203 nits, ~0.75 is ~1000 nits
+                let v = (20000 + x * 1000).min(60000) as u16;
+                *px = [v, (v as u32 * 8 / 10) as u16, (v as u32 * 5 / 10) as u16];
+            }
+        }
+        let mut meta = zencodec::Metadata::default();
+        meta.exif = Some(Arc::from(b"Exif\0\0MM\0*\0\0\0\x08\0\0".as_slice()));
+        let png_bytes = zencodecs::EncodeRequest::new(zencodec::ImageFormat::Png)
+            .with_metadata(meta)
+            .encode(buf.as_view())
+            .unwrap()
+            .into_vec();
+
+        let mut state = EditorState::new(64, 64);
+        let info = state.init_from_bytes(&png_bytes).unwrap();
+        assert!(info.is_hdr, "PQ PNG should decode with is_hdr = true");
+        assert!(state.is_hdr());
+
+        // Render with custom AgX to sRGB and Display P3
+        let mut disp = DisplayModel {
+            method: "agx_custom".into(),
+            power: [1.25; 3],
+            saturation: 1.15,
+            ..Default::default()
+        };
+        state.dispatch(Command::SetDisplay {
+            display: disp.clone(),
+        });
+        let srgb_out = state.render_overview().unwrap();
+        assert_eq!(
+            srgb_out.data.len(),
+            (srgb_out.width * srgb_out.height * 4) as usize
+        );
+
+        disp.canvas_color_space = "display_p3".into();
+        state.dispatch(Command::SetDisplay { display: disp });
+        let p3_out = state.render_overview().unwrap();
+        assert_eq!(p3_out.data.len(), srgb_out.data.len());
+        assert_ne!(
+            p3_out.data, srgb_out.data,
+            "Display P3 canvas conversion should differ from sRGB for saturated BT.2020 colors"
+        );
+
+        // Curve sampler returns finite 13-channel entries
+        let curve = state.sample_display_curve();
+        assert!(!curve.is_empty());
+        assert!(curve.iter().all(|row| row.iter().all(|v| v.is_finite())));
+
+        // Export SDR tone-mapped JPEG with EXIF stripped
+        state.export.format = "jpeg".into();
+        state.export.hdr_mode = crate::model::export::HdrMode::Tonemap;
+        state.export.metadata_policy = crate::model::export::MetadataPolicy::Strip(vec![
+            crate::model::export::MetadataKind::Exif,
+        ]);
+        let jpeg = state.encode_preview().unwrap();
+        assert_eq!(&jpeg.data[..2], &[0xFF, 0xD8]);
+        let decoded_jpeg = crate::decode::decode_native(&jpeg.data).unwrap();
+        assert!(
+            decoded_jpeg.metadata.exif.is_none(),
+            "EXIF should be stripped by MetadataPolicy::Strip([Exif])"
+        );
+
+        // Export HDR 16-bit PNG preserving HDR
+        state.export.format = "png".into();
+        state.export.hdr_mode = crate::model::export::HdrMode::Preserve;
+        state.export.colorspace = crate::model::export::ColorspaceTarget::Rec2020;
+        state.export.transfer_function = crate::model::export::TransferFunction::Pq;
+        state.export.bit_depth = 16;
+        let hdr_png = state.encode_preview().unwrap();
+        let decoded_hdr = crate::decode::decode_native(&hdr_png.data).unwrap();
+        assert!(
+            decoded_hdr.is_hdr,
+            "exported 16-bit PQ PNG should remain HDR"
+        );
+
+        // Export UltraHDR JPEG via zentone LumaGainMapSplitter
+        state.export.format = "jpeg".into();
+        state.export.hdr_mode = crate::model::export::HdrMode::Reconstruct;
+        let uhdr = state.encode_preview().unwrap();
+        assert_eq!(&uhdr.data[..2], &[0xFF, 0xD8]);
+        let decoded_uhdr = crate::decode::decode_native(&uhdr.data).unwrap();
+        assert!(
+            decoded_uhdr.has_gain_map,
+            "HdrMode::Reconstruct JPEG should embed an ISO 21496-1 gain map"
+        );
+
+        // Canonical JSON v1 export
+        let canonical = state.to_canonical_json();
+        let parsed: serde_json::Value = serde_json::from_str(&canonical).unwrap();
+        let steps = parsed["steps"].as_array().unwrap();
+        assert!(steps.iter().any(|s| s.get("tone_map").is_some()));
+    }
+
+    #[test]
+    fn external_stop_cancels_render() {
+        struct AlwaysCancel;
+        impl enough::Stop for AlwaysCancel {
+            fn check(&self) -> Result<(), enough::StopReason> {
+                Err(enough::StopReason::Cancelled)
+            }
+        }
+        let mut state = EditorState::new(128, 128);
+        state.init_from_rgba(solid_rgba(128, 128, 100, 120, 140), 128, 128);
+        state.adjustments.set("zenfilters.exposure.stops", 0.5);
+        state.set_external_stop(Some(Arc::new(AlwaysCancel)));
+        let res = state.render_overview();
+        assert!(res.is_err(), "pre-tripped external stop must cancel render");
     }
 }

@@ -28,7 +28,66 @@ export const state = {
   lastChangedSliderKey: null,
   touchedSliders: new Set(),
   lastSafeAdjustments: {},
+  sourceMeta: {
+    format: null,
+    is_hdr: false,
+    has_gain_map: false,
+    has_icc: false,
+    has_exif: false,
+    has_xmp: false,
+  },
+  display: {
+    method: 'auto',
+    exposure_ev: 0.0,
+    slope: [1.0, 1.0, 1.0],
+    offset: [0.0, 0.0, 0.0],
+    power: [1.0, 1.0, 1.0],
+    saturation: 1.0,
+    source_peak_nits: 1000.0,
+    diffuse_white_nits: 203.0,
+    target_peak_nits: 203.0,
+    gamut: 'soft_clip',
+    canvas_color_space: 'srgb',
+  },
+  exportPolicy: {
+    hdr_mode: 'preserve',
+    colorspace: 'auto',
+    transfer_function: 'auto',
+    bit_depth: 0,
+    keep_exif: true,
+    keep_icc: true,
+    keep_xmp: true,
+    keep_cicp: true,
+  },
 };
+
+/**
+ * Translate UI `state.exportPolicy` into `zeneditor::ExportModel` policy patch JSON.
+ */
+export function buildExportPolicyPayload() {
+  const p = state.exportPolicy;
+  const kept = [];
+  if (p.keep_exif) kept.push('exif');
+  if (p.keep_icc) kept.push('icc');
+  if (p.keep_xmp) kept.push('xmp');
+  if (p.keep_cicp) kept.push('cicp');
+  if (p.hdr_mode === 'preserve' || p.hdr_mode === 'reconstruct') kept.push('gain_map');
+  let metadata_policy;
+  if (p.keep_exif && p.keep_icc && p.keep_xmp && p.keep_cicp) {
+    metadata_policy = 'preserve_all';
+  } else if (kept.length === 0) {
+    metadata_policy = 'strip_all';
+  } else {
+    metadata_policy = { keep: kept };
+  }
+  return {
+    hdr_mode: p.hdr_mode,
+    colorspace: p.colorspace,
+    transfer_function: p.transfer_function,
+    bit_depth: p.bit_depth,
+    metadata_policy,
+  };
+}
 
 export const $ = id => document.getElementById(id);
 

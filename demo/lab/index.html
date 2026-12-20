@@ -23,6 +23,7 @@ h1 { font-size: 15px; font-weight: 600; }
   padding: 3px 8px; border-radius: 4px; border: 1px solid;
 }
 .badge-model { color: var(--warn); border-color: var(--warn); background: rgba(224,160,64,0.12); }
+.badge-wasm { color: var(--ok); border-color: var(--ok); background: rgba(96,192,128,0.12); }
 #status { color: var(--text-dim); margin-left: auto; font-variant-numeric: tabular-nums; }
 a { color: var(--accent); }
 section { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 10px; margin-top: 10px; }
@@ -73,6 +74,10 @@ td .btn { padding: 1px 8px; font-size: 11px; }
   <h1>zenpipe media lab</h1>
   <span id="backend-badge" class="badge badge-model"
         title="Deterministic model backend. Orchestration evidence only — no codec or memory-performance qualification.">MODEL</span>
+  <select id="backend-select" aria-label="Execution backend">
+    <option value="model" selected>MODEL (deterministic)</option>
+    <option value="wasm">WASM (zeneditor + SAB cancel)</option>
+  </select>
   <a href="../index.html" id="editor-link">Open editor →</a>
   <span id="status" role="status" aria-live="polite">ready</span>
 </header>
