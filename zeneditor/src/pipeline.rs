@@ -89,13 +89,18 @@ pub(crate) fn geometry_to_nodes(
             270 => nodes.push(Box::new(zenpipe::zennode_defs::Rotate270 {})),
             _ => {} // invalid cardinal, ignore
         },
-        RotationMode::Arbitrary { degrees, .. } => {
+        RotationMode::Arbitrary { degrees, border } => {
             if degrees.abs() > 0.001 {
-                // Arbitrary rotation goes through zenfilters.rotate (experimental).
-                // For now, we emit it via the adjustments path — the node registry
-                // handles "zenfilters.rotate" if the feature is enabled.
-                // TODO: emit RotateDef directly when zenfilters experimental is stable.
-                let _ = degrees; // acknowledged but not yet wired
+                let mode = match border {
+                    RotationBorder::Crop => 0,
+                    RotationBorder::Deskew => 1,
+                    RotationBorder::FillClamp => 2,
+                    RotationBorder::FillBlack => 3,
+                };
+                nodes.push(Box::new(zenfilters::zennode_defs::RotateDef {
+                    angle: degrees,
+                    mode,
+                }));
             }
         }
     }
@@ -385,6 +390,23 @@ pub(crate) fn build_canonical_json(
         };
         if let Some(o) = orient {
             steps.push(json!({"geometry": {"orient": o}}));
+        }
+    } else if let RotationMode::Arbitrary { degrees, border } = geometry.rotation {
+        if degrees.abs() > 0.001 {
+            let mode = match border {
+                crate::model::geometry::RotationBorder::Crop => 0,
+                crate::model::geometry::RotationBorder::Deskew => 1,
+                crate::model::geometry::RotationBorder::FillClamp => 2,
+                crate::model::geometry::RotationBorder::FillBlack => 3,
+            };
+            steps.push(json!({
+                "filter": {
+                    "zenfilters.rotate": {
+                        "angle": degrees,
+                        "mode": mode,
+                    }
+                }
+            }));
         }
     }
     if geometry.flip_h {

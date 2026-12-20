@@ -10,24 +10,24 @@
 ## summary
 #
 #   pub modules                                10
-#   pub types (struct/enum/trait/alias)       165
-#   pub consts/statics                         72
+#   pub types (struct/enum/trait/alias)       159
+#   pub consts/statics                         66
 #   free functions                             28
-#   inherent methods                           41
-#   struct fields                             297
-#   enum variants                              20
-#   trait roster entries (type × trait)       684
-#   auto-trait-complete types                 150
+#   inherent methods                           25
+#   struct fields                             273
+#   enum variants                               6
+#   trait roster entries (type × trait)       658
+#   auto-trait-complete types                 144
 #
 # per-module pub lines:
-#   (root)                           13
+#   (root)                            7
 #   document                         48
-#   filters                         173
+#   filters                         113
 #   segment                          37
 #   srgb_filters                     12
 #   zennode_defs                    350
 
-## items (610 lines)
+## items (544 lines)
 
 pub mod document
 pub mod document::deskew
@@ -89,53 +89,6 @@ pub filters::srgb_compat::Normalize::upper: f32
 pub fn filters::srgb_compat::Normalize::auto_level() -> Self
 pub filters::srgb_compat::SigmoidalContrast::amount: f32
 pub filters::srgb_compat::SigmoidalContrast::midpoint: f32
-pub enum filters::PolarWarp
-pub filters::PolarWarp::Barrel
-pub filters::PolarWarp::Barrel::center_x: f32
-pub filters::PolarWarp::Barrel::center_y: f32
-pub filters::PolarWarp::Barrel::k1: f32
-pub filters::PolarWarp::Barrel::k2: f32
-pub filters::PolarWarp::Barrel::k3: f32
-pub filters::PolarWarp::Implode
-pub filters::PolarWarp::Implode::center_x: f32
-pub filters::PolarWarp::Implode::center_y: f32
-pub filters::PolarWarp::Implode::factor: f32
-pub filters::PolarWarp::Swirl
-pub filters::PolarWarp::Swirl::center_x: f32
-pub filters::PolarWarp::Swirl::center_y: f32
-pub filters::PolarWarp::Swirl::radius: f32
-pub filters::PolarWarp::Swirl::strength: f32
-pub filters::PolarWarp::Wave
-pub filters::PolarWarp::Wave::amplitude: f32
-pub filters::PolarWarp::Wave::direction: f32
-pub filters::PolarWarp::Wave::frequency: f32
-pub fn filters::PolarWarp::barrel(f32) -> Self
-pub fn filters::PolarWarp::implode(f32) -> Self
-pub fn filters::PolarWarp::swirl(f32) -> Self
-pub fn filters::PolarWarp::wave(f32, f32) -> Self
-pub enum filters::RotateMode
-pub filters::RotateMode::Crop
-pub filters::RotateMode::Deskew
-pub filters::RotateMode::Fill(filters::WarpBackground)
-pub filters::RotateMode::FillClamp
-pub const fn filters::RotateMode::black() -> Self
-pub const fn filters::RotateMode::transparent() -> Self
-pub const fn filters::RotateMode::white() -> Self
-pub enum filters::WarpBackground
-pub filters::WarpBackground::Clamp
-pub filters::WarpBackground::Color
-pub filters::WarpBackground::Color::a: f32
-pub filters::WarpBackground::Color::alpha: f32
-pub filters::WarpBackground::Color::b: f32
-pub filters::WarpBackground::Color::l: f32
-pub const fn filters::WarpBackground::black() -> Self
-pub const fn filters::WarpBackground::transparent() -> Self
-pub const fn filters::WarpBackground::white() -> Self
-pub enum filters::WarpInterpolation
-pub filters::WarpInterpolation::Bicubic
-pub filters::WarpInterpolation::Bilinear
-pub filters::WarpInterpolation::Lanczos3
-pub filters::WarpInterpolation::Robidoux
 #[non_exhaustive] pub struct filters::ChannelPosterize [also: filters::srgb_compat]
 pub filters::ChannelPosterize::levels: u32
 #[non_exhaustive] pub struct filters::ChannelSharpen [also: filters::srgb_compat]
@@ -185,12 +138,6 @@ pub fn filters::LinearModel::predict(&self, &filters::ImageFeatures) -> filters:
 pub filters::Normalize::lower: f32
 pub filters::Normalize::upper: f32
 pub fn filters::srgb_compat::Normalize::auto_level() -> Self
-pub struct filters::Rotate
-pub filters::Rotate::angle_degrees: f32
-pub filters::Rotate::mode: filters::RotateMode
-pub fn filters::Rotate::new(f32) -> Self
-pub fn filters::Rotate::to_warp(&self, u32, u32) -> filters::Warp
-pub fn filters::Rotate::with_mode(self, filters::RotateMode) -> Self
 #[non_exhaustive] pub struct filters::SigmoidalContrast [also: filters::srgb_compat]
 pub filters::SigmoidalContrast::amount: f32
 pub filters::SigmoidalContrast::midpoint: f32
@@ -217,19 +164,6 @@ pub fn filters::TunedParams::build_pipeline(&self) -> Pipeline
 pub fn filters::TunedParams::build_pipeline_linear(&self, f32, f32) -> Pipeline
 pub fn filters::TunedParams::from_array(&[f32; 18]) -> Self
 pub fn filters::TunedParams::to_array(&self) -> [f32; 18]
-#[non_exhaustive] pub struct filters::Warp
-pub filters::Warp::background: filters::WarpBackground
-pub filters::Warp::interpolation: filters::WarpInterpolation
-pub filters::Warp::matrix: [f32; 9]
-pub fn filters::Warp::affine(f32, f32, f32, f32, f32, f32) -> Self
-pub fn filters::Warp::deskew(f32, u32, u32) -> Self
-pub fn filters::Warp::projective([f32; 9]) -> Self
-pub fn filters::Warp::rotate_180(u32, u32) -> Self
-pub fn filters::Warp::rotate_270(u32, u32) -> Self
-pub fn filters::Warp::rotate_90(u32, u32) -> Self
-pub fn filters::Warp::rotation(f32, u32, u32) -> Self
-pub fn filters::Warp::rotation_around(f32, f32, f32) -> Self
-pub fn filters::Warp::with_max_quality(self) -> Self
 pub const filters::CLUSTER_COUNT: usize
 pub const filters::LINEAR_MODEL_INPUTS: usize
 pub const filters::LINEAR_MODEL_OUTPUTS: usize
@@ -708,10 +642,10 @@ filters::Morphology: serde_core::de::Deserialize<'de>, serde_core::ser::Serializ
 filters::MotionBlur: serde_core::de::Deserialize<'de>, serde_core::ser::Serialize
 filters::NoiseReduction: serde_core::de::Deserialize<'de>, serde_core::ser::Serialize
 filters::ParametricCurve: serde_core::de::Deserialize<'de>, serde_core::ser::Serialize
-filters::PolarWarp: Clone, Debug, Filter, serde_core::de::Deserialize<'de>, serde_core::ser::Serialize
+filters::PolarWarp: serde_core::de::Deserialize<'de>, serde_core::ser::Serialize
 filters::Posterize: serde_core::de::Deserialize<'de>, serde_core::ser::Serialize
-filters::Rotate: Clone, Copy, Debug, Filter, serde_core::de::Deserialize<'de>, serde_core::ser::Serialize
-filters::RotateMode: Clone, Copy, Debug, Default, PartialEq, serde_core::de::Deserialize<'de>, serde_core::ser::Serialize
+filters::Rotate: serde_core::de::Deserialize<'de>, serde_core::ser::Serialize
+filters::RotateMode: serde_core::de::Deserialize<'de>, serde_core::ser::Serialize
 filters::Saturation: serde_core::de::Deserialize<'de>, serde_core::ser::Serialize
 filters::Sepia: serde_core::de::Deserialize<'de>, serde_core::ser::Serialize
 filters::ShadowLift: serde_core::de::Deserialize<'de>, serde_core::ser::Serialize
@@ -727,9 +661,9 @@ filters::ToneEqualizer: serde_core::de::Deserialize<'de>, serde_core::ser::Seria
 filters::TunedParams: Clone, Debug, Default, serde_core::de::Deserialize<'de>, serde_core::ser::Serialize
 filters::Vibrance: serde_core::de::Deserialize<'de>, serde_core::ser::Serialize
 filters::Vignette: serde_core::de::Deserialize<'de>, serde_core::ser::Serialize
-filters::Warp: Clone, Debug, Default, Filter, param_schema::Describe, serde_core::de::Deserialize<'de>, serde_core::ser::Serialize
-filters::WarpBackground: Clone, Copy, Debug, PartialEq, serde_core::de::Deserialize<'de>, serde_core::ser::Serialize
-filters::WarpInterpolation: Clone, Copy, Debug, Eq, PartialEq, serde_core::de::Deserialize<'de>, serde_core::ser::Serialize
+filters::Warp: serde_core::de::Deserialize<'de>, serde_core::ser::Serialize
+filters::WarpBackground: serde_core::de::Deserialize<'de>, serde_core::ser::Serialize
+filters::WarpInterpolation: serde_core::de::Deserialize<'de>, serde_core::ser::Serialize
 filters::WhitePoint: serde_core::de::Deserialize<'de>, serde_core::ser::Serialize
 filters::WhitesBlacks: serde_core::de::Deserialize<'de>, serde_core::ser::Serialize
 filters::ZoomBlur: serde_core::de::Deserialize<'de>, serde_core::ser::Serialize
@@ -887,4 +821,4 @@ zennode_defs::WhitesBlacksNodeDef: zennode::traits::NodeDef
 
 ## auto traits
 
-150 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
+144 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe

@@ -168,6 +168,7 @@ async function runEncodePreview() {
       format: exportFormat,
       options: { ...settings },
       film_preset: state.filmPreset,
+      geometry: state.geometry,
       display: state.display,
       policy: buildExportPolicyPayload(),
     });
@@ -347,6 +348,7 @@ export function initExportModal() {
         height: exportHeight,
         options: { ...settings },
         film_preset: state.filmPreset,
+        geometry: state.geometry,
         display: state.display,
         policy: buildExportPolicyPayload(),
       };

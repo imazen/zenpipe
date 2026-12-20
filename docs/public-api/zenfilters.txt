@@ -6,27 +6,27 @@
 # impls omitted; re-export duplicates annotated `[also: path]`.
 # DO NOT EDIT BY HAND — commit regenerated changes with the code.
 #
-# files: zenfilters.txt 1121 lines (supported surface) | zenfilters.features.txt 853 added (features: experimental,local-darktable,local-fixtures,local-vips,serde,srgb-compat,srgb-filters,zennode,zenquant) | zenfilters.internal.txt 65 lines (73 hidden + 0 excluded-feature)
+# files: zenfilters.txt 1197 lines (supported surface) | zenfilters.features.txt 787 added (features: experimental,local-darktable,local-fixtures,local-vips,serde,srgb-compat,srgb-filters,zennode,zenquant) | zenfilters.internal.txt 77 lines (85 hidden + 0 excluded-feature)
 
 ## summary
 #
 #   pub modules                                14
-#   pub types (struct/enum/trait/alias)       133
-#   pub consts/statics                         44
+#   pub types (struct/enum/trait/alias)       139
+#   pub consts/statics                         50
 #   free functions                             30
-#   inherent methods                          210
-#   struct fields                             400
-#   enum variants                             177
-#   trait roster entries (type × trait)       502
+#   inherent methods                          230
+#   struct fields                             424
+#   enum variants                             191
+#   trait roster entries (type × trait)       528
 #   conditional trait impls (verbatim)          1
-#   auto-trait-complete types                 118
+#   auto-trait-complete types                 124
 #   auto-trait exceptions                       4
 #
 # per-module pub lines:
-#   (root)                          221
+#   (root)                          231
 #   analysis                         37
 #   filter_compat                    45
-#   filters                         435
+#   filters                         495
 #   masked                           19
 #   metric_gate                       8
 #   param_schema                     60
@@ -36,7 +36,7 @@
 #   resize_pipeline                   2
 #   slider                           14
 
-## items (995 lines)
+## items (1065 lines)
 
 pub mod zenfilters
 pub mod analysis
@@ -219,6 +219,53 @@ pub filters::MorphOp::Dilate
 pub filters::MorphOp::Erode
 pub filters::MorphOp::Open
 pub filters::MorphOp::TopHat
+pub enum filters::PolarWarp
+pub filters::PolarWarp::Barrel
+pub filters::PolarWarp::Barrel::center_x: f32
+pub filters::PolarWarp::Barrel::center_y: f32
+pub filters::PolarWarp::Barrel::k1: f32
+pub filters::PolarWarp::Barrel::k2: f32
+pub filters::PolarWarp::Barrel::k3: f32
+pub filters::PolarWarp::Implode
+pub filters::PolarWarp::Implode::center_x: f32
+pub filters::PolarWarp::Implode::center_y: f32
+pub filters::PolarWarp::Implode::factor: f32
+pub filters::PolarWarp::Swirl
+pub filters::PolarWarp::Swirl::center_x: f32
+pub filters::PolarWarp::Swirl::center_y: f32
+pub filters::PolarWarp::Swirl::radius: f32
+pub filters::PolarWarp::Swirl::strength: f32
+pub filters::PolarWarp::Wave
+pub filters::PolarWarp::Wave::amplitude: f32
+pub filters::PolarWarp::Wave::direction: f32
+pub filters::PolarWarp::Wave::frequency: f32
+pub fn filters::PolarWarp::barrel(f32) -> Self
+pub fn filters::PolarWarp::implode(f32) -> Self
+pub fn filters::PolarWarp::swirl(f32) -> Self
+pub fn filters::PolarWarp::wave(f32, f32) -> Self
+pub enum filters::RotateMode
+pub filters::RotateMode::Crop
+pub filters::RotateMode::Deskew
+pub filters::RotateMode::Fill(filters::WarpBackground)
+pub filters::RotateMode::FillClamp
+pub const fn filters::RotateMode::black() -> Self
+pub const fn filters::RotateMode::transparent() -> Self
+pub const fn filters::RotateMode::white() -> Self
+pub enum filters::WarpBackground
+pub filters::WarpBackground::Clamp
+pub filters::WarpBackground::Color
+pub filters::WarpBackground::Color::a: f32
+pub filters::WarpBackground::Color::alpha: f32
+pub filters::WarpBackground::Color::b: f32
+pub filters::WarpBackground::Color::l: f32
+pub const fn filters::WarpBackground::black() -> Self
+pub const fn filters::WarpBackground::transparent() -> Self
+pub const fn filters::WarpBackground::white() -> Self
+pub enum filters::WarpInterpolation
+pub filters::WarpInterpolation::Bicubic
+pub filters::WarpInterpolation::Bilinear
+pub filters::WarpInterpolation::Lanczos3
+pub filters::WarpInterpolation::Robidoux
 #[non_exhaustive] pub struct filters::AdaptiveSharpen
 pub filters::AdaptiveSharpen::amount: f32
 pub filters::AdaptiveSharpen::detail: f32
@@ -490,6 +537,12 @@ pub fn filters::ParametricCurve::new(f32, f32, f32, f32, f32, f32, f32) -> Self
 #[non_exhaustive] pub struct filters::Posterize
 pub filters::Posterize::levels: u32
 pub filters::Posterize::posterize_chroma: bool
+pub struct filters::Rotate
+pub filters::Rotate::angle_degrees: f32
+pub filters::Rotate::mode: filters::RotateMode
+pub fn filters::Rotate::new(f32) -> Self
+pub fn filters::Rotate::to_warp(&self, u32, u32) -> filters::Warp
+pub fn filters::Rotate::with_mode(self, filters::RotateMode) -> Self
 #[non_exhaustive] pub struct filters::Saturation
 pub filters::Saturation::factor: f32
 pub fn filters::Saturation::from_slider(f32) -> Self
@@ -537,6 +590,19 @@ pub filters::Vignette::feather: f32
 pub filters::Vignette::midpoint: f32
 pub filters::Vignette::roundness: f32
 pub filters::Vignette::strength: f32
+#[non_exhaustive] pub struct filters::Warp
+pub filters::Warp::background: filters::WarpBackground
+pub filters::Warp::interpolation: filters::WarpInterpolation
+pub filters::Warp::matrix: [f32; 9]
+pub fn filters::Warp::affine(f32, f32, f32, f32, f32, f32) -> Self
+pub fn filters::Warp::deskew(f32, u32, u32) -> Self
+pub fn filters::Warp::projective([f32; 9]) -> Self
+pub fn filters::Warp::rotate_180(u32, u32) -> Self
+pub fn filters::Warp::rotate_270(u32, u32) -> Self
+pub fn filters::Warp::rotate_90(u32, u32) -> Self
+pub fn filters::Warp::rotation(f32, u32, u32) -> Self
+pub fn filters::Warp::rotation_around(f32, f32, f32) -> Self
+pub fn filters::Warp::with_max_quality(self) -> Self
 #[non_exhaustive] pub struct filters::WhitePoint
 pub filters::WhitePoint::headroom: f32
 pub filters::WhitePoint::level: f32
@@ -980,13 +1046,16 @@ pub struct Pipeline
 pub fn Pipeline::apply(&self, &[f32], &mut [f32], u32, u32, u32, &mut FilterContext) -> core::result::Result<(), whereat::at::At<PipelineError>>
 pub fn Pipeline::apply_planar(&self, &mut OklabPlanes, &mut FilterContext)
 pub fn Pipeline::apply_planar_with_pulse(&self, &mut OklabPlanes, &mut FilterContext, core::option::Option<&dyn how_far::pulse::Pulse>) -> core::result::Result<(), whereat::at::At<PipelineError>>
+pub fn Pipeline::apply_resizing(&self, &[f32], u32, u32, u32, &mut FilterContext, core::option::Option<&dyn how_far::pulse::Pulse>) -> core::result::Result<(alloc::vec::Vec<f32>, u32, u32), whereat::at::At<PipelineError>>
 pub fn Pipeline::apply_with_pulse(&self, &[f32], &mut [f32], u32, u32, u32, &mut FilterContext, core::option::Option<&dyn how_far::pulse::Pulse>) -> core::result::Result<(), whereat::at::At<PipelineError>>
+pub fn Pipeline::changes_dimensions(&self, u32, u32) -> bool
 pub fn Pipeline::config(&self) -> &PipelineConfig
 pub fn Pipeline::has_neighborhood_filter(&self) -> bool
 pub fn Pipeline::is_empty(&self) -> bool
 pub fn Pipeline::len(&self) -> usize
 pub fn Pipeline::max_neighborhood_radius(&self, u32, u32) -> u32
 pub fn Pipeline::new(PipelineConfig) -> core::result::Result<Self, whereat::at::At<PipelineError>>
+pub fn Pipeline::output_dimensions(&self, u32, u32) -> (u32, u32)
 pub fn Pipeline::push(&mut self, alloc::boxed::Box<dyn Filter>)
 pub fn Pipeline::scale_to_width(&mut self, u32)
 pub fn Pipeline::set_primaries(&mut self, zenpixels::color::Primaries) -> core::result::Result<(), whereat::at::At<PipelineError>>
@@ -1021,6 +1090,7 @@ pub fn Filter::apply(&self, &mut OklabPlanes, &mut FilterContext)
 pub fn Filter::channel_access(&self) -> ChannelAccess
 pub fn Filter::is_neighborhood(&self) -> bool
 pub fn Filter::neighborhood_radius(&self, u32, u32) -> u32
+pub fn Filter::output_dimensions(&self, u32, u32) -> (u32, u32)
 pub fn Filter::plane_semantics(&self) -> PlaneSemantics
 pub fn Filter::resize_phase(&self) -> ResizePhase
 pub fn Filter::scale_for_resolution(&mut self, f32)
@@ -1034,7 +1104,7 @@ pub fn gather_oklab_to_srgb_u8(&OklabPlanes, &mut [u8], u32, &zenpixels_convert:
 pub fn scatter_srgb_u8_to_oklab(&[u8], &mut OklabPlanes, u32, &zenpixels_convert::gamut::GamutMatrix)
 pub fn scatter_to_oklab(&[f32], &mut OklabPlanes, u32, &zenpixels_convert::gamut::GamutMatrix, f32)
 
-## trait impls (120 types)
+## trait impls (126 types)
 
 ChannelAccess: Clone, Copy, Debug, Eq, PartialEq
 ConvenienceError: Debug, Display, Error, From<zenpixels_convert::error::ConvertError>
@@ -1115,7 +1185,10 @@ filters::Morphology: Clone, Debug, Default, Filter, param_schema::Describe
 filters::MotionBlur: Clone, Debug, Default, Filter, param_schema::Describe
 filters::NoiseReduction: Clone, Debug, Default, Filter, param_schema::Describe
 filters::ParametricCurve: Clone, Debug, Default, Filter
+filters::PolarWarp: Clone, Debug, Filter
 filters::Posterize: Clone, Debug, Default, Filter, param_schema::Describe
+filters::Rotate: Clone, Copy, Debug, Filter
+filters::RotateMode: Clone, Copy, Debug, Default, PartialEq
 filters::Saturation: Clone, Debug, Default, Filter, param_schema::Describe
 filters::Sepia: Clone, Debug, Default, Filter, param_schema::Describe
 filters::ShadowLift: Clone, Debug, Default, Filter, param_schema::Describe
@@ -1130,6 +1203,9 @@ filters::ToneCurve: Clone, Debug, Default, Filter
 filters::ToneEqualizer: Clone, Debug, Default, Filter, param_schema::Describe
 filters::Vibrance: Clone, Debug, Default, Filter, param_schema::Describe
 filters::Vignette: Clone, Debug, Default, Filter, param_schema::Describe
+filters::Warp: Clone, Debug, Default, Filter, param_schema::Describe
+filters::WarpBackground: Clone, Copy, Debug, PartialEq
+filters::WarpInterpolation: Clone, Copy, Debug, Eq, PartialEq
 filters::WhitePoint: Clone, Debug, Default, Filter, param_schema::Describe
 filters::WhitesBlacks: Clone, Debug, Default, Filter, param_schema::Describe
 filters::ZoomBlur: Clone, Debug, Default, Filter, param_schema::Describe
@@ -1160,7 +1236,7 @@ impl<F> metric_gate::QualityMetric for F where F: core::ops::function::Fn(&Oklab
 
 ## auto traits
 
-118 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
+124 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
 Pipeline: !RefUnwindSafe !UnwindSafe
 masked::MaskedFilter: !RefUnwindSafe !UnwindSafe
 metric_gate::MetricGated<M>: !Freeze !RefUnwindSafe !Send !Sync !Unpin !UnwindSafe

@@ -97,17 +97,23 @@ pub(super) fn estimate_unary_op(
 
         #[cfg(feature = "std")]
         NodeOp::Filter(pipeline) => {
-            if pipeline.has_neighborhood_filter() {
+            let (out_w, out_h) = pipeline.output_dimensions(upstream.width, upstream.height);
+            if (out_w, out_h) != (upstream.width, upstream.height) {
+                let mat = upstream.width as u64
+                    * upstream.height as u64
+                    * format::RGBAF32_LINEAR.layout().bytes_per_pixel() as u64;
+                est.materialization_bytes = est.materialization_bytes.max(mat);
+            } else if pipeline.has_neighborhood_filter() {
                 let overlap = pipeline.max_neighborhood_radius(upstream.width, upstream.height);
                 let rows = 16u64 + 2 * overlap as u64;
                 est.streaming_bytes += rows
                     * upstream.width as u64
                     * format::RGBAF32_LINEAR.layout().bytes_per_pixel() as u64;
             }
-            est.streaming_bytes += strip_mem(upstream.width, &format::RGBAF32_LINEAR);
+            est.streaming_bytes += strip_mem(out_w, &format::RGBAF32_LINEAR);
             Ok(SourceInfo {
-                width: upstream.width,
-                height: upstream.height,
+                width: out_w,
+                height: out_h,
                 format: format::RGBAF32_LINEAR,
             })
         }

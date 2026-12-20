@@ -335,9 +335,27 @@ async function handleMessage(msg) {
         break;
       }
 
+      case 'set_geometry': {
+        if (editor && backend === 'wasm' && msg.geometry) {
+          editor.inner.set_geometry(JSON.stringify(msg.geometry));
+        }
+        self.postMessage({ id, type: 'result', backend });
+        break;
+      }
+
+      case 'auto_enhance': {
+        let adjustments = {};
+        if (editor && backend === 'wasm') {
+          adjustments = JSON.parse(editor.inner.auto_enhance());
+        }
+        self.postMessage({ id, type: 'result', adjustments, backend });
+        break;
+      }
+
       case 'canonical_json': {
         let json = '{}';
         if (editor && backend === 'wasm') {
+          if (msg.geometry) editor.inner.set_geometry(JSON.stringify(msg.geometry));
           if (msg.display) editor.inner.set_display_config(JSON.stringify(msg.display));
           if (msg.policy) editor.inner.set_export_policy(JSON.stringify(msg.policy));
           json = editor.inner.to_canonical_json();
@@ -349,6 +367,7 @@ async function handleMessage(msg) {
       case 'overview': {
         if (!editor) throw new Error('Editor not initialized');
         if (backend === 'wasm') {
+          if (msg.geometry) editor.inner.set_geometry(JSON.stringify(msg.geometry));
           if (msg.display) editor.inner.set_display_config(JSON.stringify(msg.display));
           if (msg.gen != null && cancelSabCell) editor.inner.set_expected_gen(msg.gen | 0);
         }
@@ -382,6 +401,7 @@ async function handleMessage(msg) {
       case 'region': {
         if (!editor) throw new Error('Editor not initialized');
         if (backend === 'wasm') {
+          if (msg.geometry) editor.inner.set_geometry(JSON.stringify(msg.geometry));
           if (msg.display) editor.inner.set_display_config(JSON.stringify(msg.display));
           if (msg.gen != null && cancelSabCell) editor.inner.set_expected_gen(msg.gen | 0);
         }
@@ -441,6 +461,7 @@ async function handleMessage(msg) {
         const adjustmentsJson = JSON.stringify(msg.adjustments || {});
         const optionsJson = JSON.stringify(msg.options || {});
         const filmPreset = msg.film_preset || undefined;
+        if (msg.geometry) editor.inner.set_geometry(JSON.stringify(msg.geometry));
         if (msg.display) editor.inner.set_display_config(JSON.stringify(msg.display));
         if (msg.policy) editor.inner.set_export_policy(JSON.stringify(msg.policy));
 
@@ -475,6 +496,7 @@ async function handleMessage(msg) {
           const adjustmentsJson = JSON.stringify(msg.adjustments || {});
           const optionsJson = JSON.stringify(msg.options || {});
           const filmPreset = msg.film_preset || undefined;
+          if (msg.geometry) editor.inner.set_geometry(JSON.stringify(msg.geometry));
           if (msg.display) editor.inner.set_display_config(JSON.stringify(msg.display));
           if (msg.policy) editor.inner.set_export_policy(JSON.stringify(msg.policy));
 

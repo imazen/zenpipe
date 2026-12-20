@@ -760,6 +760,170 @@ body.dock-bottom aside {
 }
 #dock-toggle:hover { color: var(--text); border-color: var(--accent); }
 
+/* -- Built-in COEP-safe sample cards -- */
+.builtin-sample-card {
+  position: relative; width: 132px; height: 92px; padding: 0;
+  border-radius: 6px; overflow: hidden; cursor: pointer;
+  border: 2px solid var(--border); background: var(--surface);
+  transition: border-color 0.15s, transform 0.15s;
+  flex-shrink: 0;
+}
+.builtin-sample-card.compact { width: 92px; height: 64px; }
+.builtin-sample-card:hover { border-color: var(--accent); transform: scale(1.04); }
+.builtin-sample-card img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.builtin-sample-card .sample-badge {
+  position: absolute; top: 4px; left: 4px;
+  font-size: 9px; font-weight: 700; letter-spacing: 0.4px;
+  padding: 2px 5px; border-radius: 3px;
+  background: rgba(0, 0, 0, 0.78); color: #fbbf24;
+  border: 1px solid rgba(251, 191, 36, 0.55);
+}
+.builtin-sample-card .sample-title {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  font-size: 10px; font-weight: 600; color: #fff;
+  padding: 3px 5px; background: linear-gradient(transparent, rgba(0,0,0,0.85));
+  text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* -- Touch-Native Mobile Mode (Apple Photos-style, SPEC.md §18-21) -- */
+#mobile-sheet { display: none; }
+#mobile-float-readout {
+  position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+  background: rgba(0, 0, 0, 0.82); color: #fff;
+  border: 1px solid rgba(255,255,255,0.2); border-radius: 999px;
+  padding: 6px 16px; font-size: 15px; font-weight: 700;
+  font-variant-numeric: tabular-nums; pointer-events: none;
+  z-index: 20; opacity: 0; transition: opacity 0.15s;
+}
+#mobile-float-readout.visible { opacity: 1; }
+
+body.mobile-mode {
+  grid-template-columns: minmax(0, 1fr) !important;
+  grid-template-rows: auto minmax(0, 1fr) auto !important;
+  max-width: 100vw;
+  overflow: hidden;
+}
+body.mobile-mode aside { display: none !important; }
+body.mobile-mode #dock-toggle { display: none !important; }
+body.mobile-mode header {
+  padding: 6px 8px; gap: 6px; min-width: 0; overflow: hidden;
+}
+body.mobile-mode header h1 { font-size: 14px; }
+body.mobile-mode header .btn {
+  min-height: 44px; padding: 6px 10px; font-size: 12px;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+body.mobile-mode main { padding: 4px; min-height: 0; min-width: 0; }
+body.mobile-mode #mobile-sheet {
+  display: flex; flex-direction: column;
+  background: rgba(24, 24, 28, 0.96);
+  border-top: 1px solid var(--border);
+  backdrop-filter: blur(10px);
+  z-index: 15; width: 100%; max-width: 100%; min-width: 0; overflow: hidden;
+}
+body.mobile-mode #mobile-sheet.detent-collapsed #mobile-sheet-body { display: none; }
+body.mobile-mode #mobile-sheet.detent-half #mobile-sheet-body { max-height: 36vh; }
+body.mobile-mode #mobile-sheet.detent-full #mobile-sheet-body { max-height: 62vh; }
+
+#mobile-sheet-handle {
+  width: 100%; padding: 8px 0 6px; display: flex; justify-content: center;
+  cursor: ns-resize; touch-action: none; background: transparent; border: none;
+}
+#mobile-sheet-handle span {
+  width: 40px; height: 4px; border-radius: 999px; background: #555;
+}
+#mobile-sheet-body {
+  padding: 4px 10px 8px; overflow-y: auto; overflow-x: hidden;
+  display: flex; flex-direction: column; gap: 8px; min-width: 0;
+}
+#mobile-tabs {
+  display: grid; grid-template-columns: repeat(5, 1fr);
+  border-top: 1px solid var(--border); background: #19191d;
+}
+.m-tab-btn {
+  min-height: 48px; background: transparent; border: none;
+  color: var(--text-dim); font-size: 11px; font-weight: 600;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  cursor: pointer; padding: 4px 2px;
+}
+.m-tab-btn.active { color: var(--accent); border-top: 2px solid var(--accent); }
+
+.m-filmstrip {
+  display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px;
+  -webkit-overflow-scrolling: touch; scrollbar-width: none;
+}
+.m-filmstrip::-webkit-scrollbar { display: none; }
+.m-film-item {
+  min-width: 64px; min-height: 52px; padding: 4px 6px;
+  background: #1d1d22; border: 1.5px solid var(--border); border-radius: 10px;
+  color: var(--text-dim); cursor: pointer; flex-shrink: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  position: relative;
+}
+.m-film-item.active { border-color: var(--accent); color: #fff; background: var(--accent-dim); }
+.m-film-icon { font-size: 14px; line-height: 1; }
+.m-film-label { font-size: 10px; white-space: nowrap; }
+.m-film-dot {
+  position: absolute; top: 4px; right: 5px; width: 6px; height: 6px;
+  border-radius: 50%; background: #fbbf24; display: none;
+}
+.m-film-item.modified .m-film-dot { display: block; }
+
+.m-scrubber { display: flex; flex-direction: column; gap: 4px; }
+.m-scrubber-head {
+  display: flex; align-items: center; gap: 8px; font-size: 12px;
+}
+.m-scrubber-label { color: var(--text); font-weight: 600; }
+.m-scrubber-val { margin-left: auto; color: var(--accent); font-variant-numeric: tabular-nums; font-weight: 600; }
+.m-scrubber-reset {
+  min-width: 44px; min-height: 36px; border-radius: 8px;
+  background: #202026; border: 1px solid var(--border); color: var(--text);
+  font-size: 15px; cursor: pointer;
+}
+.m-scrubber-track {
+  position: relative; height: 48px; border-radius: 10px;
+  background: #121216; border: 1px solid var(--border);
+  touch-action: none; cursor: ew-resize; overflow: hidden;
+}
+.m-scrubber-ticks {
+  position: absolute; inset: 0;
+  background-image: repeating-linear-gradient(to right, rgba(255,255,255,0.12) 0 1px, transparent 1px 12px);
+}
+.m-scrubber-fill {
+  position: absolute; top: 0; bottom: 0; background: rgba(74, 158, 255, 0.35);
+}
+.m-scrubber-zero {
+  position: absolute; top: 6px; bottom: 6px; width: 2px; background: rgba(255,255,255,0.45);
+  transform: translateX(-1px);
+}
+.m-scrubber-thumb {
+  position: absolute; top: 4px; bottom: 4px; width: 4px; border-radius: 2px;
+  background: #fff; box-shadow: 0 0 8px rgba(74,158,255,0.9);
+  transform: translateX(-2px);
+}
+
+.m-hscroll-pills {
+  display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px;
+  -webkit-overflow-scrolling: touch; scrollbar-width: none;
+}
+.m-hscroll-pills::-webkit-scrollbar { display: none; }
+.m-action-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.m-badge-bar { display: flex; flex-wrap: wrap; gap: 4px; }
+.m-pill-btn {
+  min-height: 44px; min-width: 44px; padding: 6px 12px;
+  border-radius: 9px; border: 1px solid var(--border);
+  background: #1f1f25; color: var(--text); font-size: 12px; font-weight: 600;
+  cursor: pointer; white-space: nowrap; flex-shrink: 0;
+}
+.m-pill-btn.active { border-color: var(--accent); background: var(--accent-dim); color: #fff; }
+.m-pill-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.m-select {
+  min-height: 44px; max-width: 100%; min-width: 0; flex: 1 1 150px;
+  background: #141418; color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; font-size: 12px;
+}
+.m-export-stats { font-size: 11px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+
 /* --- Responsive: portrait/square viewports force bottom dock --- */
 @media (max-aspect-ratio: 6/5) {
   body, body.dock-left, body.dock-right {
@@ -784,7 +948,10 @@ body.dock-bottom aside {
   <h1>zenpipe</h1>
   <button class="btn" id="open-btn">Open</button>
   <button class="btn" id="pick-btn">Pick</button>
+  <button class="btn" id="auto-btn" title="Auto-enhance exposure, tone, clarity & vibrance">&#x2728; Auto</button>
   <button class="btn btn-primary" id="export-btn">Export</button>
+  <button class="btn" id="layout-mode-toggle" title="Switch Mobile / Desktop layout">Mobile</button>
+  <a class="btn" href="lab/index.html" style="text-decoration:none">Lab</a>
   <button id="dock-toggle" title="Dock sidebar: right / left / bottom">R</button>
   <span id="status">Drop an image to start</span>
   <div id="photo-picker-popover">
@@ -808,6 +975,7 @@ body.dock-bottom aside {
   <main>
     <div id="detail-wrap">
       <canvas id="detail-canvas"></canvas>
+      <div id="mobile-float-readout" aria-live="polite"></div>
       <div id="pixel-info"></div>
       <div class="loading-message" id="loading-message">Loading...</div>
       <div class="spinner-overlay" id="detail-spinner"><div class="spinner"></div></div>
@@ -886,6 +1054,17 @@ body.dock-bottom aside {
     </div>
     <!-- Slider groups generated from schema -->
   </aside>
+  <section id="mobile-sheet" class="detent-half" aria-label="Mobile editing controls">
+    <button type="button" id="mobile-sheet-handle" aria-label="Resize control sheet"><span></span></button>
+    <div id="mobile-sheet-body"></div>
+    <nav id="mobile-tabs" role="tablist" aria-label="Mobile editor tools">
+      <button type="button" class="m-tab-btn active" data-m-tab="adjust" role="tab" aria-selected="true"><span>&#x2699;</span><span>Adjust</span></button>
+      <button type="button" class="m-tab-btn" data-m-tab="agx" role="tab" aria-selected="false"><span>&#x2726;</span><span>AgX HDR</span></button>
+      <button type="button" class="m-tab-btn" data-m-tab="looks" role="tab" aria-selected="false"><span>&#x25D0;</span><span>Looks</span></button>
+      <button type="button" class="m-tab-btn" data-m-tab="crop" role="tab" aria-selected="false"><span>&#x2702;</span><span>Crop</span></button>
+      <button type="button" class="m-tab-btn" data-m-tab="export" role="tab" aria-selected="false"><span>&#x21E9;</span><span>Export</span></button>
+    </nav>
+  </section>
 </div>
 
 <!-- Export Modal -->

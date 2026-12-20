@@ -346,6 +346,22 @@ impl Filter for Rotate {
         }
     }
 
+    fn output_dimensions(&self, width: u32, height: u32) -> (u32, u32) {
+        match self.cardinal_quarter_turns() {
+            Some(1 | 3) => (height, width),
+            Some(_) => (width, height),
+            None if self.mode == RotateMode::Crop => {
+                let angle_rad = self.angle_degrees.abs() * core::f32::consts::PI / 180.0;
+                let (cw, ch) = inscribed_crop_dimensions(width as f32, height as f32, angle_rad);
+                (
+                    (cw.floor() as u32).max(1).min(width),
+                    (ch.floor() as u32).max(1).min(height),
+                )
+            }
+            None => (width, height),
+        }
+    }
+
     fn tag(&self) -> crate::filter_compat::FilterTag {
         crate::filter_compat::FilterTag::Other
     }
@@ -619,6 +635,14 @@ impl Filter for Warp {
         width.max(height)
     }
 
+    fn output_dimensions(&self, width: u32, height: u32) -> (u32, u32) {
+        if matches!(self.cardinal, Some(1 | 3)) {
+            (height, width)
+        } else {
+            (width, height)
+        }
+    }
+
     fn tag(&self) -> crate::filter_compat::FilterTag {
         crate::filter_compat::FilterTag::Other
     }
@@ -638,7 +662,9 @@ impl Filter for Warp {
         let w = planes.width;
         let h = planes.height;
         let n = (w as usize) * (h as usize);
+        #[cfg(feature = "experimental")]
         let m = &self.matrix;
+        #[cfg(feature = "experimental")]
         let bg = self.background;
 
         // Allocate output planes

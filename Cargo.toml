@@ -151,7 +151,7 @@ linear-srgb.workspace = true
 # f32 ↔ u8 reinterpretation
 bytemuck = { workspace = true, features = ["derive"] }
 # HashMap for graph compilation
-hashbrown = "0.16.1"
+hashbrown = "0.17.2"
 # Photo filters on planar Oklab f32 (SIMD-accelerated) — requires std
 zenfilters = { workspace = true, optional = true }
 # Self-documenting node definitions — bridges zennode types into PipelineGraph

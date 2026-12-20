@@ -15,6 +15,14 @@ window.StudioApp = (function () {
   }
 
   function initTabs() {
+    const baseHost = `${window.location.protocol}//${window.location.hostname}`;
+    const edLink = el("linkPhotoEditor");
+    if (edLink) edLink.href = `${baseHost}:3451/`;
+    const mobLink = el("linkMobileEditor");
+    if (mobLink) mobLink.href = `${baseHost}:3451/?mobile=1`;
+    const jxlLink = el("linkJxlStudio");
+    if (jxlLink) jxlLink.href = `${baseHost}:3452/`;
+
     document.querySelectorAll(".tab").forEach((btn) => {
       btn.addEventListener("click", () => {
         const target = btn.dataset.tab;

@@ -673,9 +673,29 @@ impl EditorState {
             }
 
             Command::AutoEnhance => {
-                // TODO: apply auto_levels + auto_exposure + clarity + vibrance
-                // at mild settings (§18.3). Requires auto-analysis nodes.
-                vec![]
+                // One-tap photo auto-enhance (§18.3): apply mild auto_tone +
+                // auto_exposure + clarity + vibrance, pushing history so user
+                // can undo with one tap.
+                self.history.push(self.adjustments.snapshot());
+                self.adjustments.set("zenfilters.auto_tone.strength", 0.65);
+                self.adjustments
+                    .set("zenfilters.auto_exposure.strength", 0.45);
+                self.adjustments.set("zenfilters.clarity.amount", 0.15);
+                self.adjustments.set("zenfilters.vibrance.amount", 0.18);
+                #[cfg(feature = "encode")]
+                {
+                    self.pre_encode_cache = None;
+                }
+                self.render_needed = true;
+                self.detail_only = false;
+                vec![
+                    ViewUpdate::AllParamsReset,
+                    ViewUpdate::HistoryChanged {
+                        can_undo: self.history.can_undo(),
+                        can_redo: self.history.can_redo(),
+                    },
+                    ViewUpdate::RenderNeeded,
+                ]
             }
 
             Command::CleanDocument => {
@@ -1677,5 +1697,58 @@ mod tests {
         state.set_external_stop(Some(Arc::new(AlwaysCancel)));
         let res = state.render_overview();
         assert!(res.is_err(), "pre-tripped external stop must cancel render");
+    }
+
+    #[test]
+    fn arbitrary_rotation_crops_cleanly_and_auto_enhance_renders() {
+        let mut pixels = vec![0u8; 160 * 120 * 4];
+        for y in 0..120u32 {
+            for x in 0..160u32 {
+                let i = ((y * 160 + x) * 4) as usize;
+                pixels[i] = ((x * 255) / 159) as u8;
+                pixels[i + 1] = ((y * 200) / 119) as u8;
+                pixels[i + 2] = 90;
+                pixels[i + 3] = 255;
+            }
+        }
+        let mut state = EditorState::new(160, 160);
+        state.init_from_rgba(pixels, 160, 120);
+        let plain = state.render_overview().unwrap();
+        assert_eq!((plain.width, plain.height), (160, 120));
+
+        // Arbitrary 7.5° straighten with Crop border shrinks to largest inscribed rect
+        state.dispatch(Command::SetRotation {
+            rotation: crate::model::geometry::RotationMode::Arbitrary {
+                degrees: 7.5,
+                border: crate::model::geometry::RotationBorder::Crop,
+            },
+        });
+        let rotated = state.render_overview().unwrap();
+        assert!(
+            rotated.width < plain.width && rotated.height < plain.height,
+            "7.5° Crop rotation should shrink to inscribed rect, got {}x{}",
+            rotated.width,
+            rotated.height
+        );
+
+        let canonical = state.to_canonical_json();
+        assert!(
+            canonical.contains("zenfilters.rotate"),
+            "canonical JSON should include zenfilters.rotate step"
+        );
+
+        // One-tap AutoEnhance sets adjustments and renders distinct pixels
+        let before = rotated.data.clone();
+        let updates = state.dispatch(Command::AutoEnhance);
+        assert!(
+            updates
+                .iter()
+                .any(|u| matches!(u, ViewUpdate::RenderNeeded))
+        );
+        let enhanced = state.render_overview().unwrap();
+        assert_ne!(
+            enhanced.data, before,
+            "AutoEnhance should change rendered pixels"
+        );
     }
 }

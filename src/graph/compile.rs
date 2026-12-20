@@ -787,6 +787,44 @@ pub(super) fn compile_composite(
 }
 
 #[cfg(feature = "std")]
+fn run_resizing_filter_pipeline(
+    upstream: Box<dyn Source>,
+    mut pipeline: zenfilters::Pipeline,
+) -> crate::PipeResult<Box<dyn Source>> {
+    let fmt = upstream.format();
+    let primaries = match format::effective_primaries(&fmt) {
+        format::Primaries::Unknown => format::Primaries::Bt709,
+        p => p,
+    };
+    pipeline
+        .set_primaries(primaries)
+        .map_err(|e| at!(PipeError::Op(e.to_string())))?;
+    let mat = MaterializedSource::from_source(upstream)?;
+    let w = mat.width();
+    let h = mat.height();
+    let row_bytes = (w as usize) * 16;
+    let tight: Vec<u8> = if mat.stride() == row_bytes {
+        mat.data()[..row_bytes * h as usize].to_vec()
+    } else {
+        let mut buf = Vec::with_capacity(row_bytes * h as usize);
+        for y in 0..h as usize {
+            let start = y * mat.stride();
+            buf.extend_from_slice(&mat.data()[start..start + row_bytes]);
+        }
+        buf
+    };
+    let src_f32: &[f32] = bytemuck::cast_slice(&tight);
+    let mut ctx = zenfilters::FilterContext::new();
+    let (out_f32, out_w, out_h) = pipeline
+        .apply_resizing(src_f32, w, h, 4, &mut ctx, None)
+        .map_err(|e| at!(PipeError::Op(e.to_string())))?;
+    let out_bytes: Vec<u8> = bytemuck::cast_slice(&out_f32).to_vec();
+    Ok(Box::new(MaterializedSource::from_data(
+        out_bytes, out_w, out_h, fmt,
+    )))
+}
+
+#[cfg(feature = "std")]
 #[inline(never)]
 pub(super) fn compile_filter_source(
     upstream: Box<dyn Source>,
@@ -796,14 +834,17 @@ pub(super) fn compile_filter_source(
     let meta = capture_meta(upstream.as_ref());
     let target = linear_f32_for_upstream(&upstream.format());
     let upstream = ensure_fmt(upstream, target, "Filter", tracer)?;
-    let result: Box<dyn Source> = if pipeline.has_neighborhood_filter() {
-        let overlap = pipeline.max_neighborhood_radius(upstream.width(), upstream.height());
-        Box::new(crate::sources::WindowedFilterSource::new(
-            upstream, pipeline, overlap,
-        )?)
-    } else {
-        Box::new(FilterSource::new(upstream, pipeline)?)
-    };
+    let result: Box<dyn Source> =
+        if pipeline.changes_dimensions(upstream.width(), upstream.height()) {
+            run_resizing_filter_pipeline(upstream, pipeline)?
+        } else if pipeline.has_neighborhood_filter() {
+            let overlap = pipeline.max_neighborhood_radius(upstream.width(), upstream.height());
+            Box::new(crate::sources::WindowedFilterSource::new(
+                upstream, pipeline, overlap,
+            )?)
+        } else {
+            Box::new(FilterSource::new(upstream, pipeline)?)
+        };
     Ok((result, meta))
 }
 
@@ -828,14 +869,17 @@ pub(super) fn compile_fused_resize_filter(
         &config,
         16,
     )?);
-    let result: Box<dyn Source> = if pipeline.has_neighborhood_filter() {
-        let overlap = pipeline.max_neighborhood_radius(upstream.width(), upstream.height());
-        Box::new(crate::sources::WindowedFilterSource::new(
-            upstream, pipeline, overlap,
-        )?)
-    } else {
-        Box::new(FilterSource::new(upstream, pipeline)?)
-    };
+    let result: Box<dyn Source> =
+        if pipeline.changes_dimensions(upstream.width(), upstream.height()) {
+            run_resizing_filter_pipeline(upstream, pipeline)?
+        } else if pipeline.has_neighborhood_filter() {
+            let overlap = pipeline.max_neighborhood_radius(upstream.width(), upstream.height());
+            Box::new(crate::sources::WindowedFilterSource::new(
+                upstream, pipeline, overlap,
+            )?)
+        } else {
+            Box::new(FilterSource::new(upstream, pipeline)?)
+        };
     Ok((result, meta))
 }
 

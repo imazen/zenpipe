@@ -112,12 +112,12 @@ fn check_dims(width: usize, height: usize) -> Result<(u32, u32), String> {
 }
 
 fn unpremultiply_rgba8(pixels: &mut [u8]) {
-    for px in pixels.chunks_exact_mut(4) {
-        if let Some(a) = NonZeroU32::new(u32::from(px[3])) {
-            if a.get() < 255 {
-                for v in &mut px[..3] {
-                    *v = ((u32::from(*v) * 255 + a.get() / 2) / a.get()).min(255) as u8;
-                }
+    for px in pixels.as_chunks_mut::<4>().0 {
+        if let Some(a) = NonZeroU32::new(u32::from(px[3]))
+            && a.get() < 255
+        {
+            for v in &mut px[..3] {
+                *v = ((u32::from(*v) * 255 + a.get() / 2) / a.get()).min(255) as u8;
             }
         }
     }
@@ -513,10 +513,10 @@ fn run_jxl_rs(bytes: &[u8], opts: &DecodeOptions) -> (DecodeReport, Vec<u8>) {
                 frame_bytes = (width as usize) * (height as usize) * 4;
             }
             Event::FrameHeader => {
-                if let Some(fh) = dec.frame_header() {
-                    if is_animated {
-                        durations_ms.push(fh.duration.unwrap_or(0.0).round() as u32);
-                    }
+                if let Some(fh) = dec.frame_header()
+                    && is_animated
+                {
+                    durations_ms.push(fh.duration.unwrap_or(0.0).round() as u32);
                 }
             }
             Event::FrameComplete { has_more_frames } => {
@@ -922,7 +922,7 @@ mod tests {
         let (w, h) = (48u32, 32u32);
         let f0 = sample_rgba(w as usize, h as usize);
         let mut f1 = f0.clone();
-        for px in f1.chunks_exact_mut(4) {
+        for px in f1.as_chunks_mut::<4>().0 {
             px[0] = px[0].wrapping_add(40);
             px[3] = 255;
         }

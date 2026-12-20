@@ -129,7 +129,7 @@ pub(crate) fn xyb_to_srgb(x: f32, y: f32, b: f32) -> [u8; 3] {
 
 fn fast_erf(x: f32) -> f32 {
     let absx = x.abs();
-    let d1 = absx * 7.773_943_7e-2 + 2.052_600_2e-4;
+    let d1 = absx * 7.773_944e-2 + 2.052_600_2e-4;
     let d2 = d1 * absx + 2.321_202_2e-1;
     let d3 = d2 * absx + 2.778_208e-1;
     let d4 = d3 * absx + 1.0;
@@ -148,7 +148,7 @@ fn fast_cos(x: f32) -> f32 {
     let xs = x_pihalf * 0.25;
     let x2 = xs * xs;
     let x4 = x2 * x2;
-    let prescaling = x4 * 0.069_604_38 + (x2 * -0.840_873_73 + 1.681_792_7);
+    let prescaling = x4 * 0.069_604_38 + (x2 * -0.840_873_7 + 1.681_792_7);
     let scale1 = prescaling * prescaling - SQRT_2;
     let scale2 = scale1 * scale1 - 1.0;
     if above_pihalf { -scale2 } else { scale2 }
@@ -270,9 +270,11 @@ fn resample_equally(points: &[Pt], desired_distance: f32) -> Vec<(Pt, f32)> {
     result
 }
 
+type QuantizedSpline = (Vec<Pt>, [[f32; 32]; 3], [f32; 32]);
+
 /// Quantize and dequantize a spline identically to `jxl-encoder`'s `VarDctEncoder`
 /// (`quantization_adjustment = 0`, `y_to_x = 0.0`, `y_to_b = 1.0`).
-fn quantize_roundtrip(spline: &Spline) -> Result<(Vec<Pt>, [[f32; 32]; 3], [f32; 32]), String> {
+fn quantize_roundtrip(spline: &Spline) -> Result<QuantizedSpline, String> {
     let y_to_x = 0.0f32;
     let y_to_b = 1.0f32;
     let mut pts = Vec::with_capacity(spline.control_points.len());
@@ -280,56 +282,57 @@ fn quantize_roundtrip(spline: &Spline) -> Result<(Vec<Pt>, [[f32; 32]; 3], [f32;
         pts.push(Pt::new(p.x.round(), p.y.round()));
     }
     let mut q_color = [[0i32; 32]; 3];
-    for i in 0..32 {
+    for (i, dst) in q_color[1].iter_mut().enumerate() {
         let f = if i == 0 { SQRT_2 } else { 1.0 };
         let v = (spline.color_dct[1][i] * f / CHANNEL_WEIGHT[1]).round();
         if !v.is_finite() || v < i32::MIN as f32 || v > i32::MAX as f32 {
             return Err("Spline Y color coefficient exceeds quantized range.".into());
         }
-        q_color[1][i] = v as i32;
+        *dst = v as i32;
     }
     let mut restored_y = [0.0f32; 32];
-    for i in 0..32 {
+    for (i, dst) in restored_y.iter_mut().enumerate() {
         let inv_f = if i == 0 { FRAC_1_SQRT_2 } else { 1.0 };
-        restored_y[i] = q_color[1][i] as f32 * inv_f * CHANNEL_WEIGHT[1];
+        *dst = q_color[1][i] as f32 * inv_f * CHANNEL_WEIGHT[1];
     }
     for c in [0usize, 2] {
         let cfl = if c == 0 { y_to_x } else { y_to_b };
-        for i in 0..32 {
+        for (i, dst) in q_color[c].iter_mut().enumerate() {
             let f = if i == 0 { SQRT_2 } else { 1.0 };
             let dec = spline.color_dct[c][i] - cfl * restored_y[i];
             let v = (dec * f / CHANNEL_WEIGHT[c]).round();
             if !v.is_finite() || v < i32::MIN as f32 || v > i32::MAX as f32 {
                 return Err("Spline chroma coefficient exceeds quantized range.".into());
             }
-            q_color[c][i] = v as i32;
+            *dst = v as i32;
         }
     }
     let mut q_sigma = [0i32; 32];
-    for i in 0..32 {
+    for (i, dst) in q_sigma.iter_mut().enumerate() {
         let f = if i == 0 { SQRT_2 } else { 1.0 };
         let v = (spline.sigma_dct[i] * f / CHANNEL_WEIGHT[3]).round();
         if !v.is_finite() || v < i32::MIN as f32 || v > i32::MAX as f32 {
             return Err("Spline sigma coefficient exceeds quantized range.".into());
         }
-        q_sigma[i] = v as i32;
+        *dst = v as i32;
     }
 
     let mut color_dct = [[0.0f32; 32]; 3];
-    for c in 0..3 {
-        for i in 0..32 {
+    for (c, channel) in color_dct.iter_mut().enumerate() {
+        for (i, dst) in channel.iter_mut().enumerate() {
             let inv_f = if i == 0 { FRAC_1_SQRT_2 } else { 1.0 };
-            color_dct[c][i] = q_color[c][i] as f32 * inv_f * CHANNEL_WEIGHT[c];
+            *dst = q_color[c][i] as f32 * inv_f * CHANNEL_WEIGHT[c];
         }
     }
-    for i in 0..32 {
-        color_dct[0][i] += y_to_x * color_dct[1][i];
-        color_dct[2][i] += y_to_b * color_dct[1][i];
+    let [c0, c1, c2] = &mut color_dct;
+    for ((x, &y), b) in c0.iter_mut().zip(c1.iter()).zip(c2.iter_mut()) {
+        *x += y_to_x * y;
+        *b += y_to_b * y;
     }
     let mut sigma_dct = [0.0f32; 32];
-    for i in 0..32 {
+    for (i, dst) in sigma_dct.iter_mut().enumerate() {
         let inv_f = if i == 0 { FRAC_1_SQRT_2 } else { 1.0 };
-        sigma_dct[i] = q_sigma[i] as f32 * inv_f * CHANNEL_WEIGHT[3];
+        *dst = q_sigma[i] as f32 * inv_f * CHANNEL_WEIGHT[3];
     }
     Ok((pts, color_dct, sigma_dct))
 }
