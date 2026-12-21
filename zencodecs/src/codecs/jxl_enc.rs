@@ -74,8 +74,6 @@ pub(crate) fn encode_with_precomputed_gainmap(
     pulse: &crate::SharedPulse,
 ) -> crate::error::Result<crate::encode::EncodeOutput> {
     use enough::Stop as _;
-    use imgref::{Img, ImgExt as _};
-    use rgb::{Gray, Rgb};
     use whereat::at;
     use zencodec::ImageFormat;
     use zenjxl::GainMapBundle;
@@ -107,35 +105,30 @@ pub(crate) fn encode_with_precomputed_gainmap(
         ))));
     }
 
-    // 2. Encode the gain map as a bare JXL codestream (lossless for quality)
+    // 2. Encode the gain map as a bare JXL codestream (lossless for quality),
+    // forwarding cooperative cancellation directly through `LosslessConfig::encode_request`.
     let lossless_config = zenjxl::LosslessConfig::default();
-    let gain_map_codestream = match gain_map_channels {
-        1 => {
-            let gray_pixels: &[Gray<u8>] = bytemuck::cast_slice(gain_map_data);
-            let img = Img::new(
-                gray_pixels,
-                gain_map_width as usize,
-                gain_map_height as usize,
-            );
-            zenjxl::encode_gray8_lossless(img.as_ref(), &lossless_config)
-                .map_err(|e| at!(crate::CodecError::from_codec(ImageFormat::Jxl, e)))?
-        }
-        3 => {
-            let rgb_pixels: &[Rgb<u8>] = bytemuck::cast_slice(gain_map_data);
-            let img = Img::new(
-                rgb_pixels,
-                gain_map_width as usize,
-                gain_map_height as usize,
-            );
-            zenjxl::encode_rgb8_lossless(img.as_ref(), &lossless_config)
-                .map_err(|e| at!(crate::CodecError::from_codec(ImageFormat::Jxl, e)))?
-        }
+    let layout = match gain_map_channels {
+        1 => zenjxl::PixelLayout::Gray8,
+        3 => zenjxl::PixelLayout::Rgb8,
         _ => {
             return Err(at!(crate::CodecError::InvalidInput(alloc::format!(
                 "gain map channels must be 1 or 3, got {gain_map_channels}",
             ))));
         }
     };
+    let stop: &dyn enough::Stop = pulse;
+    let gain_map_codestream = lossless_config
+        .encode_request(gain_map_width, gain_map_height, layout)
+        .with_stop(stop)
+        .encode(gain_map_data)
+        .map_err(|e| {
+            if let Err(reason) = stop.check() {
+                at!(crate::CodecError::Stopped(reason))
+            } else {
+                at!(crate::CodecError::from_codec(ImageFormat::Jxl, e))
+            }
+        })?;
 
     pulse
         .check()
@@ -219,4 +212,59 @@ pub(crate) fn encode_with_precomputed_gainmap(
         .map_err(|e| at!(crate::CodecError::from_codec(ImageFormat::Jxl, e)))?;
 
     Ok(output)
+}
+
+#[cfg(all(test, feature = "jxl-encode", feature = "jxl-decode"))]
+mod pulse_tests {
+    use super::*;
+    use alloc::{vec, vec::Vec};
+    use zencodec::enough::{Stop, StopReason};
+    use zencodec::how_far::{Child, Execution, PhaseSpec, PlanError, Pulse, Report};
+
+    struct Deadline;
+    impl Stop for Deadline {
+        fn check(&self) -> Result<(), StopReason> {
+            Err(StopReason::TimedOut)
+        }
+    }
+    impl Report for Deadline {
+        fn advance(&self, _: u64) {}
+    }
+    impl Pulse for Deadline {
+        fn split(&self, _: Execution, _: &[PhaseSpec<'_>]) -> Result<Vec<Child<'_>>, PlanError> {
+            Err(PlanError::Unsupported)
+        }
+    }
+
+    #[test]
+    fn jxl_gain_map_encode_honors_pulse_deadline() {
+        for channels in [1usize, 3] {
+            let gm_data = vec![128u8; 8 * 8 * channels];
+            let err = encode_with_precomputed_gainmap(
+                &[],
+                8,
+                8,
+                zenpixels::PixelFormat::RGB8_SRGB,
+                None,
+                None,
+                None,
+                &gm_data,
+                8,
+                8,
+                channels as u8,
+                &zencodec::gainmap::GainMapMetadata::sdr_to_hdr_stops(2.0).unwrap(),
+                &zencodec::Metadata::none(),
+                None,
+                &crate::SharedPulse::new(Deadline),
+            )
+            .unwrap_err();
+            assert!(
+                matches!(
+                    err.error(),
+                    crate::CodecError::Stopped(StopReason::TimedOut)
+                ),
+                "channel count {channels}: {err:?}"
+            );
+        }
+    }
 }
