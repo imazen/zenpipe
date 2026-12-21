@@ -115,6 +115,8 @@ nodes-faces = ["zennode", "std", "dep:zensally", "dep:zensally-zentract"]
 # Lossless JPEG fast path for orient-only pipelines (~10x faster, zero gen loss).
 # Uses zenjpeg::lossless::transform() on DCT coefficients.
 lossless-jpeg = ["zennode", "dep:zenjpeg"]
+# Lossless byte-exact JPEG <-> JXL (JBRD) bitstream transcode fast paths.
+lossless-jxl = ["zennode", "zencodecs/jpeg-jxl-transcode"]
 nodes-heic = ["zennode", "zencodecs/heic-decode"]
 nodes-all = [
     "nodes-jpeg", "nodes-png", "nodes-webp", "nodes-gif",

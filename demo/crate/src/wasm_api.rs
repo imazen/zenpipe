@@ -5,71 +5,74 @@
 
 use std::cell::RefCell;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 
 use wasm_bindgen::prelude::*;
 use zeneditor::EditorState;
 
 thread_local! {
-    /// Worker-local handle to the shared 32-bit generation counter backed by a
-    /// `SharedArrayBuffer` from the main thread. Polled via `js_sys::Atomics::load`
-    /// with zero `unsafe` code, remaining safe across `WebAssembly.Memory.grow`.
-    static CANCEL_SAB: RefCell<Option<js_sys::Int32Array>> = const { RefCell::new(None) };
+    /// Worker-local JS callback `(done: number, total: number) -> boolean`.
+    /// Returning `false` requests cooperative cancellation. Stored on the
+    /// originating JS thread only so Rayon sub-threads never cross into JS
+    /// (they observe cancellation through the shared `AtomicBool` latch).
+    static CANCEL_PROGRESS_CB: RefCell<Option<js_sys::Function>> = const { RefCell::new(None) };
 }
 
-/// Zero-`unsafe` `enough::Stop` token that polls a `SharedArrayBuffer` generation
-/// cell from the worker thread every 16 checks and latches a shared `AtomicBool`
-/// so both single-threaded and Rayon sub-thread renders cancel within < 20 ms.
-struct SabCancelStop {
+/// Local zero-`unsafe` `enough::Stop` token backed by an optional JS
+/// `(done, total) -> bool` callback on the originating thread plus a shared
+/// `AtomicBool` latch for Rayon sub-threads.
+///
+/// Keeps `SharedArrayBuffer` / `Atomics` entirely in JS: the JS worker simply
+/// passes `(_done, _total) => Atomics.load(cancelCell, 0) === expectedGen` (or
+/// any other cancellation/progress predicate).
+struct JsCallbackPulse {
     tripped: Arc<AtomicBool>,
-    expected_gen: i32,
     polls: AtomicU32,
+    done: AtomicU64,
+    total: u64,
 }
 
-impl SabCancelStop {
-    fn new(expected_gen: i32) -> Self {
+impl JsCallbackPulse {
+    fn new(total: u64) -> Self {
         Self {
             tripped: Arc::new(AtomicBool::new(false)),
-            expected_gen,
             polls: AtomicU32::new(0),
+            done: AtomicU64::new(0),
+            total,
         }
     }
 }
 
-impl enough::Stop for SabCancelStop {
+impl enough::Stop for JsCallbackPulse {
     fn check(&self) -> Result<(), enough::StopReason> {
         if self.tripped.load(Ordering::Relaxed) {
             return Err(enough::StopReason::Cancelled);
         }
         let n = self.polls.fetch_add(1, Ordering::Relaxed);
         if n & 15 == 0 {
-            let cancelled = CANCEL_SAB.with(|slot| {
-                if let Some(ref arr) = *slot.borrow() {
-                    js_sys::Atomics::load(arr, 0)
-                        .map(|cur| cur != self.expected_gen)
-                        .unwrap_or(false)
+            let done = self.done.load(Ordering::Relaxed);
+            let total = self.total;
+            let keep_going = CANCEL_PROGRESS_CB.with(|slot| {
+                if let Some(ref cb) = *slot.borrow() {
+                    cb.call2(
+                        &JsValue::NULL,
+                        &JsValue::from_f64(done as f64),
+                        &JsValue::from_f64(total as f64),
+                    )
+                    .ok()
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(true)
                 } else {
-                    false
+                    true
                 }
             });
-            if cancelled {
+            if !keep_going {
                 self.tripped.store(true, Ordering::Relaxed);
                 return Err(enough::StopReason::Cancelled);
             }
         }
         Ok(())
     }
-}
-
-/// Attach a `SharedArrayBuffer`-backed `Int32Array` for cooperative cancellation.
-///
-/// Main thread increments slot `0` via `Atomics.add(cell, 0, 1)` when superseding
-/// or cancelling an in-flight WASM render; the worker polls it inside `enough::Stop`.
-#[wasm_bindgen]
-pub fn wasm_attach_cancel_sab(cell: js_sys::Int32Array) {
-    CANCEL_SAB.with(|slot| {
-        *slot.borrow_mut() = Some(cell);
-    });
 }
 
 #[derive(serde::Deserialize)]
@@ -266,16 +269,30 @@ impl WasmEditor {
         })
     }
 
-    /// Install a `SharedArrayBuffer` generation-checked `enough::Stop` token.
+    /// Install a JS cancellation/progress callback `(done, total) -> bool`.
+    ///
+    /// Returning `false` cancels the in-flight operation via `enough::Stop`.
+    /// Passing `null`/`undefined` clears the callback and external stop token.
     #[wasm_bindgen]
-    pub fn set_expected_gen(&mut self, gen_id: i32) {
-        self.inner
-            .set_external_stop(Some(Arc::new(SabCancelStop::new(gen_id))));
+    pub fn set_cancel_callback(&mut self, cb: Option<js_sys::Function>) {
+        let has_cb = cb.is_some();
+        CANCEL_PROGRESS_CB.with(|slot| {
+            *slot.borrow_mut() = cb;
+        });
+        if has_cb {
+            self.inner
+                .set_external_stop(Some(Arc::new(JsCallbackPulse::new(0))));
+        } else {
+            self.inner.set_external_stop(None);
+        }
     }
 
-    /// Clear any installed external cancellation token.
+    /// Clear any installed external cancellation callback and stop token.
     #[wasm_bindgen]
     pub fn clear_external_stop(&mut self) {
+        CANCEL_PROGRESS_CB.with(|slot| {
+            *slot.borrow_mut() = None;
+        });
         self.inner.set_external_stop(None);
     }
 

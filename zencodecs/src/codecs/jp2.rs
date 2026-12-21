@@ -9,9 +9,12 @@ use whereat::{ResultAtExt, at_crate};
 use zencodec::decode::{Decode as _, DecodeJob as _, DecoderConfig as _};
 
 /// Probe JPEG 2000 metadata without decoding pixels.
-pub(crate) fn probe(data: &[u8]) -> Result<ImageInfo> {
-    at_crate!(zenjp2::Jp2DecoderConfig::new().job().probe(data))
-        .map_err_at(|e| CodecError::from_codec(ImageFormat::Jp2, e))
+pub(crate) fn probe(data: &[u8], limits: Option<&Limits>) -> Result<ImageInfo> {
+    let mut job = zenjp2::Jp2DecoderConfig::new().job();
+    if let Some(lim) = limits {
+        job = job.with_limits(to_resource_limits(lim));
+    }
+    at_crate!(job.probe(data)).map_err_at(|e| CodecError::from_codec(ImageFormat::Jp2, e))
 }
 
 /// Decode JPEG 2000 to pixels.
@@ -20,9 +23,10 @@ pub(crate) fn decode(
     limits: Option<&Limits>,
     pulse: SharedPulse,
     decode_policy: Option<zencodec::decode::DecodePolicy>,
+    orientation: zencodec::OrientationHint,
 ) -> Result<DecodeOutput> {
     let dec = zenjp2::Jp2DecoderConfig::new();
-    let mut job = dec.job();
+    let mut job = dec.job().with_orientation(orientation);
     if let Some(lim) = limits {
         job = job.with_limits(to_resource_limits(lim));
     }

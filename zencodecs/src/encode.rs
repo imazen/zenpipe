@@ -25,6 +25,19 @@ use zenpixels::{ColorSpace, PixelFormat, PixelView};
 
 pub use zencodec::encode::EncodeOutput;
 
+#[cfg(any(
+    feature = "jpeg-ultrahdr",
+    feature = "avif-encode",
+    all(feature = "jxl-encode", feature = "jxl-decode")
+))]
+struct PrecomputedGainMapRef<'a> {
+    data: &'a [u8],
+    width: u32,
+    height: u32,
+    channels: u8,
+    metadata: &'a zencodec::gainmap::GainMapMetadata,
+}
+
 /// Image encode request builder.
 ///
 /// # Example
@@ -80,9 +93,13 @@ pub struct EncodeRequest<'a> {
     /// Quality for UltraHDR gain map JPEG (0-100). Only used by `encode_ultrahdr_*`.
     #[cfg(feature = "jpeg-ultrahdr")]
     gainmap_quality: Option<f32>,
-    /// Gain map source for embedding in the encoded output.
-    #[cfg(feature = "jpeg-ultrahdr")]
-    gain_map_source: Option<crate::gainmap::GainMapSource<'a>>,
+    /// Precomputed gain map data + ISO 21496-1 metadata for embedding in JPEG/AVIF/JXL.
+    #[cfg(any(
+        feature = "jpeg-ultrahdr",
+        feature = "avif-encode",
+        all(feature = "jxl-encode", feature = "jxl-decode")
+    ))]
+    gain_map_source: Option<PrecomputedGainMapRef<'a>>,
     /// Caller-provided custom encoder config (e.g. for `ImageFormat::Custom`
     /// codecs such as `imij` or custom format overrides, `#88`).
     custom_encoder: Option<&'a dyn crate::dispatch::CustomEncoderConfig>,
@@ -119,7 +136,11 @@ impl<'a> EncodeRequest<'a> {
             cicp: None,
             #[cfg(feature = "jpeg-ultrahdr")]
             gainmap_quality: None,
-            #[cfg(feature = "jpeg-ultrahdr")]
+            #[cfg(any(
+                feature = "jpeg-ultrahdr",
+                feature = "avif-encode",
+                all(feature = "jxl-encode", feature = "jxl-decode")
+            ))]
             gain_map_source: None,
             custom_encoder: None,
         }
@@ -189,7 +210,11 @@ impl<'a> EncodeRequest<'a> {
             cicp: None,
             #[cfg(feature = "jpeg-ultrahdr")]
             gainmap_quality: None,
-            #[cfg(feature = "jpeg-ultrahdr")]
+            #[cfg(any(
+                feature = "jpeg-ultrahdr",
+                feature = "avif-encode",
+                all(feature = "jxl-encode", feature = "jxl-decode")
+            ))]
             gain_map_source: None,
             custom_encoder: None,
         }
@@ -435,7 +460,7 @@ impl<'a> EncodeRequest<'a> {
     /// The gain map will be embedded in a format-appropriate way:
     /// - **JPEG**: Embedded as UltraHDR (MPF secondary image + XMP metadata)
     /// - **JXL**: Embedded as jhgm box (requires `jxl-encode` + `jxl-decode` features)
-    /// - **AVIF**: Embedded as tmap item (future, not yet implemented)
+    /// - **AVIF**: Embedded as tmap item (requires `avif-encode`)
     ///
     /// Currently only [`GainMapSource::Precomputed`] is supported.
     ///
@@ -457,7 +482,43 @@ impl<'a> EncodeRequest<'a> {
     /// ```
     #[cfg(feature = "jpeg-ultrahdr")]
     pub fn with_gain_map(mut self, source: crate::gainmap::GainMapSource<'a>) -> Self {
-        self.gain_map_source = Some(source);
+        let crate::gainmap::GainMapSource::Precomputed { gain_map, metadata } = source;
+        self.gain_map_source = Some(PrecomputedGainMapRef {
+            data: &gain_map.data,
+            width: gain_map.width,
+            height: gain_map.height,
+            channels: gain_map.channels,
+            metadata,
+        });
+        self
+    }
+
+    /// Attach a precomputed gain map from raw 8-bit grayscale (1ch) or RGB (3ch)
+    /// pixels and ISO 21496-1 metadata.
+    ///
+    /// Unlike [`with_gain_map`](Self::with_gain_map), this does not require
+    /// `jpeg-ultrahdr` and works in AVIF-only (`avif-encode`) and JXL-only
+    /// (`jxl-encode`) builds as well as JPEG UltraHDR builds.
+    #[cfg(any(
+        feature = "jpeg-ultrahdr",
+        feature = "avif-encode",
+        all(feature = "jxl-encode", feature = "jxl-decode")
+    ))]
+    pub fn with_precomputed_gain_map(
+        mut self,
+        data: &'a [u8],
+        width: u32,
+        height: u32,
+        channels: u8,
+        metadata: &'a zencodec::gainmap::GainMapMetadata,
+    ) -> Self {
+        self.gain_map_source = Some(PrecomputedGainMapRef {
+            data,
+            width,
+            height,
+            channels,
+            metadata,
+        });
         self
     }
 
@@ -1040,7 +1101,11 @@ impl<'a> EncodeRequest<'a> {
         let width = pixels.width();
         let height = pixels.height();
         let format = self.resolve_encode_format(width, height, has_alpha)?;
-        #[cfg(feature = "jpeg-ultrahdr")]
+        #[cfg(any(
+            feature = "jpeg-ultrahdr",
+            feature = "avif-encode",
+            all(feature = "jxl-encode", feature = "jxl-decode")
+        ))]
         if self.orientation_mode.is_some() && self.gain_map_source.is_some() {
             return Err(at!(CodecError::from_codec(
                 format,
@@ -1081,7 +1146,11 @@ impl<'a> EncodeRequest<'a> {
         let speed_limits = self.speed_limits();
         let limits = speed_limits.as_ref().or(self.limits.as_ref());
 
-        #[cfg(feature = "jpeg-ultrahdr")]
+        #[cfg(any(
+            feature = "jpeg-ultrahdr",
+            feature = "avif-encode",
+            all(feature = "jxl-encode", feature = "jxl-decode")
+        ))]
         let gain_map_source_metadata = if self.gain_map_source.is_some() {
             let mut source = self.metadata.clone().unwrap_or_else(Metadata::none);
             if let Some(cicp) = self.cicp {
@@ -1129,15 +1198,17 @@ impl<'a> EncodeRequest<'a> {
         // row omits trailing padding. Dispatch negotiates formats per row.
 
         // Check if we should embed a precomputed gain map
-        #[cfg(feature = "jpeg-ultrahdr")]
-        if let Some(crate::gainmap::GainMapSource::Precomputed { gain_map, metadata }) =
-            &self.gain_map_source
-        {
+        #[cfg(any(
+            feature = "jpeg-ultrahdr",
+            feature = "avif-encode",
+            all(feature = "jxl-encode", feature = "jxl-decode")
+        ))]
+        if let Some(gm) = &self.gain_map_source {
             // Apply the caller's retention policy on the specialized path.
             // The guard rejects removal that would alter rendering.
             let retained = zenmeta::display::filter_for_gain_map(
                 &gain_map_source_metadata,
-                metadata,
+                gm.metadata,
                 &self.metadata_policy,
             )
             .map_err(|e| {
@@ -1167,9 +1238,8 @@ impl<'a> EncodeRequest<'a> {
                 )))
             })?;
 
+            #[cfg(feature = "jpeg-ultrahdr")]
             if format == ImageFormat::Jpeg {
-                // For JPEG: use the specialized gain map encoder that produces
-                // UltraHDR JPEG (base + gain map + XMP metadata)
                 let channels =
                     if pixel_view.format().layout().order() == zenpixels::ChannelOrder::Rgba {
                         4u8
@@ -1182,10 +1252,15 @@ impl<'a> EncodeRequest<'a> {
                     pixel_view.height(),
                     channels,
                     Some(resolved_quality),
+                    effort,
                     self.codec_config,
-                    gain_map,
-                    metadata,
+                    gm.data,
+                    gm.width,
+                    gm.height,
+                    gm.channels,
+                    gm.metadata,
                     &retained,
+                    limits,
                     self.pulse,
                 );
             }
@@ -1199,13 +1274,17 @@ impl<'a> EncodeRequest<'a> {
                     Some(resolved_quality),
                     effort,
                     self.codec_config,
-                    gain_map,
-                    metadata,
+                    gm.data,
+                    gm.width,
+                    gm.height,
+                    gm.channels,
+                    gm.metadata,
                     &retained,
+                    limits,
                     &self.pulse,
                 );
             }
-            #[cfg(all(feature = "avif-encode", feature = "avif-decode"))]
+            #[cfg(feature = "avif-encode")]
             if format == ImageFormat::Avif {
                 return crate::codecs::avif_enc::encode_with_precomputed_gainmap(
                     &contiguous,
@@ -1215,8 +1294,11 @@ impl<'a> EncodeRequest<'a> {
                     Some(resolved_quality),
                     effort,
                     self.codec_config,
-                    gain_map,
-                    metadata,
+                    gm.data,
+                    gm.width,
+                    gm.height,
+                    gm.channels,
+                    gm.metadata,
                     &retained,
                     limits,
                     &self.pulse,
@@ -1619,5 +1701,60 @@ mod tests {
             .unwrap();
         // With alpha, should pick a format that supports alpha (not JPEG)
         assert_ne!(output.format(), ImageFormat::Jpeg);
+    }
+
+    #[cfg(all(feature = "png", feature = "webp"))]
+    #[test]
+    fn lossless_wins_over_lower_quality_across_lossless_codecs() {
+        let (w, h) = (16u32, 16u32);
+        let mut rgba = alloc::vec::Vec::with_capacity((w * h * 4) as usize);
+        for y in 0..h {
+            for x in 0..w {
+                rgba.push(((x * 17 + y * 5) % 256) as u8);
+                rgba.push((((x * 11) ^ (y * 29)) % 256) as u8);
+                rgba.push(((x * 7 + y * 13) % 256) as u8);
+                rgba.push(if (x + y) % 3 == 0 { 200 } else { 255 });
+            }
+        }
+        let fmt = zenpixels::PixelFormat::RGBA8_SRGB;
+        let view = PixelView::new(&rgba, w, h, w as usize * 4, &fmt).unwrap();
+
+        let formats = [
+            ImageFormat::Png,
+            ImageFormat::WebP,
+            #[cfg(all(feature = "jxl-encode", feature = "jxl-decode"))]
+            ImageFormat::Jxl,
+            #[cfg(all(feature = "avif-encode", feature = "avif-decode"))]
+            ImageFormat::Avif,
+        ];
+        for fmt in formats {
+            let encoded = EncodeRequest::new(fmt)
+                .with_quality(50.0)
+                .with_lossless(true)
+                .encode(view.clone())
+                .unwrap()
+                .into_vec();
+            let decoded = crate::DecodeRequest::new(&encoded)
+                .decode_full_frame()
+                .unwrap();
+            let out = decoded.pixels().to_contiguous_bytes().unwrap();
+            assert_eq!(
+                out.as_ref(),
+                rgba.as_slice(),
+                "{fmt:?}: explicit with_lossless(true) must beat with_quality(50.0)"
+            );
+        }
+
+        #[cfg(feature = "jpeg")]
+        {
+            let err = EncodeRequest::new(ImageFormat::Jpeg)
+                .with_lossless(true)
+                .encode(view)
+                .unwrap_err();
+            assert!(matches!(
+                err.error(),
+                CodecError::UnsupportedOperation { .. }
+            ));
+        }
     }
 }

@@ -302,6 +302,10 @@ impl<'a> DecodeRequest<'a> {
             #[cfg(feature = "jxl-decode")]
             ImageFormat::Jxl => extract_jxl_gainmap(&output),
             #[cfg(feature = "raw-decode-gainmap")]
+            ImageFormat::Raw => {
+                extract_raw_gainmap(data, gainmap_controls.0.as_ref(), gainmap_controls.1)?
+            }
+            #[cfg(feature = "raw-decode-gainmap")]
             ImageFormat::Custom(def) if def.name == "dng" || def.name == "raw" => {
                 extract_raw_gainmap(data, gainmap_controls.0.as_ref(), gainmap_controls.1)?
             }
@@ -475,6 +479,11 @@ impl<'a> DecodeRequest<'a> {
     ///
     /// Cheaper than `decode_full_frame()` — only parses headers.
     pub fn probe(&self) -> Result<ImageInfo> {
+        if let Some(limits) = self.limits {
+            limits
+                .check_input_size(self.data.len() as u64)
+                .map_err(|e| at!(CodecError::LimitExceeded(alloc::format!("{e}"))))?;
+        }
         let format = self.resolve_format()?;
         let info = if let Some(cfg) = self.custom_decoder {
             if !cfg.formats().contains(&format) {
@@ -631,6 +640,8 @@ impl<'a> DecodeRequest<'a> {
             preferred: &[],
             decode_policy: self.decode_policy,
             extract_gain_map: self.extract_gain_map,
+            orientation: self.orientation,
+            gain_map_render: self.gain_map_render,
         }
     }
 
@@ -698,8 +709,8 @@ impl<'a> DecodeRequest<'a> {
                 dp,
                 self.orientation,
             ),
-            Gif => "gif" => crate::codecs::gif::decode(self.data, limits, self.pulse, dp),
-            Png => "png" => crate::codecs::png::decode(self.data, limits, self.pulse, dp),
+            Gif => "gif" => crate::codecs::gif::decode(self.data, limits, self.pulse, dp, self.orientation),
+            Png => "png" => crate::codecs::png::decode(self.data, limits, self.pulse, dp, self.orientation),
             Avif => "avif-decode" => crate::codecs::avif_dec::decode(
                 &self.decode_params(),
                 self.gain_map_render,
@@ -719,9 +730,9 @@ impl<'a> DecodeRequest<'a> {
                 self.extract_gain_map,
                 self.orientation,
             ),
-            Pnm => "bitmaps" => crate::codecs::pnm::decode(self.data, limits, self.pulse, dp),
-            Bmp => "bitmaps-bmp" => crate::codecs::bmp::decode(self.data, limits, self.pulse, dp),
-            Farbfeld => "bitmaps" => crate::codecs::farbfeld::decode(self.data, limits, self.pulse, dp),
+            Pnm => "bitmaps" => crate::codecs::pnm::decode(self.data, limits, self.pulse, dp, self.orientation),
+            Bmp => "bitmaps-bmp" => crate::codecs::bmp::decode(self.data, limits, self.pulse, dp, self.orientation),
+            Farbfeld => "bitmaps" => crate::codecs::farbfeld::decode(self.data, limits, self.pulse, dp, self.orientation),
             Tiff => "tiff" => crate::codecs::tiff::decode(
                 self.data,
                 limits,
@@ -729,26 +740,34 @@ impl<'a> DecodeRequest<'a> {
                 dp,
                 self.orientation,
             ),
-            Qoi => "bitmaps-qoi" => crate::codecs::qoi::decode(self.data, limits, self.pulse, dp),
-            Tga => "bitmaps-tga" => crate::codecs::tga::decode(self.data, limits, self.pulse, dp),
-            Hdr => "bitmaps-hdr" => crate::codecs::hdr::decode(self.data, limits, self.pulse, dp);
-            // RAW/DNG: Custom format from zenraw
+            Qoi => "bitmaps-qoi" => crate::codecs::qoi::decode(self.data, limits, self.pulse, dp, self.orientation),
+            Tga => "bitmaps-tga" => crate::codecs::tga::decode(self.data, limits, self.pulse, dp, self.orientation),
+            Hdr => "bitmaps-hdr" => crate::codecs::hdr::decode(self.data, limits, self.pulse, dp, self.orientation);
+            // RAW/DNG: built-in Raw and zenraw Custom definitions
+            #[cfg(feature = "raw-decode")]
+            ImageFormat::Raw => {
+                crate::codecs::raw::decode(self.data, self.codec_config, limits, self.pulse, self.orientation)
+            }
             #[cfg(feature = "raw-decode")]
             ImageFormat::Custom(def) if def.name == "dng" || def.name == "raw" => {
-                crate::codecs::raw::decode(self.data, self.codec_config, limits, self.pulse)
+                crate::codecs::raw::decode(self.data, self.codec_config, limits, self.pulse, self.orientation)
             }
             // JPEG 2000
             #[cfg(feature = "jp2-decode")]
-            ImageFormat::Jp2 => crate::codecs::jp2::decode(self.data, limits, self.pulse, dp),
+            ImageFormat::Jp2 => crate::codecs::jp2::decode(self.data, limits, self.pulse, dp, self.orientation),
             // SVG/SVGZ
             #[cfg(feature = "svg")]
             ImageFormat::Custom(def) if def.name == "svg" => {
-                crate::codecs::svg::decode(self.data, limits, self.pulse, dp)
+                crate::codecs::svg::decode(self.data, limits, self.pulse, dp, self.orientation)
             }
-            // PDF: Custom format from zenpdf (renders page 0)
+            // PDF: built-in Pdf and zenpdf Custom definition (renders page 0)
+            #[cfg(feature = "pdf-decode")]
+            ImageFormat::Pdf => {
+                crate::codecs::pdf::decode(self.data, limits, self.pulse, dp, self.orientation)
+            }
             #[cfg(feature = "pdf-decode")]
             ImageFormat::Custom(def) if def.name == "pdf" => {
-                crate::codecs::pdf::decode(self.data, limits, self.pulse, dp)
+                crate::codecs::pdf::decode(self.data, limits, self.pulse, dp, self.orientation)
             }
             _ => Err(at!(CodecError::UnsupportedFormat(format))),
         }
@@ -913,6 +932,141 @@ mod tests {
             result.as_ref().map_err(|e| e.error()),
             Err(CodecError::DisabledFormat(_))
         ));
+    }
+
+    #[cfg(feature = "jpeg")]
+    #[test]
+    fn push_decode_matches_full_frame_with_exif_orientation() {
+        use alloc::vec;
+        use alloc::vec::Vec;
+        use zencodec::Orientation;
+        use zencodec::decode::{DecodeRowSink, SinkError};
+        use zenmeta::exif::{Exif, TextEncoding};
+        use zenpixels::{PixelFormat, PixelView, PixelViewMut};
+
+        // Non-square 16x8 image so Rotate90 swaps dimensions to 8x16.
+        let (w, h) = (16u32, 8u32);
+        let mut rgb = Vec::with_capacity((w * h * 3) as usize);
+        for y in 0..h {
+            for x in 0..w {
+                rgb.push(((x * 13 + y * 5) % 256) as u8);
+                rgb.push(((x * 7 + y * 19) % 256) as u8);
+                rgb.push((((x * 23) ^ (y * 11)) % 256) as u8);
+            }
+        }
+        let mut exif = Exif::new(TextEncoding::Ascii);
+        exif.set_orientation(Orientation::Rotate90);
+        let meta = crate::Metadata::none()
+            .with_exif(zenmeta::exif::serialize(&exif))
+            .with_orientation(Orientation::Rotate90);
+        let fmt = PixelFormat::RGB8_SRGB;
+        let view = PixelView::new(&rgb, w, h, w as usize * 3, &fmt).unwrap();
+        // Encode stored-orientation pixels with EXIF Rotate90 tag intact.
+        let jpeg = crate::EncodeRequest::new(ImageFormat::Jpeg)
+            .with_quality(90.0)
+            .with_metadata(meta)
+            .with_orientation_mode(zencodec::encode::EncodeOrientation::PreserveStored)
+            .encode(view)
+            .unwrap()
+            .into_vec();
+
+        struct CollectSink {
+            width: u32,
+            height: u32,
+            format: Option<PixelFormat>,
+            stride: usize,
+            buf: Vec<u8>,
+        }
+        impl DecodeRowSink for CollectSink {
+            fn begin(
+                &mut self,
+                width: u32,
+                height: u32,
+                format: PixelFormat,
+            ) -> core::result::Result<(), SinkError> {
+                self.width = width;
+                self.height = height;
+                self.stride = width as usize * format.layout().bytes_per_pixel();
+                self.format = Some(format);
+                self.buf = vec![0u8; self.stride * height as usize];
+                Ok(())
+            }
+            fn provide_next_buffer(
+                &mut self,
+                strip: zencodec::decode::RowStrip,
+                _format: &PixelFormat,
+            ) -> core::result::Result<PixelViewMut<'_>, SinkError> {
+                let start = strip.y as usize * self.stride;
+                let end = start + strip.height as usize * self.stride;
+                let fmt = self.format.as_ref().unwrap();
+                PixelViewMut::new(
+                    &mut self.buf[start..end],
+                    strip.width,
+                    strip.height,
+                    self.stride,
+                    fmt,
+                )
+                .map_err(|e| alloc::boxed::Box::new(e) as SinkError)
+            }
+        }
+
+        for hint in [OrientationHint::Preserve, OrientationHint::Correct] {
+            let full = DecodeRequest::new(&jpeg)
+                .with_orientation(hint)
+                .decode_full_frame()
+                .unwrap();
+            let mut sink = CollectSink {
+                width: 0,
+                height: 0,
+                format: None,
+                stride: 0,
+                buf: Vec::new(),
+            };
+            DecodeRequest::new(&jpeg)
+                .with_orientation(hint)
+                .push_decode(&mut sink)
+                .unwrap();
+
+            assert_eq!(
+                (sink.width, sink.height),
+                (full.width(), full.height()),
+                "{hint:?}"
+            );
+            assert_eq!(
+                sink.format.as_ref().unwrap(),
+                full.pixels().format(),
+                "{hint:?}"
+            );
+            let full_bytes = full.pixels().to_contiguous_bytes().unwrap();
+            assert_eq!(
+                sink.buf.as_slice(),
+                full_bytes.as_ref(),
+                "push_decode vs full_frame mismatch for {hint:?}"
+            );
+        }
+    }
+
+    #[cfg(all(feature = "png", feature = "jpeg"))]
+    #[test]
+    fn probe_enforces_max_input_bytes_uniformly() {
+        let rgb = [42u8; 8 * 8 * 3];
+        let fmt = zenpixels::PixelFormat::RGB8_SRGB;
+        let view = zenpixels::PixelView::new(&rgb, 8, 8, 24, &fmt).unwrap();
+        for fmt in [ImageFormat::Png, ImageFormat::Jpeg] {
+            let encoded = crate::EncodeRequest::new(fmt)
+                .encode(view.clone())
+                .unwrap()
+                .into_vec();
+            let tight = Limits::none().with_max_input_bytes((encoded.len() - 1) as u64);
+            let err = DecodeRequest::new(&encoded)
+                .with_limits(tight)
+                .probe()
+                .unwrap_err();
+            assert!(
+                matches!(err.error(), CodecError::LimitExceeded(_)),
+                "{fmt:?}: expected LimitExceeded, got {err:?}"
+            );
+        }
     }
 
     // ═══════════════════════════════════════════════════════════════════

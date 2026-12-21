@@ -9,35 +9,31 @@
 
 ## summary
 #
-#   inherent methods                           17
-#   trait roster entries (type × trait)        28
+#   inherent methods                           12
+#   trait roster entries (type × trait)        30
 #
 # per-module pub lines:
-#   constraint                        5
-#   plan                             10
-#   smart_crop                        2
+#   constraint                        3
+#   plan                              7
+#   smart_crop                        1
+#   watermark                         1
 
-## items (17 lines)
+## items (12 lines)
 
-pub fn constraint::ConstraintMode::assert_fields_are_eq(&self)
 pub fn constraint::Layout::assert_fields_are_eq(&self)
-pub fn constraint::LayoutError::assert_fields_are_eq(&self)
 pub fn constraint::Rect::assert_fields_are_eq(&self)
 pub fn constraint::Size::assert_fields_are_eq(&self)
 pub fn plan::Align::assert_fields_are_eq(&self)
 pub fn plan::CodecLayout::assert_fields_are_eq(&self)
 pub fn plan::DecoderOffer::assert_fields_are_eq(&self)
 pub fn plan::DecoderRequest::assert_fields_are_eq(&self)
-pub fn plan::FlipAxis::assert_fields_are_eq(&self)
 pub fn plan::OutputLimits::assert_fields_are_eq(&self)
 pub fn plan::Padding::assert_fields_are_eq(&self)
 pub fn plan::PlaneLayout::assert_fields_are_eq(&self)
-pub fn plan::Rotation::assert_fields_are_eq(&self)
-pub fn plan::Subsampling::assert_fields_are_eq(&self)
 pub fn smart_crop::AspectRatio::assert_fields_are_eq(&self)
-pub fn smart_crop::CropMode::assert_fields_are_eq(&self)
+pub fn watermark::WatermarkPlacement::assert_fields_are_eq(&self)
 
-## trait impls (28 types)
+## trait impls (30 types)
 
 constraint::CanvasColor: TrivialClone
 constraint::ConstraintMode: TrivialClone
@@ -67,3 +63,5 @@ plan::Subsampling: TrivialClone
 smart_crop::AspectRatio: TrivialClone
 smart_crop::CropMode: TrivialClone
 smart_crop::FocusRect: TrivialClone
+watermark::FitMode: TrivialClone
+watermark::Gravity: TrivialClone

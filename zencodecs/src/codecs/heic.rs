@@ -12,9 +12,12 @@ use whereat::{ResultAtExt, at_crate};
 use zencodec::decode::Decode;
 
 /// Probe container metadata without decoding pixels.
-pub(crate) fn probe(data: &[u8]) -> Result<ImageInfo> {
+pub(crate) fn probe(data: &[u8], limits: Option<&Limits>) -> Result<ImageInfo> {
     let dec = heic::HeicDecoderConfig::new();
-    let job = dec.job();
+    let mut job = dec.job();
+    if let Some(lim) = limits {
+        job = job.with_limits(to_resource_limits(lim));
+    }
     at_crate!(job.probe_full(data)).map_err_at(|e| CodecError::from_codec(ImageFormat::Heic, e))
 }
 

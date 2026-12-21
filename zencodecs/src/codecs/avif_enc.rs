@@ -111,11 +111,8 @@ pub(crate) fn build_encoding(
 ///
 /// The gain map pixels are first encoded as AV1, then the ISO 21496-1
 /// metadata and AV1 gain map are embedded via zenavif-serialize's tmap support.
-#[cfg(all(
-    feature = "avif-encode",
-    feature = "avif-decode",
-    feature = "jpeg-ultrahdr"
-))]
+/// Uses `zenmeta::gainmap` directly so this works without `jpeg-ultrahdr`.
+#[cfg(feature = "avif-encode")]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn encode_with_precomputed_gainmap(
     pixel_data: &[u8],
@@ -125,60 +122,96 @@ pub(crate) fn encode_with_precomputed_gainmap(
     quality: Option<f32>,
     effort: Option<u32>,
     codec_config: Option<&crate::config::CodecConfig>,
-    gain_map: &crate::gainmap::GainMap,
-    metadata: &crate::gainmap::GainMapMetadata,
+    gain_map_data: &[u8],
+    gain_map_width: u32,
+    gain_map_height: u32,
+    gain_map_channels: u8,
+    metadata: &zencodec::gainmap::GainMapMetadata,
     source_metadata: &zencodec::Metadata,
     limits: Option<&crate::Limits>,
     pulse: &crate::SharedPulse,
 ) -> crate::error::Result<crate::EncodeOutput> {
     use crate::{CodecError, ImageFormat};
+    use enough::Stop as _;
     use whereat::{ResultAtExt, at_crate};
+
+    pulse
+        .check()
+        .map_err(|r| whereat::at!(CodecError::Stopped(r)))?;
+    if let Some(lim) = limits {
+        lim.check_dimensions(width, height)
+            .map_err(|e| whereat::at!(CodecError::LimitExceeded(alloc::format!("{e}"))))?;
+        lim.check_dimensions(gain_map_width, gain_map_height)
+            .map_err(|e| whereat::at!(CodecError::LimitExceeded(alloc::format!("{e}"))))?;
+    }
+    let expected_gm_bytes = (gain_map_width as usize)
+        .checked_mul(gain_map_height as usize)
+        .and_then(|n| n.checked_mul(gain_map_channels as usize))
+        .ok_or_else(|| {
+            whereat::at!(CodecError::InvalidInput(
+                "gain map dimensions overflow".into()
+            ))
+        })?;
+    if gain_map_data.len() != expected_gm_bytes {
+        return Err(whereat::at!(CodecError::InvalidInput(alloc::format!(
+            "gain map byte length {} does not match {}x{}x{}",
+            gain_map_data.len(),
+            gain_map_width,
+            gain_map_height,
+            gain_map_channels,
+        ))));
+    }
 
     // Step 1: Encode gain map pixels as a small AVIF to get AV1 bytes
     let gm_enc = zenavif::EncoderConfig::new(); // Default quality for gain map
 
-    let gm_av1_data = if gain_map.channels == 1 {
-        // Grayscale gain map — encode as grayscale AVIF
-        // Convert to RGB (ravif doesn't have a direct gray path in the simple API)
-        let rgb_pixels: alloc::vec::Vec<rgb::Rgb<u8>> = gain_map
-            .data
-            .iter()
-            .map(|&v| rgb::Rgb { r: v, g: v, b: v })
-            .collect();
-        let img = imgref::ImgVec::new(
-            rgb_pixels,
-            gain_map.width as usize,
-            gain_map.height as usize,
-        );
-        let result = at_crate!(zenavif::encode_rgb8(
-            img.as_ref(),
-            &gm_enc,
-            almost_enough::StopToken::new(pulse.clone()),
-        ))
-        .map_err_at(|e| CodecError::from_codec(ImageFormat::Avif, e))?;
-        // Extract AV1 data from the AVIF file by re-parsing
-        extract_av1_from_avif(&result.avif_file)?
-    } else {
-        // RGB gain map
-        let rgb_pixels: &[rgb::Rgb<u8>] = bytemuck::cast_slice(&gain_map.data);
-        let img = imgref::Img::new(
-            rgb_pixels,
-            gain_map.width as usize,
-            gain_map.height as usize,
-        );
-        let result = at_crate!(zenavif::encode_rgb8(
-            img,
-            &gm_enc,
-            almost_enough::StopToken::new(pulse.clone())
-        ))
-        .map_err_at(|e| CodecError::from_codec(ImageFormat::Avif, e))?;
-        extract_av1_from_avif(&result.avif_file)?
+    let gm_av1_data = match gain_map_channels {
+        1 => {
+            // Grayscale gain map — encode as grayscale AVIF
+            let rgb_pixels: alloc::vec::Vec<rgb::Rgb<u8>> = gain_map_data
+                .iter()
+                .map(|&v| rgb::Rgb { r: v, g: v, b: v })
+                .collect();
+            let img = imgref::ImgVec::new(
+                rgb_pixels,
+                gain_map_width as usize,
+                gain_map_height as usize,
+            );
+            let result = at_crate!(zenavif::encode_rgb8(
+                img.as_ref(),
+                &gm_enc,
+                almost_enough::StopToken::new(pulse.clone()),
+            ))
+            .map_err_at(|e| CodecError::from_codec(ImageFormat::Avif, e))?;
+            extract_av1_from_avif(&result.avif_file)?
+        }
+        3 => {
+            // RGB gain map
+            let rgb_pixels: &[rgb::Rgb<u8>] = bytemuck::cast_slice(gain_map_data);
+            let img = imgref::Img::new(
+                rgb_pixels,
+                gain_map_width as usize,
+                gain_map_height as usize,
+            );
+            let result = at_crate!(zenavif::encode_rgb8(
+                img,
+                &gm_enc,
+                almost_enough::StopToken::new(pulse.clone())
+            ))
+            .map_err_at(|e| CodecError::from_codec(ImageFormat::Avif, e))?;
+            extract_av1_from_avif(&result.avif_file)?
+        }
+        _ => {
+            return Err(whereat::at!(CodecError::InvalidInput(alloc::format!(
+                "gain map channels must be 1 or 3, got {gain_map_channels}"
+            ))));
+        }
     };
 
     // Step 2: Serialize ISO 21496-1 metadata in the AVIF tmap container format.
-    let iso_metadata = zenjpeg::ultrahdr::serialize_iso21496_fmt(
+    let iso_metadata = zenmeta::gainmap::serialize_iso21496_metadata(
         metadata,
-        zenjpeg::ultrahdr::Iso21496Format::AvifTmap,
+        zenmeta::gainmap::Iso21496Format::AvifTmap,
     )
     .map_err(|e| whereat::at!(CodecError::InvalidInput(alloc::format!("iso21496: {e}"))))?;
 
@@ -186,8 +219,8 @@ pub(crate) fn encode_with_precomputed_gainmap(
     let mut enc = build_encoding(quality, effort, false, codec_config);
     enc = enc.with_gain_map(
         gm_av1_data,
-        gain_map.width,
-        gain_map.height,
+        gain_map_width,
+        gain_map_height,
         8, // bit depth
         iso_metadata,
     );
@@ -237,7 +270,7 @@ pub(crate) fn encode_with_precomputed_gainmap(
 }
 
 /// Extract the primary item's AV1 data from an AVIF file.
-#[cfg(all(feature = "avif-decode", feature = "jpeg-ultrahdr"))]
+#[cfg(feature = "avif-encode")]
 fn extract_av1_from_avif(avif_data: &[u8]) -> crate::error::Result<alloc::vec::Vec<u8>> {
     use crate::CodecError;
     use whereat::at;
@@ -254,7 +287,7 @@ fn extract_av1_from_avif(avif_data: &[u8]) -> crate::error::Result<alloc::vec::V
     Ok(primary.to_vec())
 }
 
-#[cfg(all(test, feature = "avif-decode", feature = "jpeg-ultrahdr"))]
+#[cfg(all(test, feature = "avif-encode"))]
 mod pulse_tests {
     use super::*;
     use alloc::{vec, vec::Vec};
@@ -278,15 +311,10 @@ mod pulse_tests {
 
     #[test]
     fn auxiliary_gain_map_observes_deadline_before_base_adaptation() {
-        for channels in [1, 3] {
-            let gain = crate::gainmap::GainMap {
-                data: vec![128; 8 * 8 * channels],
-                width: 8,
-                height: 8,
-                channels: channels as u8,
-            };
-            // Deliberately invalid base storage: a timeout must arrive from the
-            // preceding auxiliary encode, not only after it reaches the base.
+        for channels in [1usize, 3] {
+            let gm_data = vec![128u8; 8 * 8 * channels];
+            // Deliberately invalid base storage: a timeout must arrive before
+            // reaching base pixel adaptation.
             let error = encode_with_precomputed_gainmap(
                 &[],
                 8,
@@ -295,8 +323,11 @@ mod pulse_tests {
                 None,
                 None,
                 None,
-                &gain,
-                &crate::gainmap::GainMapMetadata::sdr_to_hdr_stops(2.0).unwrap(),
+                &gm_data,
+                8,
+                8,
+                channels as u8,
+                &zencodec::gainmap::GainMapMetadata::sdr_to_hdr_stops(2.0).unwrap(),
                 &zencodec::Metadata::none(),
                 None,
                 &crate::SharedPulse::new(Deadline),
@@ -304,6 +335,9 @@ mod pulse_tests {
             .unwrap_err();
             assert!(
                 matches!(
+                    error.error(),
+                    crate::CodecError::Stopped(StopReason::TimedOut)
+                ) || matches!(
                     zencodec::find_cause::<zenavif::Error>(&error),
                     Some(zenavif::Error::Cancelled(StopReason::TimedOut))
                 ),

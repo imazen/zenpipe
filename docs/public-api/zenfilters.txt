@@ -6,7 +6,7 @@
 # impls omitted; re-export duplicates annotated `[also: path]`.
 # DO NOT EDIT BY HAND — commit regenerated changes with the code.
 #
-# files: zenfilters.txt 1197 lines (supported surface) | zenfilters.features.txt 787 added (features: experimental,local-darktable,local-fixtures,local-vips,serde,srgb-compat,srgb-filters,zennode,zenquant) | zenfilters.internal.txt 77 lines (85 hidden + 0 excluded-feature)
+# files: zenfilters.txt 1197 lines (supported surface) | zenfilters.features.txt 787 added (features: experimental,local-darktable,local-fixtures,local-vips,serde,srgb-compat,srgb-filters,zennode,zenquant) | zenfilters.internal.txt 65 lines (73 hidden + 0 excluded-feature)
 
 ## summary
 #

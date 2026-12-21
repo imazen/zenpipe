@@ -10,11 +10,6 @@ use whereat::{ResultAtExt, at_crate};
 use zencodec::decode::Decode;
 use zencodec::estimate::{ComputeEnvironment, ImageCharacteristics, ResourceEstimate};
 
-/// Probe AVIF metadata without decoding pixels.
-pub(crate) fn probe(data: &[u8]) -> Result<ImageInfo> {
-    probe_with_threading(data, zencodec::ThreadingPolicy::Parallel, true)
-}
-
 pub(crate) fn probe_with_threading(
     data: &[u8],
     policy: zencodec::ThreadingPolicy,

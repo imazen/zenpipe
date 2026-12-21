@@ -15,9 +15,12 @@ fn svg_format() -> zencodec::ImageFormat {
 }
 
 /// Probe SVG metadata without rendering.
-pub(crate) fn probe(data: &[u8]) -> Result<ImageInfo> {
+pub(crate) fn probe(data: &[u8], limits: Option<&Limits>) -> Result<ImageInfo> {
     let config = zensvg::SvgDecoderConfig::new();
-    let job = config.job();
+    let mut job = config.job();
+    if let Some(lim) = limits {
+        job = job.with_limits(to_resource_limits(lim));
+    }
     job.probe(data)
         .map_err(|e| at!(CodecError::from_codec(svg_format(), e)))
 }
@@ -28,9 +31,10 @@ pub(crate) fn decode(
     limits: Option<&Limits>,
     pulse: SharedPulse,
     decode_policy: Option<zencodec::decode::DecodePolicy>,
+    orientation: zencodec::OrientationHint,
 ) -> Result<DecodeOutput> {
     let config = zensvg::SvgDecoderConfig::new();
-    let mut job = config.job();
+    let mut job = config.job().with_orientation(orientation);
     if let Some(lim) = limits {
         job = job.with_limits(to_resource_limits(lim));
     }

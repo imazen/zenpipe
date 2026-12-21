@@ -400,13 +400,16 @@ pub fn estimate_decode(
             u64::from(image.width()) * 16,
         ),
         #[cfg(feature = "pdf-decode")]
-        // PDF is a `Custom` format (`zenpdf::PDF_FORMAT` has `image_format: None`,
-        // so `ImageFormat::Custom(&PDF_FORMAT)` is what `detect_format`/
-        // `pdf_format()` actually produce) -- a bare `ImageFormat::Pdf` arm here
-        // is dead code, never matched by a real probe/decode. Match by name,
-        // mirroring the dng/raw arm below.
+        ImageFormat::Pdf => {
+            zenpdf::PdfDecoderConfig::new().estimate_decode_resources(image, compute)
+        }
+        #[cfg(feature = "pdf-decode")]
         ImageFormat::Custom(def) if def.name == "pdf" => {
             zenpdf::PdfDecoderConfig::new().estimate_decode_resources(image, compute)
+        }
+        #[cfg(feature = "raw-decode")]
+        ImageFormat::Raw => {
+            zenraw::RawDecoderConfig::new().estimate_decode_resources(image, compute)
         }
         #[cfg(feature = "raw-decode")]
         ImageFormat::Custom(def) if def.name == "dng" || def.name == "raw" => {

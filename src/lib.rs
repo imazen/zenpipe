@@ -104,7 +104,7 @@ pub mod codec;
 pub mod codec_info;
 #[cfg(feature = "imageflow-compat")]
 pub mod imageflow_compat;
-#[cfg(feature = "lossless-jpeg")]
+#[cfg(any(feature = "lossless-jpeg", feature = "lossless-jxl"))]
 pub mod lossless;
 pub mod sidecar;
 pub mod watermark;

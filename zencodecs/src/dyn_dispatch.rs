@@ -56,6 +56,10 @@ pub(crate) struct DecodeParams<'a> {
     /// When true, codecs that support gain maps will extract and attach
     /// gain map data to the `DecodeOutput` extras.
     pub extract_gain_map: bool,
+    /// Orientation handling hint forwarded to codec decode jobs.
+    pub orientation: zencodec::OrientationHint,
+    /// Gain map rendering mode forwarded to codec decode jobs.
+    pub gain_map_render: zencodec::decode::GainMapRender,
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -91,7 +95,9 @@ pub(crate) fn build_dyn_decoder_config(
         Qoi => "bitmaps-qoi" => Ok(Box::new(zenbitmaps::QoiDecoderConfig::new())),
         Tga => "bitmaps-tga" => Ok(Box::new(zenbitmaps::TgaDecoderConfig::new())),
         Hdr => "bitmaps-hdr" => Ok(Box::new(zenbitmaps::HdrDecoderConfig::new()));
-        // RAW/DNG: Custom format from zenraw
+        // RAW/DNG: built-in Raw and zenraw Custom definitions
+        #[cfg(feature = "raw-decode")]
+        ImageFormat::Raw => Ok(Box::new(build_raw_decoder(codec_config))),
         #[cfg(feature = "raw-decode")]
         ImageFormat::Custom(def) if def.name == "dng" || def.name == "raw" => {
             Ok(Box::new(build_raw_decoder(codec_config)))
@@ -103,6 +109,13 @@ pub(crate) fn build_dyn_decoder_config(
         #[cfg(feature = "svg")]
         ImageFormat::Custom(def) if def.name == "svg" => {
             Ok(Box::new(zensvg::SvgDecoderConfig::new()))
+        }
+        // PDF: built-in Pdf and zenpdf Custom definition
+        #[cfg(feature = "pdf-decode")]
+        ImageFormat::Pdf => Ok(Box::new(zenpdf::PdfDecoderConfig::new())),
+        #[cfg(feature = "pdf-decode")]
+        ImageFormat::Custom(def) if def.name == "pdf" => {
+            Ok(Box::new(zenpdf::PdfDecoderConfig::new()))
         }
         _ => Err(at!(CodecError::UnsupportedFormat(format))),
     }
@@ -120,8 +133,21 @@ pub(crate) fn dyn_push_decode(
     params: &DecodeParams<'_>,
     sink: &mut dyn zencodec::decode::DecodeRowSink,
 ) -> Result<OutputInfo> {
+    if matches!(
+        params.gain_map_render,
+        zencodec::decode::GainMapRender::ReconstructHdr { .. }
+    ) && !matches!(
+        format,
+        ImageFormat::Jpeg | ImageFormat::Heic | ImageFormat::Avif | ImageFormat::Jxl
+    ) {
+        return Err(at!(CodecError::UnsupportedOperation {
+            format,
+            detail: "HDR reconstruction (GainMapRender::ReconstructHdr) is not \
+                     supported for this format",
+        }));
+    }
     // For codecs that return plain errors (zenjpeg, zenbitmaps). Only expanded by
-    // the jpeg/bitmaps/raw/svg arms, so it is unused in feature sets without them.
+    // the jpeg/bitmaps/raw/svg/pdf arms, so it is unused in feature sets without them.
     #[allow(unused_macros)]
     macro_rules! push_dec {
         ($config:expr) => {{
@@ -131,6 +157,8 @@ pub(crate) fn dyn_push_decode(
                 job = job.with_limits(to_resource_limits(lim));
             }
             job = job.with_pulse(params.pulse.clone());
+            job = job.with_orientation(params.orientation);
+            job = job.with_gain_map_render(params.gain_map_render);
             if let Some(dp) = params.decode_policy {
                 // Refuse a policy the codec cannot enforce instead of ignoring it.
                 job.try_set_policy(dp)
@@ -154,6 +182,8 @@ pub(crate) fn dyn_push_decode(
                 job = job.with_limits(to_resource_limits(lim));
             }
             job = job.with_pulse(params.pulse.clone());
+            job = job.with_orientation(params.orientation);
+            job = job.with_gain_map_render(params.gain_map_render);
             if let Some(dp) = params.decode_policy {
                 // Refuse a policy the codec cannot enforce instead of ignoring it.
                 job.try_set_policy(dp)
@@ -240,7 +270,9 @@ pub(crate) fn dyn_push_decode(
         #[cfg(not(feature = "bitmaps-hdr"))]
         ImageFormat::Hdr => Err(at!(CodecError::UnsupportedFormat(format))),
 
-        // RAW/DNG: Custom format from zenraw
+        // RAW/DNG: built-in Raw and zenraw Custom definitions
+        #[cfg(feature = "raw-decode")]
+        ImageFormat::Raw => push_dec!(build_raw_decoder(params.codec_config)),
         #[cfg(feature = "raw-decode")]
         ImageFormat::Custom(def) if def.name == "dng" || def.name == "raw" => {
             push_dec!(build_raw_decoder(params.codec_config))
@@ -256,6 +288,14 @@ pub(crate) fn dyn_push_decode(
         #[cfg(feature = "svg")]
         ImageFormat::Custom(def) if def.name == "svg" => {
             push_dec!(zensvg::SvgDecoderConfig::new())
+        }
+
+        // PDF: built-in Pdf and zenpdf Custom definition
+        #[cfg(feature = "pdf-decode")]
+        ImageFormat::Pdf => push_dec!(zenpdf::PdfDecoderConfig::new()),
+        #[cfg(feature = "pdf-decode")]
+        ImageFormat::Custom(def) if def.name == "pdf" => {
+            push_dec!(zenpdf::PdfDecoderConfig::new())
         }
 
         _ => Err(at!(CodecError::UnsupportedFormat(format))),
@@ -277,6 +317,7 @@ pub(crate) fn dyn_animation_frame_decoder(
     let config = build_dyn_decoder_config(format, params.codec_config, params.limits)?;
     let mut job = config.dyn_job();
     job.set_pulse(params.pulse.clone());
+    job.set_orientation(params.orientation);
     if let Some(lim) = params.limits {
         job.set_limits(to_resource_limits(lim));
     }
@@ -538,6 +579,8 @@ pub(crate) fn dyn_streaming_decoder(
                 job = job.with_limits(to_resource_limits(lim));
             }
             job = job.with_pulse(params.pulse.clone());
+            job = job.with_orientation(params.orientation);
+            job = job.with_gain_map_render(params.gain_map_render);
             if let Some(dp) = params.decode_policy {
                 // Refuse a policy the codec cannot enforce instead of ignoring it.
                 job.try_set_policy(dp)
@@ -582,6 +625,8 @@ pub(crate) fn dyn_streaming_decoder(
                 job = job.with_limits(to_resource_limits(lim));
             }
             job = job.with_pulse(params.pulse.clone());
+            job = job.with_orientation(params.orientation);
+            job = job.with_gain_map_render(params.gain_map_render);
             if let Some(dp) = params.decode_policy {
                 // Refuse a policy the codec cannot enforce instead of ignoring it.
                 job.try_set_policy(dp)
@@ -602,6 +647,8 @@ pub(crate) fn dyn_streaming_decoder(
                 job = job.with_limits(to_resource_limits(lim));
             }
             job = job.with_pulse(params.pulse.clone());
+            job = job.with_orientation(params.orientation);
+            job = job.with_gain_map_render(params.gain_map_render);
             if let Some(dp) = params.decode_policy {
                 // Refuse a policy the codec cannot enforce instead of ignoring it.
                 job.try_set_policy(dp)
@@ -838,6 +885,8 @@ pub(crate) fn decoder_id_for_format(format: ImageFormat) -> CodecId {
         ImageFormat::Farbfeld => CodecId::FarbfeldDecode,
         ImageFormat::Tiff => CodecId::TiffDecode,
         #[cfg(feature = "raw-decode")]
+        ImageFormat::Raw => CodecId::ZenrawDecode,
+        #[cfg(feature = "raw-decode")]
         ImageFormat::Custom(def) if def.name == "dng" || def.name == "raw" => CodecId::ZenrawDecode,
         #[cfg(feature = "svg")]
         ImageFormat::Custom(def) if def.name == "svg" => CodecId::ZensvgDecode,
@@ -886,8 +935,7 @@ fn inventory_decoder_config(
     limits: Option<&Limits>,
 ) -> Result<Box<dyn DynDecoderConfig>> {
     #[cfg(feature = "pdf-decode")]
-    if let ImageFormat::Custom(def) = format
-        && def.name == "pdf"
+    if format == ImageFormat::Pdf || matches!(format, ImageFormat::Custom(def) if def.name == "pdf")
     {
         return Ok(Box::new(zenpdf::PdfDecoderConfig::new()));
     }
@@ -922,6 +970,8 @@ mod animation_input_tests {
             preferred: &[],
             decode_policy: None,
             extract_gain_map: false,
+            orientation: zencodec::OrientationHint::Preserve,
+            gain_map_render: zencodec::decode::GainMapRender::BaseOnly,
         };
         let must_not_copy = |_: &[u8], _: &SharedPulse| panic!("refused input reached the copy");
         let error = own_animation_input(ImageFormat::Jxl, &params, must_not_copy).unwrap_err();

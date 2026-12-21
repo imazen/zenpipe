@@ -112,7 +112,13 @@ pub(crate) struct EncodeParams<'a> {
 /// Only the precomputed gain-map path uses it: that path encodes the caller's
 /// pixels and gain map unrotated. Ordinary encodes bake orientation into the
 /// pixels instead (`crate::orient_fit`).
-#[cfg(any(test, feature = "jpeg-ultrahdr", feature = "checked-transcode"))]
+#[cfg(any(
+    test,
+    feature = "jpeg-ultrahdr",
+    feature = "avif-encode",
+    all(feature = "jxl-encode", feature = "jxl-decode"),
+    feature = "checked-transcode"
+))]
 #[allow(deprecated)] // Preserve the existing serializer on this compatibility path.
 pub(crate) fn fold_orientation_into_exif(meta: Metadata, format: ImageFormat) -> Metadata {
     use zenmeta::exif::{Exif, TextEncoding};
@@ -154,7 +160,14 @@ pub(crate) type EncodeFn<'a> = Box<dyn FnOnce(PixelView<'_>) -> Result<EncodeOut
 pub(crate) struct BuiltEncoder<'a> {
     pub encoder: EncodeFn<'a>,
     /// Read only by the gain-map encodes; the closure negotiates its own.
-    #[cfg_attr(not(feature = "jpeg-ultrahdr"), allow(dead_code))]
+    #[cfg_attr(
+        not(any(
+            feature = "jpeg-ultrahdr",
+            feature = "avif-encode",
+            all(feature = "jxl-encode", feature = "jxl-decode")
+        )),
+        allow(dead_code)
+    )]
     pub supported: &'static [PixelFormat],
 }
 

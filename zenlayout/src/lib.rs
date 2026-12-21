@@ -27,6 +27,7 @@ pub mod plan;
 pub mod smart_crop;
 #[cfg(feature = "svg")]
 pub mod svg;
+pub mod watermark;
 // #[cfg(feature = "zennode")]
 // pub mod zennode_defs;
 

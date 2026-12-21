@@ -9,10 +9,12 @@ use whereat::at;
 use zencodec::decode::{Decode as _, DecodeJob as _, DecoderConfig as _};
 
 /// Probe BMP metadata without decoding pixels.
-pub(crate) fn probe(data: &[u8]) -> Result<ImageInfo> {
-    zenbitmaps::BmpDecoderConfig::new()
-        .job()
-        .probe(data)
+pub(crate) fn probe(data: &[u8], limits: Option<&Limits>) -> Result<ImageInfo> {
+    let mut job = zenbitmaps::BmpDecoderConfig::new().job();
+    if let Some(lim) = limits {
+        job = job.with_limits(to_resource_limits(lim));
+    }
+    job.probe(data)
         .map_err(|e| at!(CodecError::from_codec(ImageFormat::Bmp, e)))
 }
 
@@ -22,9 +24,10 @@ pub(crate) fn decode(
     limits: Option<&Limits>,
     pulse: SharedPulse,
     decode_policy: Option<zencodec::decode::DecodePolicy>,
+    orientation: zencodec::OrientationHint,
 ) -> Result<DecodeOutput> {
     let dec = zenbitmaps::BmpDecoderConfig::new();
-    let mut job = dec.job();
+    let mut job = dec.job().with_orientation(orientation);
     if let Some(lim) = limits {
         job = job.with_limits(to_resource_limits(lim));
     }

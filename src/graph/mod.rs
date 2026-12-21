@@ -342,14 +342,20 @@ fn finish_resize_bracket(
 /// Wrap `upstream` in a streaming [`crate::sources::ResizeSource`] using the
 /// full `zenpixels 0.6` format-negotiation bracket (zero-copy matrix+TRC ICC
 /// relabel, BT.2020 linear F32 CMS bracket for LUT ICC, or minimal widening).
-#[cfg(feature = "std")]
+#[cfg_attr(not(feature = "zennode"), allow(dead_code))]
 pub(crate) fn wrap_streaming_resize(
     upstream: Box<dyn Source>,
     mut config: zenresize::ResizeConfig,
     strip_height: u32,
 ) -> crate::PipeResult<Box<dyn Source>> {
+    #[cfg(feature = "std")]
     let tracer = crate::trace::Tracer::inactive();
-    let (negotiated, bracket) = negotiate_resize_format(upstream, "Resize", &tracer)?;
+    let (negotiated, bracket) = negotiate_resize_format(
+        upstream,
+        "Resize",
+        #[cfg(feature = "std")]
+        &tracer,
+    )?;
     let fmt = negotiated.format();
     config.in_width = negotiated.width();
     config.in_height = negotiated.height();
@@ -360,7 +366,12 @@ pub(crate) fn wrap_streaming_resize(
         &config,
         strip_height,
     )?);
-    finish_resize_bracket(resized, bracket, &tracer)
+    finish_resize_bracket(
+        resized,
+        bracket,
+        #[cfg(feature = "std")]
+        &tracer,
+    )
 }
 
 /// Linear RGBA F32 working format preserving upstream's RGB primaries and diffuse white.
