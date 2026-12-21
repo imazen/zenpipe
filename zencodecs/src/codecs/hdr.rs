@@ -8,10 +8,12 @@ use crate::{CodecError, DecodeOutput, ImageFormat, ImageInfo, Limits, SharedPuls
 use whereat::at;
 use zencodec::decode::{Decode as _, DecodeJob as _, DecoderConfig as _};
 
-pub(crate) fn probe(data: &[u8]) -> Result<ImageInfo> {
-    zenbitmaps::HdrDecoderConfig::new()
-        .job()
-        .probe(data)
+pub(crate) fn probe(data: &[u8], limits: Option<&Limits>) -> Result<ImageInfo> {
+    let mut job = zenbitmaps::HdrDecoderConfig::new().job();
+    if let Some(lim) = limits {
+        job = job.with_limits(to_resource_limits(lim));
+    }
+    job.probe(data)
         .map_err(|e| at!(CodecError::from_codec(ImageFormat::Hdr, e)))
 }
 
@@ -20,9 +22,10 @@ pub(crate) fn decode(
     limits: Option<&Limits>,
     pulse: SharedPulse,
     decode_policy: Option<zencodec::decode::DecodePolicy>,
+    orientation: zencodec::OrientationHint,
 ) -> Result<DecodeOutput> {
     let dec = zenbitmaps::HdrDecoderConfig::new();
-    let mut job = dec.job();
+    let mut job = dec.job().with_orientation(orientation);
     if let Some(lim) = limits {
         job = job.with_limits(to_resource_limits(lim));
     }

@@ -597,3 +597,126 @@ fn auto_format_rgba8_to_linear_direct() {
         assert_eq!(px[3], 180); // alpha preserved exactly
     }
 }
+
+#[test]
+fn layout_composite_preserves_hdr_above_one() {
+    use zenlayout::{Constraint, ConstraintMode, DecoderOffer, DecoderRequest, Orientation, Size};
+
+    let request = DecoderRequest::new(Size::new(4, 4), Orientation::Identity);
+    let offer = DecoderOffer::full_decode(8, 8);
+    let (ideal, _req) = zenlayout::Pipeline::new(8, 8)
+        .constrain(Constraint::new(ConstraintMode::Distort, 4, 4))
+        .plan()
+        .unwrap();
+    let plan = ideal.finalize(&request, &offer);
+
+    let mut g = PipelineGraph::new();
+    let fg_src = g.add_node(NodeOp::Source);
+    let bg_src = g.add_node(NodeOp::Source);
+    let layout_comp = g.add_node(NodeOp::LayoutComposite {
+        plan,
+        filter: zenresize::Filter::Robidoux,
+    });
+    let out = g.add_node(NodeOp::Output);
+    g.add_edge(fg_src, layout_comp, EdgeKind::Input);
+    g.add_edge(bg_src, layout_comp, EdgeKind::Canvas);
+    g.add_edge(layout_comp, out, EdgeKind::Input);
+
+    // Opaque HDR foreground (r = 4.0 linear > 1.0 SDR white).
+    let fg_pixels: Vec<f32> = [4.0f32, 0.25, 0.0, 1.0].repeat(8 * 8);
+    let fg: Box<dyn Source> = Box::new(zenpipe::sources::MaterializedSource::from_data(
+        bytemuck::cast_slice(&fg_pixels).to_vec(),
+        8,
+        8,
+        format::RGBAF32_LINEAR_PREMUL,
+    ));
+    let bg = solid_source(4, 4, [0, 0, 255, 255]);
+
+    let mut sources = HashMap::new();
+    sources.insert(fg_src, fg);
+    sources.insert(bg_src, bg);
+
+    let mut pipeline = g.compile(sources).unwrap();
+    assert_eq!(pipeline.format(), format::RGBAF32_LINEAR_PREMUL);
+    let data = drain(pipeline.as_mut());
+    let f32_data: &[f32] = bytemuck::cast_slice(&data);
+    for px in f32_data.as_chunks::<4>().0.iter() {
+        assert!(
+            px[0] > 3.5,
+            "HDR R channel (4.0) must not be clamped to 1.0 through LayoutComposite, got {}",
+            px[0]
+        );
+    }
+}
+
+#[test]
+fn add_alpha_preserves_hdr_f32_and_u16_wide_gamut() {
+    // 1. HDR linear f32 RGB -> must stay f32 linear RGBA, preserving r = 4.0.
+    let mut g = PipelineGraph::new();
+    let src = g.add_node(NodeOp::Source);
+    let add = g.add_node(NodeOp::AddAlpha);
+    let out = g.add_node(NodeOp::Output);
+    g.add_edge(src, add, EdgeKind::Input);
+    g.add_edge(add, out, EdgeKind::Input);
+
+    let hdr_fmt = PixelFormat::RGBF32_LINEAR
+        .with_primaries(zenpixels::Primaries::DisplayP3)
+        .unwrap();
+    let rgb_f32: Vec<f32> = [4.0f32, 0.5, 0.25].repeat(4 * 2);
+    let mut sources = HashMap::new();
+    sources.insert(
+        src,
+        Box::new(zenpipe::sources::MaterializedSource::from_data(
+            bytemuck::cast_slice(&rgb_f32).to_vec(),
+            4,
+            2,
+            hdr_fmt,
+        )) as Box<dyn Source>,
+    );
+    let mut pipeline = g.compile(sources).unwrap();
+    assert_eq!(
+        pipeline.format().layout().sample(),
+        zenpixels::SampleType::F32
+    );
+    assert_eq!(
+        pipeline.format().primaries(),
+        Some(zenpixels::Primaries::DisplayP3)
+    );
+    let data = drain(pipeline.as_mut());
+    let f32_data: &[f32] = bytemuck::cast_slice(&data);
+    for px in f32_data.as_chunks::<4>().0.iter() {
+        assert!((px[0] - 4.0).abs() < 1e-4, "HDR R={}", px[0]);
+        assert!((px[3] - 1.0).abs() < 1e-4, "opaque A={}", px[3]);
+    }
+
+    // 2. U16 BT.2020 PQ RGB -> must stay U16 BT.2020 PQ RGBA.
+    let mut g2 = PipelineGraph::new();
+    let src2 = g2.add_node(NodeOp::Source);
+    let add2 = g2.add_node(NodeOp::AddAlpha);
+    let out2 = g2.add_node(NodeOp::Output);
+    g2.add_edge(src2, add2, EdgeKind::Input);
+    g2.add_edge(add2, out2, EdgeKind::Input);
+
+    let pq_fmt = PixelFormat::RGB16_BT2100_PQ;
+    let rgb_u16: Vec<u16> = [40000u16, 20000, 10000].repeat(4 * 2);
+    let mut sources2 = HashMap::new();
+    sources2.insert(
+        src2,
+        Box::new(zenpipe::sources::MaterializedSource::from_data(
+            bytemuck::cast_slice(&rgb_u16).to_vec(),
+            4,
+            2,
+            pq_fmt,
+        )) as Box<dyn Source>,
+    );
+    let pipeline2 = g2.compile(sources2).unwrap();
+    assert_eq!(
+        pipeline2.format().layout().sample(),
+        zenpixels::SampleType::U16
+    );
+    assert_eq!(
+        pipeline2.format().primaries(),
+        Some(zenpixels::Primaries::Bt2020)
+    );
+    assert_eq!(pipeline2.format().transfer(), Some(zenpixels::Transfer::Pq));
+}

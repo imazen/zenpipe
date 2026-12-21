@@ -9,56 +9,38 @@
 
 ## summary
 #
-#   inherent methods                           30
-#   trait roster entries (type × trait)        25
+#   inherent methods                           18
+#   trait roster entries (type × trait)        23
 #
 # per-module pub lines:
-#   bridge                            1
-#   canonical                         9
-#   graph                             1
+#   canonical                         6
 #   io                                4
-#   job                               3
-#   ops                               1
-#   orchestrate                       1
 #   sources                           2
 #   tiles                             3
-#   trace                             4
-#   watermark                         1
+#   trace                             3
 
-## items (30 lines)
+## items (18 lines)
 
-pub fn bridge::ordering::OptimizationLevel::assert_fields_are_eq(&self)
-pub fn canonical::graph::BlendKind::assert_fields_are_eq(&self)
-pub fn canonical::graph::ColorIngestMode::assert_fields_are_eq(&self)
 pub fn canonical::graph::ColorIngestOp::assert_fields_are_eq(&self)
 pub fn canonical::graph::ColorSpaceOp::assert_fields_are_eq(&self)
 pub fn canonical::graph::DecodeNodeOp::assert_fields_are_eq(&self)
 pub fn canonical::graph::GraphError::assert_fields_are_eq(&self)
 pub fn canonical::graph::ImageId::assert_fields_are_eq(&self)
-pub fn canonical::graph::ResizeKernel::assert_fields_are_eq(&self)
 pub fn canonical::graph::SlotName::assert_fields_are_eq(&self)
-pub fn graph::EdgeKind::assert_fields_are_eq(&self)
 pub fn io::DecodeStats::assert_fields_are_eq(&self)
 pub fn io::Refusal::assert_fields_are_eq(&self)
 pub fn io::RowStats::assert_fields_are_eq(&self)
 pub fn io::tokio_bridge::Delivered::assert_fields_are_eq(&self)
-pub fn job::CmsMode::assert_fields_are_eq(&self)
-pub fn job::DefaultsPreset::assert_fields_are_eq(&self)
-pub fn job::GainMapMode::assert_fields_are_eq(&self)
-pub fn ops::MatteBlend::assert_fields_are_eq(&self)
-pub fn orchestrate::OrientationMode::assert_fields_are_eq(&self)
 pub fn sources::CanvasFill::assert_fields_are_eq(&self)
 pub fn sources::OrientationCost::assert_fields_are_eq(&self)
 pub fn tiles::LevelInfo::assert_fields_are_eq(&self)
 pub fn tiles::PyramidGeometry::assert_fields_are_eq(&self)
 pub fn tiles::TilePyramidConfig::assert_fields_are_eq(&self)
-pub fn trace::ExecutionPhase::assert_fields_are_eq(&self)
 pub fn trace::MemorySnapshot::assert_fields_are_eq(&self)
 pub fn trace::SlowestStrip::assert_fields_are_eq(&self)
 pub fn trace::StripEvent::assert_fields_are_eq(&self)
-pub fn watermark::WatermarkPlacement::assert_fields_are_eq(&self)
 
-## trait impls (25 types)
+## trait impls (23 types)
 
 animation::FrameInfo: TrivialClone
 bridge::ordering::OptimizationLevel: TrivialClone
@@ -83,5 +65,3 @@ tiles::LevelInfo: TrivialClone
 tiles::PyramidGeometry: TrivialClone
 tiles::TilePyramidConfig: TrivialClone
 trace::ExecutionPhase: TrivialClone
-watermark::FitMode: TrivialClone
-watermark::Gravity: TrivialClone

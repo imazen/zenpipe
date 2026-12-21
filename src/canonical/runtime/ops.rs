@@ -1,4 +1,5 @@
 use super::*;
+use alloc::boxed::Box;
 
 pub(super) fn map_frames<'io, F>(
     val: &NodeValue<'io>,

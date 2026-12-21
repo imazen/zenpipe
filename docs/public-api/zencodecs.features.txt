@@ -13,7 +13,7 @@
 #   pub types (struct/enum/trait/alias)        14
 #   pub consts/statics                          1
 #   free functions                              8
-#   inherent methods                           67
+#   inherent methods                           68
 #   struct fields                              35
 #   enum variants                              45
 #   re-exports                                114
@@ -22,7 +22,7 @@
 #   auto-trait exceptions                       5
 #
 # per-module pub lines:
-#   (root)                           75
+#   (root)                           76
 #   checked_transcode                69
 #   config                          110
 #   gainmap                          16
@@ -30,7 +30,7 @@
 #   tonemap_agx                       7
 #   transcode                         3
 
-## items (295 lines)
+## items (296 lines)
 
 pub use BmpDecodeJob
 pub use BmpDecoderConfig
@@ -78,7 +78,7 @@ pub struct checked_transcode::publication::PublicationError
 pub fn checked_transcode::publication::PublicationError::emitted(&self) -> usize
 pub fn checked_transcode::publication::PublicationError::report(&self) -> &zencodec::operation::policy::OperationReport
 pub struct checked_transcode::publication::VerifiedOutput
-pub fn checked_transcode::publication::VerifiedOutput::write_to<W: std::io::Write>(self, &mut W, core::option::Option<&dyn how_far::pulse::Pulse>) -> core::result::Result<zencodec::operation::Outcome<usize>, whereat::at::At<checked_transcode::publication::PublicationError>>
+pub fn checked_transcode::publication::VerifiedOutput::write_to<W: core::io::write::Write>(self, &mut W, core::option::Option<&dyn how_far::pulse::Pulse>) -> core::result::Result<zencodec::operation::Outcome<usize>, whereat::at::At<checked_transcode::publication::PublicationError>>
 #[non_exhaustive] pub enum checked_transcode::Refusal
 pub checked_transcode::Refusal::AlphaRetention
 pub checked_transcode::Refusal::AuxiliaryContent
@@ -129,7 +129,7 @@ pub fn checked_transcode::TranscodeRequest::transcode(&self, &zencodec::set::Cod
 pub fn checked_transcode::TranscodeRequest::transcode_from_read_at<S: zencodec::source::ReadAt + ?core::marker::Sized>(&self, &zencodec::set::CodecSet, &mut S) -> core::result::Result<zencodec::operation::Outcome<zencodec::output::EncodeOutput>, whereat::at::At<checked_transcode::Error>>
 pub fn checked_transcode::TranscodeRequest::transcode_from_read_at_with<S, R>(&self, &zencodec::set::CodecSet, &mut S, &mut R) -> core::result::Result<zencodec::operation::Outcome<zencodec::output::EncodeOutput>, whereat::at::At<checked_transcode::Error>> where S: zencodec::source::ReadAt + ?core::marker::Sized, R: zencodec::operation::binding::OperationPolicy + ?core::marker::Sized
 pub fn checked_transcode::TranscodeRequest::transcode_with<R: zencodec::operation::binding::OperationPolicy + ?core::marker::Sized>(&self, &zencodec::set::CodecSet, &[u8], &mut R) -> core::result::Result<zencodec::operation::Outcome<zencodec::output::EncodeOutput>, whereat::at::At<checked_transcode::Error>>
-pub fn checked_transcode::TranscodeRequest::with_cms(self, alloc::sync::Arc<dyn zenpixels_convert::cms::CmsBackend>) -> Self
+pub fn checked_transcode::TranscodeRequest::with_cms(self, alloc::rcs::arc::Arc<dyn zenpixels_convert::cms::CmsBackend>) -> Self
 pub fn checked_transcode::TranscodeRequest::with_decode(self, zencodec::operation::DecodeOptions) -> Self
 pub fn checked_transcode::TranscodeRequest::with_encode_policy(self, zencodec::policy::EncodePolicy) -> Self
 pub fn checked_transcode::TranscodeRequest::with_fidelity(self, zencodec::fidelity::Fidelity) -> Self
@@ -290,7 +290,7 @@ pub tonemap_agx::AnchoredAgxCustom::diffuse_white: zenpixels::hdr::DiffuseWhite
 pub tonemap_agx::AnchoredAgxCustom::look: engine::AgxCustomLook
 pub const fn tonemap_agx::AnchoredAgxCustom::new(engine::AgxCustomLook, zenpixels::hdr::DiffuseWhite) -> Self
 pub fn tonemap_agx::build_hdr_to_sdr_row_plan(&zenpixels::color::PixelFormat, &engine::ToneMap, core::option::Option<zenpixels::hdr::Nits>, &zenpixels_convert::cms::ColorServices) -> engine::EngineResult<(zenpixels::color::PixelFormat, zenpixels_convert::plan::RowPlan)>
-pub fn tonemap_agx::build_tone_mapper(&engine::ToneMap) -> alloc::sync::Arc<dyn zenpixels_convert::tonemap::tone_mapper::ToneMapper>
+pub fn tonemap_agx::build_tone_mapper(&engine::ToneMap) -> alloc::rcs::arc::Arc<dyn zenpixels_convert::tonemap::tone_mapper::ToneMapper>
 pub fn tonemap_agx::render_view_with_tonemap(zenpixels::pixel::view::PixelView<'_>, &engine::ToneMap, &zenpixels_convert::cms::ColorServices) -> engine::EngineResult<zenpixels::pixel::buf::PixelBuf>
 pub fn tonemap_agx::sample_response_curve(&engine::ToneMap) -> alloc::vec::Vec<[f32; 13]>
 pub transcode::TranscodeOptions::tone_map: core::option::Option<ToneMapPolicy>
@@ -320,6 +320,7 @@ pub fn EncodeRequest<'a>::encode_ultrahdr_rgb_f32(self, imgref::ImgRef<'_, rgb::
 pub fn EncodeRequest<'a>::encode_ultrahdr_rgba_f32(self, imgref::ImgRef<'_, rgb::formats::rgba::Rgba<f32>>) -> Result<zencodec::output::EncodeOutput>
 pub fn EncodeRequest<'a>::with_gain_map(self, gainmap::GainMapSource<'a>) -> Self
 pub fn EncodeRequest<'a>::with_gainmap_quality(self, f32) -> Self
+pub fn EncodeRequest<'a>::with_precomputed_gain_map(self, &'a [u8], u32, u32, u8, &'a zenpixels::color::GainMapMetadata) -> Self
 pub fn EncodeRequest<'a>::with_tone_map_peak(self, ToneMapPeak) -> Self
 pub fn EncodeRequest<'a>::with_tone_map_policy(self, ToneMapPolicy) -> Self
 pub TranscodeOptions::tone_map: core::option::Option<ToneMapPolicy>

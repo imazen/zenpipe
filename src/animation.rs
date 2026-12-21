@@ -205,14 +205,20 @@ impl FrameSource {
                 self.format = fmt;
                 self.strip_height = 16.min(h);
 
-                // Copy frame data into our buffer.
+                // Copy frame data into our buffer. Decoders may yield tightly
+                // packed rows (shorter than SIMD-aligned stride on odd widths),
+                // so copy only the valid row bytes and zero any trailing padding.
                 let total = self.stride * h as usize;
                 self.data.resize(total, 0);
                 for r in 0..h {
                     let src_row = pixels.row(r);
                     let dst_start = r as usize * self.stride;
-                    self.data[dst_start..dst_start + self.stride]
-                        .copy_from_slice(&src_row[..self.stride]);
+                    let row_bytes = src_row.len().min(self.stride);
+                    self.data[dst_start..dst_start + row_bytes]
+                        .copy_from_slice(&src_row[..row_bytes]);
+                    if row_bytes < self.stride {
+                        self.data[dst_start + row_bytes..dst_start + self.stride].fill(0);
+                    }
                 }
 
                 self.y = 0;
@@ -425,7 +431,11 @@ impl crate::Sink for FrameSink {
             }
             let src_row = strip.row(r);
             let dst_start = self.rows_accumulated as usize * stride;
-            self.frame_buf[dst_start..dst_start + stride].copy_from_slice(&src_row[..stride]);
+            let row_bytes = src_row.len().min(stride);
+            self.frame_buf[dst_start..dst_start + row_bytes].copy_from_slice(&src_row[..row_bytes]);
+            if row_bytes < stride {
+                self.frame_buf[dst_start + row_bytes..dst_start + stride].fill(0);
+            }
             self.rows_accumulated += 1;
         }
         Ok(())
@@ -610,4 +620,99 @@ fn check_pulse(pulse: Option<&dyn zencodec::Pulse>) -> crate::PipeResult<()> {
         .unwrap_or(&zencodec::NoPulse)
         .check()
         .map_err(|r| at!(PipeError::Stopped(r)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use zencodec::decode::{AnimationFrame, OwnedAnimationFrame};
+    use zenpixels::PixelBuf;
+
+    struct TightFrameDecoder {
+        info: zencodec::ImageInfo,
+        frames: Vec<(PixelBuf, u32)>,
+        index: usize,
+    }
+
+    impl DynAnimationFrameDecoder for TightFrameDecoder {
+        fn as_any(&self) -> &dyn core::any::Any {
+            self
+        }
+        fn as_any_mut(&mut self) -> &mut dyn core::any::Any {
+            self
+        }
+        fn into_any(self: Box<Self>) -> Box<dyn core::any::Any> {
+            self
+        }
+        fn info(&self) -> &zencodec::ImageInfo {
+            &self.info
+        }
+        fn frame_count(&self) -> Option<u32> {
+            Some(self.frames.len() as u32)
+        }
+        fn loop_count(&self) -> Option<u32> {
+            Some(0)
+        }
+        fn render_next_frame(
+            &mut self,
+            _pulse: Option<&dyn zencodec::Pulse>,
+        ) -> Result<Option<AnimationFrame<'_>>, zencodec::decode::BoxedError> {
+            Ok(None)
+        }
+        fn render_next_frame_owned(
+            &mut self,
+            _pulse: Option<&dyn zencodec::Pulse>,
+        ) -> Result<Option<OwnedAnimationFrame>, zencodec::decode::BoxedError> {
+            if self.index >= self.frames.len() {
+                return Ok(None);
+            }
+            let idx = self.index as u32;
+            self.index += 1;
+            let (buf, dur) = self.frames[idx as usize].clone();
+            Ok(Some(OwnedAnimationFrame::new(buf, dur, idx)))
+        }
+        fn render_next_frame_to_sink(
+            &mut self,
+            _pulse: Option<&dyn zencodec::Pulse>,
+            _sink: &mut dyn zencodec::decode::DecodeRowSink,
+        ) -> Result<Option<zencodec::decode::OutputInfo>, zencodec::decode::BoxedError> {
+            Ok(None)
+        }
+    }
+
+    #[test]
+    fn frame_source_handles_odd_width_tight_rows_without_panicking() {
+        let formats = [
+            PixelFormat::RGB8_SRGB,
+            PixelFormat::RGB16_SRGB,
+            PixelFormat::GRAY8_SRGB,
+        ];
+        for fmt in formats {
+            let (w, h) = (19u32, 23u32);
+            let bpp = fmt.layout().bytes_per_pixel();
+            let row_bytes = w as usize * bpp;
+            let mut bytes = vec![0u8; row_bytes * h as usize];
+            for (i, b) in bytes.iter_mut().enumerate() {
+                *b = ((i * 31 + 7) % 251) as u8;
+            }
+            let buf = PixelBuf::from_bytes(bytes.clone(), w, h, fmt.clone()).unwrap();
+            let info = zencodec::ImageInfo::new(w, h, zencodec::ImageFormat::Gif);
+            let dec = TightFrameDecoder {
+                info,
+                frames: vec![(buf, 40)],
+                index: 0,
+            };
+            let mut src = FrameSource::new(Box::new(dec)).unwrap();
+            assert_eq!(src.width(), w);
+            assert_eq!(src.height(), h);
+            assert_eq!(src.format(), fmt);
+            let mut collected = Vec::new();
+            while let Some(strip) = src.next().unwrap() {
+                for r in 0..strip.height() {
+                    collected.extend_from_slice(&strip.row(r)[..row_bytes]);
+                }
+            }
+            assert_eq!(collected, bytes, "pixel mismatch for {fmt:?}");
+        }
+    }
 }

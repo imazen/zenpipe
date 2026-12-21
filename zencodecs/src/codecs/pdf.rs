@@ -29,8 +29,11 @@ fn map_err(e: impl core::error::Error + Send + Sync + 'static) -> whereat::At<Co
 }
 
 /// Probe PDF metadata (page-0 dimensions + page count) without rendering.
-pub(crate) fn probe(data: &[u8]) -> Result<ImageInfo> {
-    let job = zenpdf::PdfDecoderConfig::new().job();
+pub(crate) fn probe(data: &[u8], limits: Option<&Limits>) -> Result<ImageInfo> {
+    let mut job = zenpdf::PdfDecoderConfig::new().job();
+    if let Some(lim) = limits {
+        job = job.with_limits(to_resource_limits(lim));
+    }
     job.probe(data).map_err(map_err)
 }
 
@@ -40,8 +43,11 @@ pub(crate) fn decode(
     limits: Option<&Limits>,
     pulse: SharedPulse,
     decode_policy: Option<zencodec::decode::DecodePolicy>,
+    orientation: zencodec::OrientationHint,
 ) -> Result<DecodeOutput> {
-    let mut job = zenpdf::PdfDecoderConfig::new().job();
+    let mut job = zenpdf::PdfDecoderConfig::new()
+        .job()
+        .with_orientation(orientation);
     if let Some(lim) = limits {
         job = job.with_limits(to_resource_limits(lim));
     }

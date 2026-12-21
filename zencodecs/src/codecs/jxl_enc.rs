@@ -52,12 +52,9 @@ pub(crate) fn build_streaming(params: EncodeParams<'_>) -> crate::error::Result<
 /// The gain map image is encoded as a bare JXL codestream (lossless), then
 /// wrapped in a [`GainMapBundle`](zenjxl::GainMapBundle) with serialized
 /// ISO 21496-1 metadata. The bundle is attached to the encoder config so the
-/// output JXL file contains a `jhgm` container box.
-#[cfg(all(
-    feature = "jxl-encode",
-    feature = "jxl-decode",
-    feature = "jpeg-ultrahdr"
-))]
+/// output JXL file contains a `jhgm` container box. Uses `zenmeta::gainmap`
+/// directly so this works without `jpeg-ultrahdr`.
+#[cfg(all(feature = "jxl-encode", feature = "jxl-decode"))]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn encode_with_precomputed_gainmap(
     pixel_data: &[u8],
@@ -67,55 +64,88 @@ pub(crate) fn encode_with_precomputed_gainmap(
     quality: Option<f32>,
     effort: Option<u32>,
     codec_config: Option<&CodecConfig>,
-    gain_map: &crate::gainmap::GainMap,
-    metadata: &crate::gainmap::GainMapMetadata,
+    gain_map_data: &[u8],
+    gain_map_width: u32,
+    gain_map_height: u32,
+    gain_map_channels: u8,
+    metadata: &zencodec::gainmap::GainMapMetadata,
     source_metadata: &zencodec::Metadata,
+    limits: Option<&crate::Limits>,
     pulse: &crate::SharedPulse,
 ) -> crate::error::Result<crate::encode::EncodeOutput> {
+    use enough::Stop as _;
     use imgref::{Img, ImgExt as _};
     use rgb::{Gray, Rgb};
     use whereat::at;
     use zencodec::ImageFormat;
     use zenjxl::GainMapBundle;
 
-    let _ = pulse; // JXL encoder doesn't support cancellation yet
+    pulse
+        .check()
+        .map_err(|r| at!(crate::CodecError::Stopped(r)))?;
+    if let Some(lim) = limits {
+        lim.check_dimensions(width, height)
+            .map_err(|e| at!(crate::CodecError::LimitExceeded(alloc::format!("{e}"))))?;
+        lim.check_dimensions(gain_map_width, gain_map_height)
+            .map_err(|e| at!(crate::CodecError::LimitExceeded(alloc::format!("{e}"))))?;
+    }
+    let expected_gm_bytes = (gain_map_width as usize)
+        .checked_mul(gain_map_height as usize)
+        .and_then(|n| n.checked_mul(gain_map_channels as usize))
+        .ok_or_else(|| {
+            at!(crate::CodecError::InvalidInput(
+                "gain map dimensions overflow".into()
+            ))
+        })?;
+    if gain_map_data.len() != expected_gm_bytes {
+        return Err(at!(crate::CodecError::InvalidInput(alloc::format!(
+            "gain map byte length {} does not match {}x{}x{}",
+            gain_map_data.len(),
+            gain_map_width,
+            gain_map_height,
+            gain_map_channels,
+        ))));
+    }
 
     // 2. Encode the gain map as a bare JXL codestream (lossless for quality)
     let lossless_config = zenjxl::LosslessConfig::default();
-    let gain_map_codestream = match gain_map.channels {
+    let gain_map_codestream = match gain_map_channels {
         1 => {
-            let gray_pixels: &[Gray<u8>] = bytemuck::cast_slice(&gain_map.data);
+            let gray_pixels: &[Gray<u8>] = bytemuck::cast_slice(gain_map_data);
             let img = Img::new(
                 gray_pixels,
-                gain_map.width as usize,
-                gain_map.height as usize,
+                gain_map_width as usize,
+                gain_map_height as usize,
             );
             zenjxl::encode_gray8_lossless(img.as_ref(), &lossless_config)
                 .map_err(|e| at!(crate::CodecError::from_codec(ImageFormat::Jxl, e)))?
         }
         3 => {
-            let rgb_pixels: &[Rgb<u8>] = bytemuck::cast_slice(&gain_map.data);
+            let rgb_pixels: &[Rgb<u8>] = bytemuck::cast_slice(gain_map_data);
             let img = Img::new(
                 rgb_pixels,
-                gain_map.width as usize,
-                gain_map.height as usize,
+                gain_map_width as usize,
+                gain_map_height as usize,
             );
             zenjxl::encode_rgb8_lossless(img.as_ref(), &lossless_config)
                 .map_err(|e| at!(crate::CodecError::from_codec(ImageFormat::Jxl, e)))?
         }
         _ => {
             return Err(at!(crate::CodecError::InvalidInput(alloc::format!(
-                "gain map channels must be 1 or 3, got {}",
-                gain_map.channels,
+                "gain map channels must be 1 or 3, got {gain_map_channels}",
             ))));
         }
     };
 
+    pulse
+        .check()
+        .map_err(|r| at!(crate::CodecError::Stopped(r)))?;
+
     // 3. Serialize ISO 21496-1 metadata. The jhgm box carries the bare ISO
     // payload (`minimum_version(u16)` prefix — no URN, no extra version byte).
-    let iso_bytes = zenjpeg::ultrahdr::serialize_iso21496_fmt(
+    let iso_bytes = zenmeta::gainmap::serialize_iso21496_metadata(
         metadata,
-        zenjpeg::ultrahdr::Iso21496Format::JxlJhgm,
+        zenmeta::gainmap::Iso21496Format::JxlJhgm,
     )
     .map_err(|e| {
         at!(crate::CodecError::InvalidInput(alloc::format!(
@@ -138,13 +168,17 @@ pub(crate) fn encode_with_precomputed_gainmap(
 
     // 6. Encode the base image through the normal trait-based path
     use zencodec::encode::{EncodeJob, Encoder, EncoderConfig};
-    let job = enc
+    let mut job = enc
         .job()
         .with_pulse(pulse.clone())
+        .with_canvas_size(width, height)
         .with_unfiltered_metadata(zenmeta::metadata::filter(
             source_metadata,
             &zencodec::MetadataPolicy::PreserveExact,
         ));
+    if let Some(lim) = limits {
+        job = job.with_limits(crate::limits::to_resource_limits(lim));
+    }
     let encoder = job
         .encoder()
         .map_err(|e| at!(crate::CodecError::from_codec(ImageFormat::Jxl, e)))?;

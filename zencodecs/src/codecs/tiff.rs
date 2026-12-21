@@ -11,13 +11,12 @@ use zencodec::decode::{Decode as _, DecodeJob as _, DecoderConfig as _};
 use zencodec::encode::EncoderConfig as _;
 
 /// Probe TIFF metadata without decoding pixels.
-pub(crate) fn probe(data: &[u8]) -> Result<ImageInfo> {
-    at_crate!(
-        zentiff::codec::TiffDecoderCodecConfig::new()
-            .job()
-            .probe(data)
-    )
-    .map_err_at(|e| CodecError::from_codec(ImageFormat::Tiff, e))
+pub(crate) fn probe(data: &[u8], limits: Option<&Limits>) -> Result<ImageInfo> {
+    let mut job = zentiff::codec::TiffDecoderCodecConfig::new().job();
+    if let Some(lim) = limits {
+        job = job.with_limits(to_resource_limits(lim));
+    }
+    at_crate!(job.probe(data)).map_err_at(|e| CodecError::from_codec(ImageFormat::Tiff, e))
 }
 
 /// Decode TIFF to pixels.

@@ -12,9 +12,16 @@ use whereat::{ResultAtExt, at_crate};
 use zencodec::decode::{Decode as _, DecodeJob as _, DecoderConfig as _};
 
 /// Probe WebP metadata without decoding pixels.
-pub(crate) fn probe(data: &[u8]) -> Result<ImageInfo> {
-    at_crate!(zenwebp::zencodec::WebpDecoderConfig::new().probe_header(data))
-        .map_err_at(|e| CodecError::from_codec(ImageFormat::WebP, e))
+pub(crate) fn probe(data: &[u8], limits: Option<&Limits>) -> Result<ImageInfo> {
+    let mut dec = zenwebp::zencodec::WebpDecoderConfig::new();
+    if let Some(lim) = limits {
+        dec = dec.with_limits(to_resource_limits(lim));
+    }
+    let mut job = dec.job();
+    if let Some(lim) = limits {
+        job = job.with_limits(to_resource_limits(lim));
+    }
+    at_crate!(job.probe(data)).map_err_at(|e| CodecError::from_codec(ImageFormat::WebP, e))
 }
 
 /// Decode WebP to pixels.

@@ -40,9 +40,6 @@ async function tryLoadWasm() {
     }
 
     wasmModule = mod;
-    if (cancelSabCell && typeof mod.wasm_attach_cancel_sab === 'function') {
-      mod.wasm_attach_cancel_sab(cancelSabCell);
-    }
     backend = 'wasm';
     return true;
   } catch (e) {
@@ -230,9 +227,6 @@ async function handleMessage(msg) {
       case 'init_sab': {
         if (msg.sab && typeof Int32Array !== 'undefined') {
           cancelSabCell = new Int32Array(msg.sab);
-          if (backend === 'wasm' && typeof wasmModule?.wasm_attach_cancel_sab === 'function') {
-            wasmModule.wasm_attach_cancel_sab(cancelSabCell);
-          }
         }
         self.postMessage({ id, type: 'result', sab: Boolean(cancelSabCell), backend });
         break;
@@ -369,7 +363,10 @@ async function handleMessage(msg) {
         if (backend === 'wasm') {
           if (msg.geometry) editor.inner.set_geometry(JSON.stringify(msg.geometry));
           if (msg.display) editor.inner.set_display_config(JSON.stringify(msg.display));
-          if (msg.gen != null && cancelSabCell) editor.inner.set_expected_gen(msg.gen | 0);
+          if (msg.gen != null && cancelSabCell) {
+            const expectedGen = msg.gen | 0;
+            editor.inner.set_cancel_callback((_done, _total) => Atomics.load(cancelSabCell, 0) === expectedGen);
+          }
         }
         let result;
         try {
@@ -403,7 +400,10 @@ async function handleMessage(msg) {
         if (backend === 'wasm') {
           if (msg.geometry) editor.inner.set_geometry(JSON.stringify(msg.geometry));
           if (msg.display) editor.inner.set_display_config(JSON.stringify(msg.display));
-          if (msg.gen != null && cancelSabCell) editor.inner.set_expected_gen(msg.gen | 0);
+          if (msg.gen != null && cancelSabCell) {
+            const expectedGen = msg.gen | 0;
+            editor.inner.set_cancel_callback((_done, _total) => Atomics.load(cancelSabCell, 0) === expectedGen);
+          }
         }
         let result;
         try {

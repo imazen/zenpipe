@@ -6,31 +6,32 @@
 # impls omitted; re-export duplicates annotated `[also: path]`.
 # DO NOT EDIT BY HAND — commit regenerated changes with the code.
 #
-# files: zenlayout.txt 621 lines (supported surface) | zenlayout.features.txt 44 added (features: alloc,riapi,smart-crop,std,svg) | zenlayout.internal.txt 45 lines (45 hidden + 0 excluded-feature)
+# files: zenlayout.txt 661 lines (supported surface) | zenlayout.features.txt 44 added (features: alloc,riapi,smart-crop,std,svg) | zenlayout.internal.txt 42 lines (42 hidden + 0 excluded-feature)
 
 ## summary
 #
-#   pub modules                                 6
-#   pub types (struct/enum/trait/alias)        74
+#   pub modules                                 7
+#   pub types (struct/enum/trait/alias)        79
 #   pub consts/statics                         42
 #   free functions                             18
-#   inherent methods                          190
-#   struct fields                             206
-#   enum variants                             104
+#   inherent methods                          191
+#   struct fields                             225
+#   enum variants                             114
 #   re-exports                                  4
-#   trait roster entries (type × trait)       178
-#   auto-trait-complete types                  30
+#   trait roster entries (type × trait)       198
+#   auto-trait-complete types                  35
 #   auto-trait exceptions                       5
 #
 # per-module pub lines:
-#   (root)                          328
+#   (root)                          329
 #   constraint                       99
 #   deskew                            4
 #   dimension                        70
 #   orientation                       7
 #   plan                            136
+#   watermark                        35
 
-## items (579 lines)
+## items (614 lines)
 
 pub mod zenlayout
 pub use At
@@ -317,6 +318,41 @@ pub plan::ResolvedEffect::command_index: usize
 pub plan::ResolvedEffect::effect: alloc::boxed::Box<dyn dimension::DimensionEffect>
 pub plan::ResolvedEffect::input_dims: constraint::Size
 pub plan::ResolvedEffect::output_dims: constraint::Size
+pub mod watermark
+pub enum watermark::FitBox
+pub watermark::FitBox::FullCanvas
+pub watermark::FitBox::Margins
+pub watermark::FitBox::Margins::bottom: u32
+pub watermark::FitBox::Margins::left: u32
+pub watermark::FitBox::Margins::right: u32
+pub watermark::FitBox::Margins::top: u32
+pub watermark::FitBox::Percentage
+pub watermark::FitBox::Percentage::x1: f32
+pub watermark::FitBox::Percentage::x2: f32
+pub watermark::FitBox::Percentage::y1: f32
+pub watermark::FitBox::Percentage::y2: f32
+pub enum watermark::FitMode
+pub watermark::FitMode::Distort
+pub watermark::FitMode::Fit
+pub watermark::FitMode::FitCrop
+pub watermark::FitMode::Within
+pub watermark::FitMode::WithinCrop
+pub watermark::Gravity::Center
+pub watermark::Gravity::Percentage(f32, f32)
+pub struct watermark::WatermarkLayout
+pub watermark::WatermarkLayout::fit_box: watermark::FitBox
+pub watermark::WatermarkLayout::fit_mode: watermark::FitMode
+pub watermark::WatermarkLayout::gravity: watermark::Gravity
+pub watermark::WatermarkLayout::min_canvas_height: core::option::Option<u32>
+pub watermark::WatermarkLayout::min_canvas_width: core::option::Option<u32>
+pub watermark::WatermarkLayout::wm_height: u32
+pub watermark::WatermarkLayout::wm_width: u32
+pub fn watermark::WatermarkLayout::resolve(&self, u32, u32) -> core::option::Option<watermark::WatermarkPlacement>
+pub struct watermark::WatermarkPlacement
+pub watermark::WatermarkPlacement::height: u32
+pub watermark::WatermarkPlacement::width: u32
+pub watermark::WatermarkPlacement::x: i32
+pub watermark::WatermarkPlacement::y: i32
 #[non_exhaustive] pub enum Align [also: plan]
 pub Align::Crop(u32, u32)
 pub Align::Distort(u32, u32)
@@ -361,7 +397,7 @@ pub ConstraintMode::WithinPad
 #[non_exhaustive] pub enum FlipAxis [also: plan]
 pub FlipAxis::Horizontal
 pub FlipAxis::Vertical
-#[non_exhaustive] pub enum Gravity [also: constraint]
+#[non_exhaustive] pub enum Gravity [also: constraint, watermark]
 pub Gravity::Center
 pub Gravity::Percentage(f32, f32)
 #[non_exhaustive] pub enum LayoutError [also: constraint]
@@ -612,7 +648,7 @@ pub fn inscribed_crop_dims(u32, u32, f32) -> (u32, u32) [also: dimension]
 pub fn inscribed_crop_inverse(u32, u32, f32) -> (u32, u32) [also: dimension]
 pub fn warp_output_dims(u32, u32, &[f64; 9], dimension::ResolutionPolicy) -> (u32, u32) [also: dimension]
 
-## trait impls (36 types)
+## trait impls (41 types)
 
 Pipeline: Clone, Debug
 constraint::CanvasColor: Clone, Copy, Debug, Default, Eq, Hash, PartialEq
@@ -649,11 +685,16 @@ plan::RegionCoord: Clone, Copy, Debug, PartialEq
 plan::ResolvedEffect: Clone, Debug
 plan::Rotation: Clone, Copy, Debug, Eq, Hash, PartialEq
 plan::Subsampling: Clone, Copy, Debug, Eq, Hash, PartialEq
+watermark::FitBox: Clone, Debug, Default, PartialEq
+watermark::FitMode: Clone, Copy, Debug, Default, PartialEq
+watermark::Gravity: Clone, Copy, Debug, Default, PartialEq
+watermark::WatermarkLayout: Clone, Debug
+watermark::WatermarkPlacement: Clone, Debug, Eq, PartialEq
 zenpixels::orientation::Orientation: orientation::OrientationExt
 
 ## auto traits
 
-30 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
+35 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
 Pipeline: !RefUnwindSafe !UnwindSafe
 plan::Command: !RefUnwindSafe !UnwindSafe
 plan::IdealLayout: !RefUnwindSafe !UnwindSafe

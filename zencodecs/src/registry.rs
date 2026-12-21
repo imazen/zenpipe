@@ -56,6 +56,10 @@ const COMPILED_DECODE: FormatSet = {
     let s = s.with_const(ImageFormat::Heic);
     #[cfg(feature = "jp2-decode")]
     let s = s.with_const(ImageFormat::Jp2);
+    #[cfg(feature = "raw-decode")]
+    let s = s.with_const(ImageFormat::Raw);
+    #[cfg(feature = "pdf-decode")]
+    let s = s.with_const(ImageFormat::Pdf);
     s
 };
 

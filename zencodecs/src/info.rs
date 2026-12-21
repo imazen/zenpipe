@@ -167,24 +167,40 @@ fn probe_format_limited(
     format: ImageFormat,
     limits: Option<&crate::Limits>,
 ) -> Result<ImageInfo> {
+    if let Some(lim) = limits {
+        lim.check_input_size(data.len() as u64)
+            .map_err(|e| at!(CodecError::LimitExceeded(alloc::format!("{e}"))))?;
+    }
     #[cfg(feature = "jxl-decode")]
     if format == ImageFormat::Jxl {
         // The JXL adapter owns its prefix retry and checks the whole input.
-        return probe_codec(data, format, limits);
-    }
-    if data.len() > PROBE_CAP {
-        if let Ok(info) = probe_codec(&data[..PROBE_CAP], format, limits) {
-            return Ok(info);
+        let info = probe_codec(data, format, limits)?;
+        if let Some(lim) = limits {
+            lim.check_image_info(&info)
+                .map_err(|e| at!(CodecError::LimitExceeded(alloc::format!("{e}"))))?;
         }
-        // Capped probe failed -- retry with full data and warn
-        let mut info = probe_codec(data, format, limits)?;
-        info.warnings.push(alloc::format!(
-            "metadata located beyond {}KB fast-probe cap; required full scan",
-            PROBE_CAP / 1024
-        ));
         return Ok(info);
     }
-    probe_codec(data, format, limits)
+    let info = if data.len() > PROBE_CAP {
+        if let Ok(info) = probe_codec(&data[..PROBE_CAP], format, limits) {
+            info
+        } else {
+            // Capped probe failed -- retry with full data and warn
+            let mut info = probe_codec(data, format, limits)?;
+            info.warnings.push(alloc::format!(
+                "metadata located beyond {}KB fast-probe cap; required full scan",
+                PROBE_CAP / 1024
+            ));
+            info
+        }
+    } else {
+        probe_codec(data, format, limits)?
+    };
+    if let Some(lim) = limits {
+        lim.check_image_info(&info)
+            .map_err(|e| at!(CodecError::LimitExceeded(alloc::format!("{e}"))))?;
+    }
+    Ok(info)
 }
 
 #[cfg(feature = "jxl-decode")]
@@ -201,6 +217,8 @@ fn probe_jxl_with_config(
         preferred: &[],
         decode_policy: None,
         extract_gain_map: false,
+        orientation: zencodec::OrientationHint::Preserve,
+        gain_map_render: zencodec::decode::GainMapRender::BaseOnly,
     })
 }
 
@@ -256,38 +274,45 @@ fn probe_codec(
     format: ImageFormat,
     limits: Option<&crate::Limits>,
 ) -> Result<ImageInfo> {
-    #[cfg(not(any(feature = "jpeg", feature = "jxl-decode")))]
     let _ = limits;
     let mut info = dispatch_format! {
         format, unsupported = return Err(at!(CodecError::UnsupportedFormat(format)));
         Jpeg => "jpeg" => crate::codecs::jpeg::probe_with_limits(data, limits)?,
-        WebP => "webp" => crate::codecs::webp::probe(data)?,
-        Gif => "gif" => crate::codecs::gif::probe(data)?,
-        Png => "png" => crate::codecs::png::probe(data)?,
-        Avif => "avif-decode" => crate::codecs::avif_dec::probe(data)?,
+        WebP => "webp" => crate::codecs::webp::probe(data, limits)?,
+        Gif => "gif" => crate::codecs::gif::probe(data, limits)?,
+        Png => "png" => crate::codecs::png::probe(data, limits)?,
+        Avif => "avif-decode" => crate::codecs::avif_dec::probe_with_threading(
+            data,
+            limits.map_or(zencodec::ThreadingPolicy::Parallel, |l| l.threading()),
+            true,
+        )?,
         Jxl => "jxl-decode" => probe_jxl_with_config(data, None, limits)?,
-        Heic => "heic-decode" => crate::codecs::heic::probe(data)?,
-        Pnm => "bitmaps" => crate::codecs::pnm::probe(data)?,
-        Bmp => "bitmaps-bmp" => crate::codecs::bmp::probe(data)?,
-        Farbfeld => "bitmaps" => crate::codecs::farbfeld::probe(data)?,
-        Tiff => "tiff" => crate::codecs::tiff::probe(data)?,
-        Qoi => "bitmaps-qoi" => crate::codecs::qoi::probe(data)?,
-        Tga => "bitmaps-tga" => crate::codecs::tga::probe(data)?,
-        Hdr => "bitmaps-hdr" => crate::codecs::hdr::probe(data)?;
-        // RAW/DNG: Custom format from zenraw
+        Heic => "heic-decode" => crate::codecs::heic::probe(data, limits)?,
+        Pnm => "bitmaps" => crate::codecs::pnm::probe(data, limits)?,
+        Bmp => "bitmaps-bmp" => crate::codecs::bmp::probe(data, limits)?,
+        Farbfeld => "bitmaps" => crate::codecs::farbfeld::probe(data, limits)?,
+        Tiff => "tiff" => crate::codecs::tiff::probe(data, limits)?,
+        Qoi => "bitmaps-qoi" => crate::codecs::qoi::probe(data, limits)?,
+        Tga => "bitmaps-tga" => crate::codecs::tga::probe(data, limits)?,
+        Hdr => "bitmaps-hdr" => crate::codecs::hdr::probe(data, limits)?;
+        // RAW/DNG: built-in ImageFormat::Raw and zenraw Custom definitions
+        #[cfg(feature = "raw-decode")]
+        ImageFormat::Raw => crate::codecs::raw::probe(data, limits)?,
         #[cfg(feature = "raw-decode")]
         ImageFormat::Custom(def) if def.name == "dng" || def.name == "raw" => {
-            crate::codecs::raw::probe(data)?
+            crate::codecs::raw::probe(data, limits)?
         }
         // JPEG 2000: Custom format from zenjp2
         #[cfg(feature = "jp2-decode")]
-        ImageFormat::Jp2 => crate::codecs::jp2::probe(data)?,
+        ImageFormat::Jp2 => crate::codecs::jp2::probe(data, limits)?,
         // SVG/SVGZ: Custom format from zensvg
         #[cfg(feature = "svg")]
-        ImageFormat::Custom(def) if def.name == "svg" => crate::codecs::svg::probe(data)?,
-        // PDF: Custom format from zenpdf
+        ImageFormat::Custom(def) if def.name == "svg" => crate::codecs::svg::probe(data, limits)?,
+        // PDF: built-in ImageFormat::Pdf and zenpdf Custom definition
         #[cfg(feature = "pdf-decode")]
-        ImageFormat::Custom(def) if def.name == "pdf" => crate::codecs::pdf::probe(data)?,
+        ImageFormat::Pdf => crate::codecs::pdf::probe(data, limits)?,
+        #[cfg(feature = "pdf-decode")]
+        ImageFormat::Custom(def) if def.name == "pdf" => crate::codecs::pdf::probe(data, limits)?,
         _ => return Err(at!(CodecError::UnsupportedFormat(format))),
     };
     // For formats that conventionally assume sRGB when no color metadata is

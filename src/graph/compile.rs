@@ -184,10 +184,37 @@ pub(super) fn apply_unary_op(
             ),
             NodeOp::AddAlpha => {
                 let meta = capture_meta(upstream.as_ref());
+                let src_fmt = upstream.format();
+                if crate::format::format_has_alpha(&src_fmt) {
+                    return Ok((upstream, meta));
+                }
+                let color = match src_fmt.color().clone() {
+                    zenpixels::ColorSpace::Gray {
+                        transfer,
+                        range,
+                        diffuse_white,
+                        ..
+                    } => zenpixels::ColorSpace::rgb(
+                        zenpixels::Primaries::Bt709,
+                        transfer,
+                        range,
+                        zenpixels::AlphaMode::Straight,
+                        diffuse_white,
+                    ),
+                    other => other.with_alpha(zenpixels::AlphaMode::Straight),
+                };
+                let target = PixelFormat::new(
+                    zenpixels::SampleLayout::new(
+                        src_fmt.layout().sample(),
+                        zenpixels::ChannelOrder::Rgba,
+                    ),
+                    color,
+                )
+                .unwrap_or(format::RGBA8_SRGB);
                 Ok((
                     ensure_fmt(
                         upstream,
-                        format::RGBA8_SRGB,
+                        target,
                         "AddAlpha",
                         #[cfg(feature = "std")]
                         tracer,
@@ -463,32 +490,34 @@ pub(super) fn compile_layout_composite(
 ) -> crate::PipeResult<(Box<dyn Source>, Option<UpstreamMeta>)> {
     plan.canvas_color = zenlayout::CanvasColor::Transparent;
     let meta = capture_meta(fg.as_ref());
+    // Keep foreground in linear premultiplied f32 through resize and orientation
+    // so HDR (> 1.0), 16-bit, and wide-gamut values are never clamped to RGBA8_SRGB.
+    let working = format::RGBAF32_LINEAR_PREMUL;
     fg = ensure_fmt(
         fg,
-        format::RGBA8_SRGB,
+        working.clone(),
         "LayoutComposite",
         #[cfg(feature = "std")]
         tracer,
     )?;
     let fg_w = fg.width();
     let fg_h = fg.height();
-    let resizer = crate::execute_layout::streaming_from_plan_batched(
-        fg_w,
-        fg_h,
-        &plan,
-        zenresize::PixelFormat::RGBA8_SRGB,
-        filter,
-        16,
-    );
-    fg = Box::new(ResizeSource::from_streaming(fg, resizer, 16)?);
+    let post_orient = plan.remaining_orientation;
+    if !post_orient.is_identity() {
+        let mut resize_plan = plan.clone();
+        resize_plan.remaining_orientation = zenlayout::Orientation::Identity;
+        let config =
+            crate::execute_layout::config_from_plan(fg_w, fg_h, &resize_plan, working, filter);
+        let resizer = zenresize::StreamingResize::with_batch_hint(&config, 16);
+        fg = Box::new(ResizeSource::from_streaming(fg, resizer, 16)?);
+        fg = crate::sources::render_orientation_graph(fg, post_orient, 16)?;
+    } else {
+        let resizer = crate::execute_layout::streaming_from_plan_batched(
+            fg_w, fg_h, &plan, working, filter, 16,
+        );
+        fg = Box::new(ResizeSource::from_streaming(fg, resizer, 16)?);
+    }
 
-    let fg = ensure_fmt(
-        fg,
-        format::RGBAF32_LINEAR_PREMUL,
-        "LayoutComposite",
-        #[cfg(feature = "std")]
-        tracer,
-    )?;
     let bg = ensure_fmt(
         bg,
         format::RGBAF32_LINEAR_PREMUL,

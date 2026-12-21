@@ -6,20 +6,20 @@
 # impls omitted; re-export duplicates annotated `[also: path]`.
 # DO NOT EDIT BY HAND — commit regenerated changes with the code.
 #
-# files: zenpipe.txt 910 lines (supported surface) | zenpipe.features.txt 1120 added (features: job,job-ultrahdr,nodes-all,io-tokio,json-schema) | zenpipe.internal.txt 55 lines (55 hidden + 0 excluded-feature)
+# files: zenpipe.txt 875 lines (supported surface) | zenpipe.features.txt 1120 added (features: job,job-ultrahdr,nodes-all,io-tokio,json-schema) | zenpipe.internal.txt 41 lines (41 hidden + 0 excluded-feature)
 
 ## summary
 #
 #   pub modules                                15
-#   pub types (struct/enum/trait/alias)       116
+#   pub types (struct/enum/trait/alias)       111
 #   pub consts/statics                         17
 #   free functions                             11
-#   inherent methods                          224
-#   struct fields                             288
-#   enum variants                             140
-#   re-exports                                 29
-#   trait roster entries (type × trait)       210
-#   auto-trait-complete types                  53
+#   inherent methods                          223
+#   struct fields                             269
+#   enum variants                             130
+#   re-exports                                 34
+#   trait roster entries (type × trait)       190
+#   auto-trait-complete types                  48
 #   auto-trait exceptions                      24
 #
 # per-module pub lines:
@@ -35,9 +35,9 @@
 #   sidecar                          25
 #   sources                          75
 #   tiles                            74
-#   watermark                        35
+#   watermark                         5
 
-## items (812 lines)
+## items (782 lines)
 
 pub mod zenpipe
 pub use AlphaMode
@@ -607,8 +607,8 @@ pub fn sources::ExpandCanvasSource::with_fill(self, sources::CanvasFill) -> Self
 pub struct sources::FlipHSource
 pub fn sources::FlipHSource::new(alloc::boxed::Box<dyn Source>) -> Self
 pub struct sources::IccTransformSource
-pub fn sources::IccTransformSource::dst_icc(&self) -> &alloc::sync::Arc<[u8]>
-pub fn sources::IccTransformSource::from_transform(alloc::boxed::Box<dyn Source>, alloc::sync::Arc<dyn zenpixels_convert::cms::CmsTransform>, alloc::sync::Arc<[u8]>) -> Self
+pub fn sources::IccTransformSource::dst_icc(&self) -> &alloc::rcs::arc::Arc<[u8]>
+pub fn sources::IccTransformSource::from_transform(alloc::boxed::Box<dyn Source>, alloc::rcs::arc::Arc<dyn zenpixels_convert::cms::CmsTransform>, alloc::rcs::arc::Arc<[u8]>) -> Self
 pub fn sources::IccTransformSource::new<C: zenpixels_convert::cms::CmsBackend>(alloc::boxed::Box<dyn Source>, &[u8], &[u8], &C) -> PipeResult<Self>
 pub struct sources::MaskTransformSource
 pub fn sources::MaskTransformSource::new(alloc::boxed::Box<dyn Source>, alloc::boxed::Box<(dyn zenblend::mask::MaskSource + core::marker::Send)>) -> PipeResult<Self>
@@ -731,41 +731,11 @@ pub fn tiles::TileWriter::write_tile_row(&mut self, &[tiles::TileRef<'_>]) -> Pi
 pub type tiles::StoredTile = (u32, u32, alloc::vec::Vec<u8>)
 pub type tiles::TileKey = (u32, u32, u32)
 pub mod watermark
-pub enum watermark::FitBox
-pub watermark::FitBox::FullCanvas
-pub watermark::FitBox::Margins
-pub watermark::FitBox::Margins::bottom: u32
-pub watermark::FitBox::Margins::left: u32
-pub watermark::FitBox::Margins::right: u32
-pub watermark::FitBox::Margins::top: u32
-pub watermark::FitBox::Percentage
-pub watermark::FitBox::Percentage::x1: f32
-pub watermark::FitBox::Percentage::x2: f32
-pub watermark::FitBox::Percentage::y1: f32
-pub watermark::FitBox::Percentage::y2: f32
-pub enum watermark::FitMode
-pub watermark::FitMode::Distort
-pub watermark::FitMode::Fit
-pub watermark::FitMode::FitCrop
-pub watermark::FitMode::Within
-pub watermark::FitMode::WithinCrop
-pub enum watermark::Gravity
-pub watermark::Gravity::Center
-pub watermark::Gravity::Percentage(f32, f32)
-pub struct watermark::WatermarkLayout
-pub watermark::WatermarkLayout::fit_box: watermark::FitBox
-pub watermark::WatermarkLayout::fit_mode: watermark::FitMode
-pub watermark::WatermarkLayout::gravity: watermark::Gravity
-pub watermark::WatermarkLayout::min_canvas_height: core::option::Option<u32>
-pub watermark::WatermarkLayout::min_canvas_width: core::option::Option<u32>
-pub watermark::WatermarkLayout::wm_height: u32
-pub watermark::WatermarkLayout::wm_width: u32
-pub fn watermark::WatermarkLayout::resolve(&self, u32, u32) -> core::option::Option<watermark::WatermarkPlacement>
-pub struct watermark::WatermarkPlacement
-pub watermark::WatermarkPlacement::height: u32
-pub watermark::WatermarkPlacement::width: u32
-pub watermark::WatermarkPlacement::x: i32
-pub watermark::WatermarkPlacement::y: i32
+pub use watermark::FitBox
+pub use watermark::FitMode
+pub use watermark::Gravity
+pub use watermark::WatermarkLayout
+pub use watermark::WatermarkPlacement
 #[non_exhaustive] pub enum PipeError
 pub PipeError::Codec(alloc::boxed::Box<(dyn core::error::Error + core::marker::Send + core::marker::Sync)>)
 pub PipeError::DimensionMismatch(alloc::string::String)
@@ -852,7 +822,7 @@ pub fn execute_with_pulse(&mut dyn Source, &mut dyn Sink, core::option::Option<&
 pub type PipeResult<T> = core::result::Result<T, whereat::at::At<PipeError>>
 pub type Strip<'a> = zenpixels::pixel::view::PixelView<'a>
 
-## trait impls (73 types)
+## trait impls (68 types)
 
 PipeError: Debug, Display, Error, From<enough::reason::StopReason>
 alloc::boxed::Box<S>: Source
@@ -922,15 +892,10 @@ tiles::TilePyramidConfig: Clone, Copy, Debug, Default, Eq, PartialEq
 tiles::TilePyramidSink<W>: Sink
 tiles::TileRef<'a>: Clone, Debug
 tiles::ZoomifyLayout: Clone, Debug, tiles::TileLayout
-watermark::FitBox: Clone, Debug, Default, PartialEq
-watermark::FitMode: Clone, Copy, Debug, Default, PartialEq
-watermark::Gravity: Clone, Copy, Debug, Default, PartialEq
-watermark::WatermarkLayout: Clone, Debug
-watermark::WatermarkPlacement: Clone, Debug, Eq, PartialEq
 
 ## auto traits
 
-53 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
+48 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
 PipeError: !RefUnwindSafe !UnwindSafe
 animation::FrameSink: !RefUnwindSafe !Sync !UnwindSafe
 animation::FrameSource: !RefUnwindSafe !Sync !UnwindSafe

@@ -390,15 +390,29 @@ pub(crate) fn encode_with_precomputed_gainmap(
     height: u32,
     channels: u8,
     quality: Option<f32>,
+    effort: Option<u32>,
     codec_config: Option<&CodecConfig>,
-    gain_map: &crate::gainmap::GainMap,
-    metadata: &crate::gainmap::GainMapMetadata,
+    gain_map_data: &[u8],
+    gain_map_width: u32,
+    gain_map_height: u32,
+    gain_map_channels: u8,
+    metadata: &zencodec::gainmap::GainMapMetadata,
     source_metadata: &zencodec::Metadata,
+    limits: Option<&Limits>,
     pulse: SharedPulse,
 ) -> Result<EncodeOutput> {
+    use enough::Stop as _;
     use zenjpeg::ultrahdr::{
         GainMapEncodingFormat, UhdrColorTransfer, UhdrPixelFormat, encode_with_gainmap_metadata,
     };
+
+    pulse.check().map_err(|r| at!(CodecError::Stopped(r)))?;
+    if let Some(lim) = limits {
+        lim.check_dimensions(width, height)
+            .map_err(|e| at!(CodecError::LimitExceeded(alloc::format!("{e}"))))?;
+        lim.check_dimensions(gain_map_width, gain_map_height)
+            .map_err(|e| at!(CodecError::LimitExceeded(alloc::format!("{e}"))))?;
+    }
 
     let stop_token: &dyn enough::Stop = &pulse;
     let pixel_format = match channels {
@@ -420,11 +434,18 @@ pub(crate) fn encode_with_precomputed_gainmap(
         UhdrColorTransfer::Srgb,
     )?;
 
-    let enc = build_encoding(quality, None, codec_config);
+    let gain_map = zenjpeg::ultrahdr::GainMap {
+        data: gain_map_data.to_vec(),
+        width: gain_map_width,
+        height: gain_map_height,
+        channels: gain_map_channels,
+    };
+
+    let enc = build_encoding(quality, effort, codec_config);
 
     let out = encode_with_gainmap_metadata(
         &sdr,
-        gain_map,
+        &gain_map,
         metadata,
         enc.inner(),
         quality.unwrap_or(75.0).min(85.0),
@@ -676,9 +697,14 @@ mod metadata_retention_tests {
                 3,
                 Some(85.0),
                 None,
-                &gain_map,
+                None,
+                &gain_map.data,
+                gain_map.width,
+                gain_map.height,
+                gain_map.channels,
                 &params,
                 &Metadata::none(),
+                None,
                 pulse,
             )
             .unwrap_err();
