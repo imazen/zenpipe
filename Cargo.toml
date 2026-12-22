@@ -175,7 +175,7 @@ zenwebp = { version = "0.5.0", default-features = false, optional = true }
 # optional cargo feature) — the std-only codec glue it used to gate under the
 # `zencodec` feature is now gated on plain `std` (which that feature always
 # implied). Request `std` directly; `zencodec` is no longer a valid feature name.
-zengif = { version = "0.8.0", default-features = false, features = ["std"], optional = true }
+zengif = { version = ">=0.8.0, <0.10.0", default-features = false, features = ["std"], optional = true }
 # zenavif main (0.1.7, git-patched below) made `zencodec` a required, always-on
 # dependency — its `zencodec` cargo feature no longer exists, so it must not be
 # requested here (CI resolves zenavif from the sibling clone of main, and
@@ -194,8 +194,8 @@ imgref = { version = "1.12.3", optional = true }
 rgb = { version = "0.8.53", default-features = false, features = ["bytemuck"], optional = true }
 zenjxl = { version = "0.3.0", default-features = false, features = ["zencodec"], optional = true }
 zentiff = { version = "0.2.0", default-features = false, optional = true }
-zenbitmaps = { version = "0.2.0", default-features = false, optional = true }
-zenquant = { version = "0.1.3", default-features = false, optional = true }
+zenbitmaps = { version = ">=0.2.0, <0.4.0", default-features = false, optional = true }
+zenquant = { version = "0.2.1", default-features = false, optional = true }
 # JSON serialization (optional — for canonical JSON v1 and schema export)
 serde = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
@@ -221,14 +221,14 @@ zenjpeg = { version = "0.9.0", features = ["zencodec"] }
 # `zencodec` is no longer a zengif feature (now a required dep) — see the
 # comment on the main zengif dependency above. `std` is on by default here
 # (default-features not disabled), so no explicit `std` needed.
-zengif = { version = "0.8.0", features = ["quantizr"] }
+zengif = { version = ">=0.8.0, <0.10.0", features = ["quantizr"] }
 zennode = { workspace = true }
 serde_json.workspace = true
 codec-corpus = "1.1.0"
 imgref = "1.12.3"
 rgb = { version = "0.8.53", features = ["as-bytes"] }
 zenbench = "0.1.12"
-zenbitmaps = { version = "0.2.0", features = ["bmp"] }
+zenbitmaps = { version = ">=0.2.0, <0.4.0", features = ["bmp"] }
 
 # Artifact-free 1/N downscale references from lossy corpus sources.
 # Needs every decoder the imazen-26 corpus actually contains (jpg/png) plus
@@ -312,16 +312,27 @@ zennode = { version = "0.1.1", default-features = false, features = ["derive"] }
 [patch.crates-io]
 # Every git patch carries an explicit revision. zenpixels 0.6.0, zenpixels-convert
 # 0.6.2, and zenpsy-api 0.1.2 resolve directly from crates.io.
-zenwebp = { git = "https://github.com/imazen/zenwebp", rev = "8b53c49075b2ec6bc6018354349232fe41928d40" }
-zenpng = { git = "https://github.com/imazen/zenpng", rev = "960968da412633ebf7e5786e1a504983b9ca6c00" }
+zenresize = { git = "https://github.com/imazen/zenresize", rev = "b903b502bead079b00a517dde8c85663e837d238" }
+zencodec = { git = "https://github.com/imazen/zencodec", rev = "240b9c41166d7db9b4f5a128c23e59aab3e51ed7" }
+zenmeta = { git = "https://github.com/imazen/zencodec", rev = "240b9c41166d7db9b4f5a128c23e59aab3e51ed7" }
+zencodec-io = { git = "https://github.com/imazen/zencodec", rev = "240b9c41166d7db9b4f5a128c23e59aab3e51ed7" }
+zencodec-testkit = { git = "https://github.com/imazen/zencodec", rev = "240b9c41166d7db9b4f5a128c23e59aab3e51ed7" }
+zencodec-media = { git = "https://github.com/imazen/zencodec", rev = "240b9c41166d7db9b4f5a128c23e59aab3e51ed7" }
+zencodec-render = { git = "https://github.com/imazen/zencodec", rev = "240b9c41166d7db9b4f5a128c23e59aab3e51ed7" }
+zentone = { git = "https://github.com/imazen/zentone", rev = "14c6a4ec363062004166f1e23b989ca61a4ae7ef" }
+zenwebp = { git = "https://github.com/imazen/zenwebp", rev = "6d02e029c627a0735527730a4a29cc77b57389a0" }
+zenpng = { git = "https://github.com/imazen/zenpng", rev = "157ca4adcd5eb2c46e8a7d0f50f237002037b0e2" }
+zengif = { git = "https://github.com/imazen/zengif", rev = "eaeecae2ab052d4e8221987927a1caf483da3044" }
 hayro-syntax = { git = "https://github.com/lilith/hayro", rev = "a7b6ffb9fba7572d9fbce4d2e39b8bf2e4c9a211" }
-zentiff = { git = "https://github.com/imazen/zentiff", rev = "c932e95b9c86b8a8b71d6c0aa29f1cdbfb0e31a1" }
-zenpdf = { git = "https://github.com/imazen/zenextras", rev = "8c874dc848ca98c14022e793fa6b2c4987b781a4" }
-zenjxl = { git = "https://github.com/imazen/zenjxl", rev = "ab788bac3b026a8bf884ba0ebe6ee3047b8b88d7" }
+zentiff = { git = "https://github.com/imazen/zentiff", rev = "cad83cc10d3c9c0e16c8e10d3a7f71809a139385" }
+zenraw = { git = "https://github.com/imazen/zenraw", rev = "9455441f2d41fa5a3a56a75e7afc8b24a1d4f645" }
+zenbitmaps = { git = "https://github.com/imazen/zenbitmaps", rev = "ad7b324f7576a2d8c8f90f7f1ce381f083be62b1" }
+zenpdf = { git = "https://github.com/imazen/zenextras", rev = "355cdd4d1633bb5c83e8c6acba8b4df141080e27" }
+zenjxl = { git = "https://github.com/imazen/zenjxl", rev = "b8763bdcc5646cd301f9c3b8ab8ec0a04169d65e" }
 jxl-encoder = { git = "https://github.com/imazen/jxl-encoder", rev = "36286dfdea9bfe0486b7550dee70dcd2de6bf365" }
 zenjxl-decoder = { git = "https://github.com/imazen/zenjxl-decoder", rev = "f5dcf69d59b80fe185d58d0eab72319f47c3ddd2" }
-zenavif = { git = "https://github.com/imazen/zenavif", rev = "5cdfd4416b1f3d839f940d5eb93cae22c5f6282c" }
-zenavif-serialize = { git = "https://github.com/imazen/zenavif", rev = "5cdfd4416b1f3d839f940d5eb93cae22c5f6282c" }
+zenavif = { git = "https://github.com/imazen/zenavif", rev = "78c4473461766faf687ff937609cc8cc27782049" }
+zenavif-serialize = { git = "https://github.com/imazen/zenavif", rev = "78c4473461766faf687ff937609cc8cc27782049" }
 zensim = { git = "https://github.com/imazen/zensim", rev = "7c5bac555424ad16f3866264726918ca387c85a4" }
 zensim-regress = { git = "https://github.com/imazen/zensim", rev = "7c5bac555424ad16f3866264726918ca387c85a4" }
 # zenpicker (unpublished, git-dep'd in zencodecs) path-deps ../zenpredict and

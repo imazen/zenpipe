@@ -43,16 +43,27 @@ members = ["."]
 # This standalone fuzz workspace does not inherit the root patch table.
 # Keep its decoder/parser source aligned with zencodecs' direct parser pin.
 [patch.crates-io]
-zenwebp = { git = "https://github.com/imazen/zenwebp", rev = "8b53c49075b2ec6bc6018354349232fe41928d40" }
-zenpng = { git = "https://github.com/imazen/zenpng", rev = "960968da412633ebf7e5786e1a504983b9ca6c00" }
+zenresize = { git = "https://github.com/imazen/zenresize", rev = "b903b502bead079b00a517dde8c85663e837d238" }
+zencodec = { git = "https://github.com/imazen/zencodec", rev = "240b9c41166d7db9b4f5a128c23e59aab3e51ed7" }
+zenmeta = { git = "https://github.com/imazen/zencodec", rev = "240b9c41166d7db9b4f5a128c23e59aab3e51ed7" }
+zencodec-io = { git = "https://github.com/imazen/zencodec", rev = "240b9c41166d7db9b4f5a128c23e59aab3e51ed7" }
+zencodec-testkit = { git = "https://github.com/imazen/zencodec", rev = "240b9c41166d7db9b4f5a128c23e59aab3e51ed7" }
+zencodec-media = { git = "https://github.com/imazen/zencodec", rev = "240b9c41166d7db9b4f5a128c23e59aab3e51ed7" }
+zencodec-render = { git = "https://github.com/imazen/zencodec", rev = "240b9c41166d7db9b4f5a128c23e59aab3e51ed7" }
+zentone = { git = "https://github.com/imazen/zentone", rev = "14c6a4ec363062004166f1e23b989ca61a4ae7ef" }
+zenwebp = { git = "https://github.com/imazen/zenwebp", rev = "6d02e029c627a0735527730a4a29cc77b57389a0" }
+zenpng = { git = "https://github.com/imazen/zenpng", rev = "157ca4adcd5eb2c46e8a7d0f50f237002037b0e2" }
+zengif = { git = "https://github.com/imazen/zengif", rev = "eaeecae2ab052d4e8221987927a1caf483da3044" }
 hayro-syntax = { git = "https://github.com/lilith/hayro", rev = "a7b6ffb9fba7572d9fbce4d2e39b8bf2e4c9a211" }
-zentiff = { git = "https://github.com/imazen/zentiff", rev = "c932e95b9c86b8a8b71d6c0aa29f1cdbfb0e31a1" }
-zenpdf = { git = "https://github.com/imazen/zenextras", rev = "8c874dc848ca98c14022e793fa6b2c4987b781a4" }
-zenjxl = { git = "https://github.com/imazen/zenjxl", rev = "ab788bac3b026a8bf884ba0ebe6ee3047b8b88d7" }
+zentiff = { git = "https://github.com/imazen/zentiff", rev = "cad83cc10d3c9c0e16c8e10d3a7f71809a139385" }
+zenraw = { git = "https://github.com/imazen/zenraw", rev = "9455441f2d41fa5a3a56a75e7afc8b24a1d4f645" }
+zenbitmaps = { git = "https://github.com/imazen/zenbitmaps", rev = "ad7b324f7576a2d8c8f90f7f1ce381f083be62b1" }
+zenpdf = { git = "https://github.com/imazen/zenextras", rev = "355cdd4d1633bb5c83e8c6acba8b4df141080e27" }
+zenjxl = { git = "https://github.com/imazen/zenjxl", rev = "b8763bdcc5646cd301f9c3b8ab8ec0a04169d65e" }
 jxl-encoder = { git = "https://github.com/imazen/jxl-encoder", rev = "36286dfdea9bfe0486b7550dee70dcd2de6bf365" }
 zenjxl-decoder = { git = "https://github.com/imazen/zenjxl-decoder", rev = "f5dcf69d59b80fe185d58d0eab72319f47c3ddd2" }
-zenavif = { git = "https://github.com/imazen/zenavif", rev = "5cdfd4416b1f3d839f940d5eb93cae22c5f6282c" }
-zenavif-serialize = { git = "https://github.com/imazen/zenavif", rev = "5cdfd4416b1f3d839f940d5eb93cae22c5f6282c" }
+zenavif = { git = "https://github.com/imazen/zenavif", rev = "78c4473461766faf687ff937609cc8cc27782049" }
+zenavif-serialize = { git = "https://github.com/imazen/zenavif", rev = "78c4473461766faf687ff937609cc8cc27782049" }
 zensim = { git = "https://github.com/imazen/zensim", rev = "7c5bac555424ad16f3866264726918ca387c85a4" }
 zensim-regress = { git = "https://github.com/imazen/zensim", rev = "7c5bac555424ad16f3866264726918ca387c85a4" }
 zenpredict = { git = "https://github.com/imazen/zenanalyze", rev = "659e1b23156f5a19d3cc6aa244a680271a82c59b" }

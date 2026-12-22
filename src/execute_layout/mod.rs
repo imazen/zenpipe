@@ -18,7 +18,7 @@ use zenresize::{AlphaMode, ChannelOrder, PixelFormat, SampleType};
 use zenresize::{Filter, Resizer};
 
 /// Bridge: convert zenlayout Orientation to zenresize OrientOutput.
-fn orient_from(o: Orientation) -> zenresize::OrientOutput {
+pub(crate) fn orient_from(o: Orientation) -> zenresize::OrientOutput {
     use zenresize::OrientOutput;
     match o {
         Orientation::Identity => OrientOutput::Identity,

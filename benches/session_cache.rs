@@ -139,21 +139,13 @@ fn materialize_and_encode_bmp(source: Box<dyn Source>) -> Vec<u8> {
     let data = mat.data();
     let bpp = fmt.layout().bytes_per_pixel();
     let row_bytes = w as usize * bpp;
-    // Strip alignment padding: BMP expects packed rows.
     let packed: Vec<u8> = (0..h)
         .flat_map(|y| &data[y as usize * mat.stride()..y as usize * mat.stride() + row_bytes])
         .copied()
         .collect();
-    let layout = if bpp == 4 {
-        zenbitmaps::PixelLayout::Rgba8
-    } else {
-        zenbitmaps::PixelLayout::Rgb8
-    };
-    if bpp == 4 {
-        zenbitmaps::encode_bmp_rgba(&packed, w, h, layout, Unstoppable).expect("BMP encode")
-    } else {
-        zenbitmaps::encode_bmp(&packed, w, h, layout, Unstoppable).expect("BMP encode")
-    }
+    let view = zenpixels::PixelView::from_bytes(&packed, w, h, &fmt).expect("BMP view");
+    zenbitmaps::encode_bmp(view, &zenbitmaps::BmpEncoderConfig::new(), Unstoppable)
+        .expect("BMP encode")
 }
 
 /// Drain a Source fully (measure pipeline cost without BMP overhead).
