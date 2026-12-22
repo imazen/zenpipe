@@ -831,7 +831,7 @@ dependencies = [
 [[package]]
 name = "zenresize"
 version = "0.4.1"
-source = "git+https://github.com/imazen/zenresize?rev=b903b502bead079b00a517dde8c85663e837d238#b903b502bead079b00a517dde8c85663e837d238"
+source = "git+https://github.com/imazen/zenresize?rev=962d497ec7d7a49c4c758044138789ccc9ed5229#962d497ec7d7a49c4c758044138789ccc9ed5229"
 dependencies = [
  "archmage",
  "imgref",

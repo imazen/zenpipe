@@ -126,7 +126,8 @@ fn catalog() -> Vec<Entry> {
     entries.push(entry(
         "hdr",
         false,
-        zenbitmaps::HdrEncoderConfig::new(),
+        zenbitmaps::HdrEncoderConfig::new()
+            .with_sample_policy(zenbitmaps::HdrSamplePolicy::Quantize),
         zenbitmaps::HdrDecoderConfig::new(),
     ));
     #[cfg(feature = "tiff")]

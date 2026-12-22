@@ -43,10 +43,19 @@ pub(crate) fn decode(
 
 use crate::dispatch::{BuiltEncoder, EncodeParams, StreamingEncoder, build_from_config};
 
+fn hdr_config(p: &EncodeParams<'_>) -> zenbitmaps::HdrEncoderConfig {
+    let policy = if p.lossless {
+        zenbitmaps::HdrSamplePolicy::Exact
+    } else {
+        zenbitmaps::HdrSamplePolicy::Quantize
+    };
+    zenbitmaps::HdrEncoderConfig::new().with_sample_policy(policy)
+}
+
 pub(crate) fn build_trait_encoder<'a>(params: EncodeParams<'a>) -> BuiltEncoder<'a> {
-    build_from_config(|_p| zenbitmaps::HdrEncoderConfig::new(), params)
+    build_from_config(hdr_config, params)
 }
 
 pub(crate) fn build_streaming(params: EncodeParams<'_>) -> crate::error::Result<StreamingEncoder> {
-    crate::dispatch::build_streaming_from_config(|_p| zenbitmaps::HdrEncoderConfig::new(), params)
+    crate::dispatch::build_streaming_from_config(hdr_config, params)
 }
