@@ -36,7 +36,7 @@ web-sys = { version = "0.3", features = ["ImageData"], optional = true }
 
 
 [patch.crates-io]
-zenresize = { git = "https://github.com/imazen/zenresize", rev = "b903b502bead079b00a517dde8c85663e837d238" }
+zenresize = { git = "https://github.com/imazen/zenresize", rev = "962d497ec7d7a49c4c758044138789ccc9ed5229" }
 zencodec = { git = "https://github.com/imazen/zencodec", rev = "240b9c41166d7db9b4f5a128c23e59aab3e51ed7" }
 zenmeta = { git = "https://github.com/imazen/zencodec", rev = "240b9c41166d7db9b4f5a128c23e59aab3e51ed7" }
 zencodec-io = { git = "https://github.com/imazen/zencodec", rev = "240b9c41166d7db9b4f5a128c23e59aab3e51ed7" }

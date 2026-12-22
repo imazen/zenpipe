@@ -37,15 +37,10 @@
 //! foreign imaging library, and in particular no cICP-splicing post-pass: the
 //! 2026-06 HDR renderer needed one because it went through the `image` crate.
 //!
-//! That renderer's other warning still stands, and this tool works around it
-//! rather than having been freed from it. zenresize's **u8** path dispatches on
-//! the descriptor's transfer, so 8-bit sRGB resamples in correct linear light
-//! for free. Its **u16** path does not: `resize_u16` linearizes with a
-//! hardcoded sRGB curve (its own doc comment says so), which is wrong for
-//! PQ/HLG. So 16-bit sources are linearized here with their own curve
-//! (`zenresize::Pq`/`Hlg` through `TransferCurve`), resized as linear f32, and
-//! re-encoded -- see `render`. Verified on the corpus HDR layer: PQ read from
-//! cICP, 16-bit RGB out, cICP preserved byte-for-byte.
+//! Both zenresize's **u8** and **u16** paths dispatch on the descriptor's
+//! transfer (`Srgb`, `Linear`, `Bt709`, `Pq`, `Hlg`), so SDR and HDR sources
+//! alike resample in linear light natively via `Resizer::resize` /
+//! `Resizer::resize_u16` while preserving cICP end-to-end.
 //!
 //! # Usage
 //!
@@ -63,7 +58,7 @@ use std::path::{Path, PathBuf};
 
 use zencodecs::{ColorEmitPolicy, DecodeRequest, EncodeRequest, ImageFormat};
 use zenpixels::{ColorSpace, PixelFormat, PixelView, Primaries, SampleType, Transfer};
-use zenresize::{Bt709, Filter, Hlg, Pq, ResizeConfig, Resizer, Srgb, TransferCurve};
+use zenresize::{Filter, ResizeConfig, Resizer};
 
 fn format_primaries(fmt: &PixelFormat) -> Primaries {
     fmt.primaries().unwrap_or(Primaries::Unknown)
@@ -84,14 +79,12 @@ fn filter_by_name(name: &str) -> Option<Filter> {
     })
 }
 
-/// The source's real transfer curve. Refuses to guess: a wrong curve here
-/// corrupts highlights silently, which is worse than failing.
-fn curve_for(tf: Transfer) -> Result<Box<dyn TransferCurve<Luts = ()>>, String> {
+/// Verify the source carries a supported transfer curve. Refuses to guess:
+/// a wrong curve here corrupts highlights silently, which is worse than failing.
+fn validate_transfer(tf: Transfer) -> Result<(), String> {
     match tf {
-        Transfer::Srgb => Ok(Box::new(Srgb)),
-        Transfer::Pq => Ok(Box::new(Pq)),
-        Transfer::Hlg(_) => Ok(Box::new(Hlg)),
-        Transfer::Bt709 => Ok(Box::new(Bt709)),
+        Transfer::Srgb | Transfer::Linear | Transfer::Pq | Transfer::Hlg(_) => Ok(()),
+        t if t.is_bt709_curve() => Ok(()),
         other => Err(format!("no transfer curve for {other:?}")),
     }
 }
@@ -181,15 +174,9 @@ fn render(src: &Path, ratio: u32, filter: Filter) -> Result<Rendered, String> {
     }
     let (out_w, out_h) = (crop_w / ratio, crop_h / ratio);
 
-    // zenresize's u8 path dispatches on the descriptor's transfer, so 8-bit
-    // sRGB resamples in correct linear light for free. Its u16 path does NOT:
-    // `resize_u16` linearizes with a hardcoded sRGB curve, which is wrong for
-    // PQ/HLG and would corrupt highlights — exactly the trap the 2026-06 HDR
-    // renderer documented, and it is still open in zenresize 0.3.1.
-    //
-    // So anything that is not 8-bit is linearized here with its OWN curve,
-    // resampled as linear f32, and re-encoded. That keeps one code path honest
-    // for SDR and HDR instead of silently mis-resampling the HDR half.
+    // Both zenresize's u8 and u16 paths dispatch natively on the descriptor's
+    // transfer (`Srgb`, `Linear`, `Bt709`, `Pq`, `Hlg`), so SDR and HDR sources
+    // resample in linear light without manual curve plumbing.
     let channels = descriptor.layout().channels();
     let is_u8 = descriptor.layout().sample() == SampleType::U8;
 
@@ -210,36 +197,26 @@ fn render(src: &Path, ratio: u32, filter: Filter) -> Result<Rendered, String> {
                 descriptor.layout().sample()
             ));
         }
-        let curve = curve_for(format_transfer(&descriptor))?;
+        validate_transfer(format_transfer(&descriptor))?;
 
-        // u16 -> linear f32, via the source's real transfer curve.
-        let mut lin = Vec::with_capacity((src_w as usize) * (src_h as usize) * channels);
+        let mut src16 = Vec::with_capacity((src_w as usize) * (src_h as usize) * channels);
         for y in 0..src_h {
             let row = pixels.row(y);
             for c in row.as_chunks::<2>().0 {
-                let v = u16::from_ne_bytes(*c) as f32 / 65535.0;
-                lin.push(curve.to_linear(v));
+                src16.push(u16::from_ne_bytes(*c));
             }
         }
 
-        let lin_desc = match channels {
-            3 => PixelFormat::RGBF32_LINEAR,
-            4 => PixelFormat::RGBAF32_LINEAR,
-            1 => PixelFormat::GRAYF32_LINEAR,
-            n => return Err(format!("unsupported channel count {n}")),
-        };
         let config = ResizeConfig::builder(src_w, src_h, out_w, out_h)
             .filter(filter)
-            .format(lin_desc)
+            .format(descriptor.clone())
             .crop(0, 0, crop_w, crop_h)
             .build();
-        let out_lin = Resizer::new(&config).resize_f32(&lin);
+        let out_u16 = Resizer::new(&config).resize_u16(&src16);
 
-        // linear f32 -> u16, same curve back.
-        let mut out16 = Vec::with_capacity(out_lin.len() * 2);
-        for v in &out_lin {
-            let e = (curve.from_linear(*v).clamp(0.0, 1.0) * 65535.0).round() as u16;
-            out16.extend_from_slice(&e.to_ne_bytes());
+        let mut out16 = Vec::with_capacity(out_u16.len() * 2);
+        for v in out_u16 {
+            out16.extend_from_slice(&v.to_ne_bytes());
         }
         (out16, descriptor)
     };
