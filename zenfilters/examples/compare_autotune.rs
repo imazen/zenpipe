@@ -65,7 +65,7 @@ fn load_resized(path: &Path, max_dim: u32) -> Option<(Vec<u8>, u32, u32)> {
         .format(PixelFormat::RGB8_SRGB)
         .build();
     let mut resizer = Resizer::new(&config);
-    Some((resizer.resize(&rgb8), nw, nh))
+    Some((resizer.resize_u8(&rgb8), nw, nh))
 }
 
 fn crop_rgb8(data: &[u8], w: u32, h: u32, tw: u32, th: u32) -> Vec<u8> {

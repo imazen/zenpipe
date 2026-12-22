@@ -1033,7 +1033,7 @@ fn downscale_rgb8(data: &[u8], w: u32, h: u32, max_dim: u32) -> (Vec<u8>, u32, u
         .format(PixelFormat::RGB8_SRGB)
         .build();
     let mut resizer = Resizer::new(&config);
-    (resizer.resize(data), nw, nh)
+    (resizer.resize_u8(data), nw, nh)
 }
 
 fn crop_f32(data: &[f32], w: u32, _h: u32, tw: u32, th: u32) -> Vec<f32> {

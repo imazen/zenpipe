@@ -181,12 +181,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "imgref"
-version = "1.12.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6e44b0a4eaa4c82f441d50a963f2d5f05a787240aeee097597033e72accfd22f"
-
-[[package]]
 name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -618,12 +612,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "rgb"
-version = "0.8.53"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "47b34b781b31e5d73e9fbc8689c70551fd1ade9a19e3e28cfec8580a79290cc4"
-
-[[package]]
 name = "rustversion"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -938,20 +926,18 @@ dependencies = [
 
 [[package]]
 name = "zenresize"
-version = "0.4.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1616964de229f5d245eada97011b09097baf0e6245c956167f53f19359a8d63d"
+version = "0.5.0"
+source = "git+https://github.com/imazen/zenresize?rev=ba69cc367e24ec97804ffc3a9bae131d936d18b9#ba69cc367e24ec97804ffc3a9bae131d936d18b9"
 dependencies = [
  "archmage",
- "imgref",
  "libm",
  "linear-srgb",
  "magetypes",
- "rgb",
  "safe_unaligned_simd",
  "whereat",
  "zenblend",
  "zenpixels",
+ "zenpixels-convert",
 ]
 
 [[package]]

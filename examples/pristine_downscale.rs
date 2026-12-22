@@ -37,10 +37,10 @@
 //! foreign imaging library, and in particular no cICP-splicing post-pass: the
 //! 2026-06 HDR renderer needed one because it went through the `image` crate.
 //!
-//! Both zenresize's **u8** and **u16** paths dispatch on the descriptor's
-//! transfer (`Srgb`, `Linear`, `Bt709`, `Pq`, `Hlg`), so SDR and HDR sources
-//! alike resample in linear light natively via `Resizer::resize` /
-//! `Resizer::resize_u16` while preserving cICP end-to-end.
+//! `zenresize` speaks `zenpixels` (`PixelView` -> `PixelBuf`) natively and
+//! dispatches both **u8** and **u16** on the descriptor's transfer (`Srgb`,
+//! `Linear`, `Bt709`, `Pq`, `Hlg`), so SDR and HDR sources alike resample in
+//! linear light in one code path while preserving cICP end-to-end.
 //!
 //! # Usage
 //!
@@ -57,7 +57,7 @@
 use std::path::{Path, PathBuf};
 
 use zencodecs::{ColorEmitPolicy, DecodeRequest, EncodeRequest, ImageFormat};
-use zenpixels::{ColorSpace, PixelFormat, PixelView, Primaries, SampleType, Transfer};
+use zenpixels::{ColorSpace, PixelFormat, Primaries, SampleType, Transfer};
 use zenresize::{Filter, ResizeConfig, Resizer};
 
 fn format_primaries(fmt: &PixelFormat) -> Primaries {
@@ -174,56 +174,37 @@ fn render(src: &Path, ratio: u32, filter: Filter) -> Result<Rendered, String> {
     }
     let (out_w, out_h) = (crop_w / ratio, crop_h / ratio);
 
-    // Both zenresize's u8 and u16 paths dispatch natively on the descriptor's
-    // transfer (`Srgb`, `Linear`, `Bt709`, `Pq`, `Hlg`), so SDR and HDR sources
-    // resample in linear light without manual curve plumbing.
-    let channels = descriptor.layout().channels();
-    let is_u8 = descriptor.layout().sample() == SampleType::U8;
+    // zenresize speaks zenpixels natively (`PixelView` -> `PixelBuf`) and
+    // dispatches both u8 and u16 on the descriptor's transfer (`Srgb`,
+    // `Linear`, `Bt709`, `Pq`, `Hlg`), so SDR and HDR sources resample in
+    // linear light through one code path.
+    if !matches!(
+        descriptor.layout().sample(),
+        SampleType::U8 | SampleType::U16
+    ) {
+        return Err(format!(
+            "unsupported sample type {:?}; only U8 and U16 sources are handled",
+            descriptor.layout().sample()
+        ));
+    }
+    validate_transfer(format_transfer(&descriptor))?;
 
-    let (resized, out_desc) = if is_u8 {
-        let src_bytes = pixels
-            .to_contiguous_bytes()
-            .map_err(|e| format!("contiguous pixels: {e}"))?;
-        let config = ResizeConfig::builder(src_w, src_h, out_w, out_h)
-            .filter(filter)
-            .format(descriptor.clone())
-            .crop(0, 0, crop_w, crop_h)
-            .build();
-        (Resizer::new(&config).resize(&src_bytes), descriptor)
-    } else {
-        if descriptor.layout().sample() != SampleType::U16 {
-            return Err(format!(
-                "unsupported sample type {:?}; only U8 and U16 sources are handled",
-                descriptor.layout().sample()
-            ));
-        }
-        validate_transfer(format_transfer(&descriptor))?;
-
-        let mut src16 = Vec::with_capacity((src_w as usize) * (src_h as usize) * channels);
-        for y in 0..src_h {
-            let row = pixels.row(y);
-            for c in row.as_chunks::<2>().0 {
-                src16.push(u16::from_ne_bytes(*c));
-            }
-        }
-
-        let config = ResizeConfig::builder(src_w, src_h, out_w, out_h)
-            .filter(filter)
-            .format(descriptor.clone())
-            .crop(0, 0, crop_w, crop_h)
-            .build();
-        let out_u16 = Resizer::new(&config).resize_u16(&src16);
-
-        let mut out16 = Vec::with_capacity(out_u16.len() * 2);
-        for v in out_u16 {
-            out16.extend_from_slice(&v.to_ne_bytes());
-        }
-        (out16, descriptor)
-    };
-
-    let out_stride = (out_w as usize) * out_desc.layout().bytes_per_pixel();
-    let out_slice = PixelView::new(&resized, out_w, out_h, out_stride, &out_desc)
-        .map_err(|e| format!("wrap resized: {e}"))?;
+    let src_view = pixels
+        .with_format(descriptor)
+        .map_err(|e| format!("relabel source view: {e}"))?;
+    let config = ResizeConfig::from_view(&src_view, out_w, out_h)
+        .filter(filter)
+        .crop(0, 0, crop_w, crop_h)
+        .build();
+    let out_buf = Resizer::try_new(&config)
+        .map_err(|e| format!("resizer config: {e}"))?
+        .resize(src_view)
+        .map_err(|e| format!("resize: {e}"))?;
+    let out_slice = out_buf.as_view();
+    let out_desc = out_buf.format().clone();
+    let resized = out_buf
+        .as_contiguous_bytes()
+        .ok_or_else(|| "resized buffer is not contiguous".to_string())?;
 
     // Verbatim: emit the source's colour exactly as it came in. The default
     // policy negotiates towards sRGB/BT.709, which for a Display-P3 PQ source
@@ -255,7 +236,7 @@ fn render(src: &Path, ratio: u32, filter: Filter) -> Result<Rendered, String> {
     // as. A descriptor difference alone does not: an untagged PNG legitimately
     // reads back as `transfer: Unknown` because PNG has no chunk saying "sRGB"
     // unless one is written, and that is the normal case for 8-bit sRGB.
-    if !check_px.tight_bytes_eq(&resized) {
+    if !check_px.tight_bytes_eq(resized) {
         let wrote = check_px
             .to_contiguous_bytes()
             .map_err(|e| format!("verify bytes: {e}"))?;

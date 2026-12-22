@@ -43,7 +43,7 @@ members = ["."]
 # This standalone fuzz workspace does not inherit the root patch table.
 # Keep its decoder/parser source aligned with zencodecs' direct parser pin.
 [patch.crates-io]
-zenresize = { git = "https://github.com/imazen/zenresize", rev = "962d497ec7d7a49c4c758044138789ccc9ed5229" }
+zenresize = { git = "https://github.com/imazen/zenresize", rev = "ba69cc367e24ec97804ffc3a9bae131d936d18b9" }
 zencodec = { git = "https://github.com/imazen/zencodec", rev = "240b9c41166d7db9b4f5a128c23e59aab3e51ed7" }
 zenmeta = { git = "https://github.com/imazen/zencodec", rev = "240b9c41166d7db9b4f5a128c23e59aab3e51ed7" }
 zencodec-io = { git = "https://github.com/imazen/zencodec", rev = "240b9c41166d7db9b4f5a128c23e59aab3e51ed7" }

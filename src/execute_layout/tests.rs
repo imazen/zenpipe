@@ -324,7 +324,7 @@ fn zero_copy_trim_matches_explicit() {
         .filter(Filter::Lanczos)
         .format(format.clone())
         .build();
-    let result_a = Resizer::new(&config_a).resize(&extracted);
+    let result_a = Resizer::new(&config_a).resize_u8(&extracted);
 
     // Method B: via execute_layout with trim (uses zero-copy stride path)
     let target = Size::new(6, 6);

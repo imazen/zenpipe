@@ -76,7 +76,7 @@ zenbench = { version = "0.1.12", features = ["criterion-compat"] }
 # the SIMD path. Feature unification applies this to test/bench builds only.
 archmage = { version = "0.9.33", features = ["testable_dispatch"] }
 libblur = { version = "0.24.0", default-features = true }
-zenresize = { version = "0.4.0", default-features = false, features = ["std"] }
+zenresize = { version = "0.5.0", default-features = false, features = ["std"] }
 image = "0.25.9"
 codec-corpus = "1.1.0"
 

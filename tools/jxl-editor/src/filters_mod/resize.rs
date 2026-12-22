@@ -145,5 +145,5 @@ pub fn resize_rgba_impl(
     };
     let config = builder.build();
     let mut resizer = Resizer::try_new(&config).map_err(|e| e.to_string())?;
-    Ok(resizer.resize(&pixels))
+    Ok(resizer.resize_u8(&pixels))
 }
