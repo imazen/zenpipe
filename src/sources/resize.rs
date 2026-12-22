@@ -13,7 +13,7 @@ use crate::format::{
 use crate::strip::{Strip, StripBuf};
 
 /// Whether `fmt` is natively accepted by [`zenresize::StreamingResize`]
-/// (matching `zenresize 0.4.0`'s `ResizeConfig::validate()`).
+/// (matching `zenresize 0.4.1`'s `ResizeConfig::validate()`).
 pub fn is_zenresize_native(fmt: &PixelFormat) -> bool {
     if fmt.validate().is_err() || !fmt.layout().packing().is_full() {
         return false;
@@ -27,6 +27,7 @@ pub fn is_zenresize_native(fmt: &PixelFormat) -> bool {
     let supported_order = matches!(
         fmt.layout().order(),
         ChannelOrder::Gray
+            | ChannelOrder::GrayAlpha
             | ChannelOrder::Rgb
             | ChannelOrder::Bgr
             | ChannelOrder::Rgba
@@ -293,13 +294,13 @@ fn push_byte_row(
 /// ring buffer means only ~21 input rows (Lanczos3 worst case) are held
 /// in memory at any time.
 ///
-/// # Format support (`zenpixels 0.6` / `zenresize 0.4`)
+/// # Format support (`zenpixels 0.6` / `zenresize 0.4.1`)
 ///
 /// Accepts every format passing [`is_zenresize_native`]: `U8`, `U16`, or `F32`
-/// across `Gray`, `Rgb`, `Bgr`, `Rgba`, `Bgra`, `Rgbx`, `Bgrx`, `Cmyk`, `Xyz`,
-/// and `Generic(1|3|4)` with `Linear`, `Srgb`, `Bt709`, `Pq`, or `Hlg(Scene)`
-/// transfer functions and any primaries (`Bt709`, `DisplayP3`, `Bt2020`,
-/// `RgbCustom`). Output carries the same format as the input.
+/// across `Gray`, `GrayAlpha`, `Rgb`, `Bgr`, `Rgba`, `Bgra`, `Rgbx`, `Bgrx`,
+/// `Cmyk`, `Xyz`, and `Generic(1|3|4)` with `Linear`, `Srgb`, `Bt709`, `Pq`, or
+/// `Hlg(Scene)` transfer functions and any primaries (`Bt709`, `DisplayP3`,
+/// `Bt2020`, `RgbCustom`). Output carries the same format as the input.
 pub struct ResizeSource {
     upstream: Box<dyn Source>,
     resizer: zenresize::StreamingResize,
@@ -350,7 +351,8 @@ impl ResizeSource {
         let sh = strip_height.min(out_h);
         let sample = fmt.layout().sample();
         let in_row_bytes = format::aligned_stride(&fmt, upstream.width());
-        let resizer = zenresize::StreamingResize::with_batch_hint(config, strip_height);
+        let resizer = zenresize::StreamingResize::try_with_batch_hint(config, strip_height)
+            .map_err(|e| at!(PipeError::Resize(e.to_string())))?;
 
         let buf = StripBuf::try_new(out_w, sh, fmt.clone())?;
         Ok(Self {

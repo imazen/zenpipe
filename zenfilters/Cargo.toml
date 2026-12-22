@@ -49,7 +49,7 @@ zenpixels = { version = ">=0.6.0, <0.7.0" }
 whereat = { version = "0.1.5" }
 zennode = { version = "0.1.1", default-features = false, features = ["derive"], optional = true }
 zenpixels-convert = { version = ">=0.6.2, <0.7.0", default-features = false, features = ["hdr-transfers", "oklab"] }
-zenquant = { version = "0.1.3", default-features = false, optional = true }
+zenquant = { version = "0.2.1", default-features = false, optional = true }
 
 [dev-dependencies]
 imgref = "1.12.3"

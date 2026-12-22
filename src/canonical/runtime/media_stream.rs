@@ -1,4 +1,6 @@
 use super::*;
+#[cfg(feature = "media")]
+use alloc::boxed::Box;
 
 pub(super) fn aim_seed(target: &MetricTarget) -> f32 {
     match target.metric {

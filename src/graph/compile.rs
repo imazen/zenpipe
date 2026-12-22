@@ -421,35 +421,15 @@ pub(super) fn compile_layout(
     } else {
         let in_w = source.width();
         let in_h = source.height();
-        let post_orient = plan.remaining_orientation;
-        // zenresize's internal orient_buf is u8-only; for U16/F32 delegate post-resize
-        // orientation to our layout-polymorphic render_orientation_graph.
-        let external_orient =
-            working.layout().sample() != zenpixels::SampleType::U8 && !post_orient.is_identity();
-        if external_orient {
-            let mut resize_plan = plan.clone();
-            resize_plan.remaining_orientation = zenlayout::Orientation::Identity;
-            let config = crate::execute_layout::config_from_plan(
-                in_w,
-                in_h,
-                &resize_plan,
-                working.clone(),
-                filter,
-            );
-            let resizer = zenresize::StreamingResize::with_batch_hint(&config, 16);
-            source = Box::new(ResizeSource::from_streaming(source, resizer, 16)?);
-            source = crate::sources::render_orientation_graph(source, post_orient, 16)?;
-        } else {
-            let resizer = crate::execute_layout::streaming_from_plan_batched(
-                in_w,
-                in_h,
-                &plan,
-                working.clone(),
-                filter,
-                16,
-            );
-            source = Box::new(ResizeSource::from_streaming(source, resizer, 16)?);
-        }
+        let resizer = crate::execute_layout::streaming_from_plan_batched(
+            in_w,
+            in_h,
+            &plan,
+            working.clone(),
+            filter,
+            16,
+        );
+        source = Box::new(ResizeSource::from_streaming(source, resizer, 16)?);
 
         if !after_resize.is_empty() {
             source = Box::new(crate::sources::EffectSource::new(
@@ -502,21 +482,9 @@ pub(super) fn compile_layout_composite(
     )?;
     let fg_w = fg.width();
     let fg_h = fg.height();
-    let post_orient = plan.remaining_orientation;
-    if !post_orient.is_identity() {
-        let mut resize_plan = plan.clone();
-        resize_plan.remaining_orientation = zenlayout::Orientation::Identity;
-        let config =
-            crate::execute_layout::config_from_plan(fg_w, fg_h, &resize_plan, working, filter);
-        let resizer = zenresize::StreamingResize::with_batch_hint(&config, 16);
-        fg = Box::new(ResizeSource::from_streaming(fg, resizer, 16)?);
-        fg = crate::sources::render_orientation_graph(fg, post_orient, 16)?;
-    } else {
-        let resizer = crate::execute_layout::streaming_from_plan_batched(
-            fg_w, fg_h, &plan, working, filter, 16,
-        );
-        fg = Box::new(ResizeSource::from_streaming(fg, resizer, 16)?);
-    }
+    let resizer =
+        crate::execute_layout::streaming_from_plan_batched(fg_w, fg_h, &plan, working, filter, 16);
+    fg = Box::new(ResizeSource::from_streaming(fg, resizer, 16)?);
 
     let bg = ensure_fmt(
         bg,
@@ -673,12 +641,8 @@ pub(super) fn compile_constrain(
         || up_filter.is_some();
 
     let post_orient = plan.remaining_orientation;
-    let external_orient =
-        working.layout().sample() != zenpixels::SampleType::U8 && !post_orient.is_identity();
-
-    let mut source: Box<dyn Source> = if has_advanced {
-        let mut config =
-            crate::execute_layout::config_from_plan(in_w, in_h, &plan, working.clone(), f);
+    let mut config = crate::execute_layout::config_from_plan(in_w, in_h, &plan, working, f);
+    if has_advanced {
         if let Some(pct) = effective_sharpen {
             config.post_sharpen = pct;
         }
@@ -697,24 +661,12 @@ pub(super) fn compile_constrain(
         if let Some(uf) = up_filter {
             config.up_filter = Some(uf);
         }
-        let mut s: Box<dyn Source> = Box::new(ResizeSource::new(upstream, &config, 16)?);
-        if !post_orient.is_identity() {
-            s = crate::sources::render_orientation_graph(s, post_orient, 16)?;
-        }
-        s
-    } else if external_orient {
-        let mut resize_plan = plan.clone();
-        resize_plan.remaining_orientation = zenlayout::Orientation::Identity;
-        let config =
-            crate::execute_layout::config_from_plan(in_w, in_h, &resize_plan, working.clone(), f);
-        let resizer = zenresize::StreamingResize::with_batch_hint(&config, 16);
-        let s: Box<dyn Source> = Box::new(ResizeSource::from_streaming(upstream, resizer, 16)?);
-        crate::sources::render_orientation_graph(s, post_orient, 16)?
-    } else {
-        let resizer =
-            crate::execute_layout::streaming_from_plan_batched(in_w, in_h, &plan, working, f, 16);
-        Box::new(ResizeSource::from_streaming(upstream, resizer, 16)?)
-    };
+    }
+    let resizer = zenresize::StreamingResize::try_with_batch_hint(&config, 16)
+        .map_err(|e| at!(PipeError::Resize(e.to_string())))?
+        .with_orientation(crate::execute_layout::orient_from(post_orient));
+    let mut source: Box<dyn Source> =
+        Box::new(ResizeSource::from_streaming(upstream, resizer, 16)?);
 
     if let Some(cs) = plan.content_size {
         let out_w = source.width();
