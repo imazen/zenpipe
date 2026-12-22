@@ -198,7 +198,7 @@ fn load_resized(path: &Path, max_dim: u32) -> Option<(Vec<u8>, u32, u32)> {
         .format(PixelFormat::RGB8_SRGB)
         .build();
     let mut resizer = Resizer::new(&config);
-    let resized = resizer.resize(&rgb8);
+    let resized = resizer.resize_u8(&rgb8);
     Some((resized, nw, nh))
 }
 

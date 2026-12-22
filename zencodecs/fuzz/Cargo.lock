@@ -1899,8 +1899,8 @@ source = "git+https://github.com/imazen/zenanalyze?rev=659e1b23156f5a19d3cc6aa24
 
 [[patch.unused]]
 name = "zenresize"
-version = "0.4.1"
-source = "git+https://github.com/imazen/zenresize?rev=962d497ec7d7a49c4c758044138789ccc9ed5229#962d497ec7d7a49c4c758044138789ccc9ed5229"
+version = "0.5.0"
+source = "git+https://github.com/imazen/zenresize?rev=ba69cc367e24ec97804ffc3a9bae131d936d18b9#ba69cc367e24ec97804ffc3a9bae131d936d18b9"
 
 [[patch.unused]]
 name = "zensally"

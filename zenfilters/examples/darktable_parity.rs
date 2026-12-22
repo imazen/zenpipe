@@ -450,7 +450,7 @@ fn downscale_rgb8(data: &[u8], w: u32, h: u32, max_dim: u32) -> (Vec<u8>, u32, u
         .format(PixelFormat::RGB8_SRGB)
         .build();
     let mut resizer = Resizer::new(&config);
-    (resizer.resize(data), nw, nh)
+    (resizer.resize_u8(data), nw, nh)
 }
 
 /// Crop u8 RGB data to target dimensions (top-left).

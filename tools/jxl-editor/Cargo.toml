@@ -23,13 +23,14 @@ zenfilters = { path = "../../zenfilters" }
 zenjxl-decoder = { version = "0.5.0", default-features = false, features = ["wasm128", "cms", "jpeg"] }
 zenpixels = { version = "0.6.0", default-features = false }
 zenpixels-convert = { version = "0.6.2", default-features = false, features = ["hdr-transfers"] }
-zenresize = { version = "0.4.0", default-features = false, features = ["std"] }
+zenresize = { version = "0.5.0", default-features = false, features = ["std"] }
 zentone = { version = "0.3.0", default-features = false }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "=0.2.129"
 
 [patch.crates-io]
+zenresize = { git = "https://github.com/imazen/zenresize", rev = "ba69cc367e24ec97804ffc3a9bae131d936d18b9" }
 jxl-encoder = { git = "https://github.com/imazen/jxl-encoder", rev = "36286dfdea9bfe0486b7550dee70dcd2de6bf365" }
 zenjxl-decoder = { git = "https://github.com/imazen/zenjxl-decoder", rev = "f5dcf69d59b80fe185d58d0eab72319f47c3ddd2" }
 

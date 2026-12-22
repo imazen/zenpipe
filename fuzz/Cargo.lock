@@ -830,15 +830,13 @@ dependencies = [
 
 [[package]]
 name = "zenresize"
-version = "0.4.1"
-source = "git+https://github.com/imazen/zenresize?rev=962d497ec7d7a49c4c758044138789ccc9ed5229#962d497ec7d7a49c4c758044138789ccc9ed5229"
+version = "0.5.0"
+source = "git+https://github.com/imazen/zenresize?rev=ba69cc367e24ec97804ffc3a9bae131d936d18b9#ba69cc367e24ec97804ffc3a9bae131d936d18b9"
 dependencies = [
  "archmage",
- "imgref",
  "libm",
  "linear-srgb 0.7.1",
  "magetypes",
- "rgb",
  "safe_unaligned_simd",
  "whereat",
  "zenblend",

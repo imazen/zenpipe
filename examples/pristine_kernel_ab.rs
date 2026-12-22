@@ -88,7 +88,7 @@ fn downscale(
         .format(desc)
         .crop(0, 0, crop_w, crop_h)
         .build();
-    Ok((Resizer::new(&config).resize(rgb), ow, oh))
+    Ok((Resizer::new(&config).resize_u8(rgb), ow, oh))
 }
 
 fn ssim2(a: &[u8], b: &[u8], w: u32, h: u32) -> Result<f64, String> {

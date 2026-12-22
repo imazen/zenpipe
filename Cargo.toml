@@ -127,7 +127,7 @@ nodes-all = [
 
 [dependencies]
 # Streaming resize (V-first, row push/pull, ring buffer)
-zenresize = { version = "0.4.0", default-features = false }
+zenresize = { version = "0.5.0", default-features = false }
 # Image layout: constraint modes, orientation, smart crop
 zenlayout = { workspace = true, features = ["smart-crop"] }
 # Blend modes on premultiplied linear f32 RGBA rows (SIMD-accelerated)
@@ -312,7 +312,7 @@ zennode = { version = "0.1.1", default-features = false, features = ["derive"] }
 [patch.crates-io]
 # Every git patch carries an explicit revision. zenpixels 0.6.0, zenpixels-convert
 # 0.6.2, and zenpsy-api 0.1.2 resolve directly from crates.io.
-zenresize = { git = "https://github.com/imazen/zenresize", rev = "962d497ec7d7a49c4c758044138789ccc9ed5229" }
+zenresize = { git = "https://github.com/imazen/zenresize", rev = "ba69cc367e24ec97804ffc3a9bae131d936d18b9" }
 zencodec = { git = "https://github.com/imazen/zencodec", rev = "240b9c41166d7db9b4f5a128c23e59aab3e51ed7" }
 zenmeta = { git = "https://github.com/imazen/zencodec", rev = "240b9c41166d7db9b4f5a128c23e59aab3e51ed7" }
 zencodec-io = { git = "https://github.com/imazen/zencodec", rev = "240b9c41166d7db9b4f5a128c23e59aab3e51ed7" }

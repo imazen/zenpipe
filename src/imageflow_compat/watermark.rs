@@ -584,7 +584,7 @@ fn resize_rgba8(src: &[u8], src_w: u32, src_h: u32, dst_w: u32, dst_h: u32) -> V
         .format(zenresize::PixelFormat::RGBA8_SRGB)
         .build();
 
-    zenresize::Resizer::new(&config).resize(src)
+    zenresize::Resizer::new(&config).resize_u8(src)
 }
 
 // ─── Pre-expansion: decode watermark from io_buffers ───

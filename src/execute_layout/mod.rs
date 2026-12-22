@@ -264,11 +264,11 @@ pub fn execute_layout(
 
         if let Some(ref data) = oriented {
             let config = builder.build();
-            (Resizer::new(&config).resize(data), rw, rh)
+            (Resizer::new(&config).resize_u8(data), rw, rh)
         } else {
             // Zero-copy trim path or no trim: pass stride to resizer
             let config = builder.in_stride(trim_stride).build();
-            (Resizer::new(&config).resize(trimmed), rw, rh)
+            (Resizer::new(&config).resize_u8(trimmed), rw, rh)
         }
     };
 
@@ -579,12 +579,12 @@ pub fn execute_layout_with_background<B: Background + Clone>(
         if let Some(ref data) = oriented {
             let config = builder.build();
             let mut resizer = Resizer::with_background(&config, offset_bg).at()?;
-            let output = resizer.resize(data);
+            let output = resizer.resize_u8(data);
             (output, Some(resizer.into_background().into_inner()))
         } else {
             let config = builder.in_stride(trim_stride).build();
             let mut resizer = Resizer::with_background(&config, offset_bg).at()?;
-            let output = resizer.resize(trimmed);
+            let output = resizer.resize_u8(trimmed);
             (output, Some(resizer.into_background().into_inner()))
         }
     } else {
@@ -595,12 +595,12 @@ pub fn execute_layout_with_background<B: Background + Clone>(
             let config = builder.build();
             Resizer::with_background(&config, background)
                 .at()?
-                .resize(data)
+                .resize_u8(data)
         } else {
             let config = builder.in_stride(trim_stride).build();
             Resizer::with_background(&config, background)
                 .at()?
-                .resize(trimmed)
+                .resize_u8(trimmed)
         };
         (resized, None)
     };
