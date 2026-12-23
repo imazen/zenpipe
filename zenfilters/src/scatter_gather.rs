@@ -218,25 +218,49 @@ pub(crate) fn deinterleave4_drop_alpha(src: &[f32], r: &mut [f32], g: &mut [f32]
 ///
 /// Normalizes u8 [0-255] to f32 [0.0-1.0]. Maps R→L, G→a, B→b.
 #[cfg(feature = "srgb-compat")]
+#[autoversion(v3, neon, wasm128)]
 pub fn scatter_srgb_u8_passthrough(src: &[u8], planes: &mut OklabPlanes, channels: u32) {
     let n = planes.pixel_count();
-    let ch = channels as usize;
-    debug_assert!(ch == 3 || ch == 4);
-    debug_assert!(src.len() >= n * ch);
-
+    let src = &src[..n * channels as usize];
+    let r = &mut planes.l[..n];
+    let g = &mut planes.a[..n];
+    let b = &mut planes.b[..n];
     let inv255 = 1.0 / 255.0;
-    for i in 0..n {
-        planes.l[i] = src[i * ch] as f32 * inv255;
-        planes.a[i] = src[i * ch + 1] as f32 * inv255;
-        planes.b[i] = src[i * ch + 2] as f32 * inv255;
-    }
 
-    if ch == 4
-        && let Some(alpha) = &mut planes.alpha
-    {
-        for i in 0..n {
-            alpha[i] = src[i * ch + 3] as f32 * inv255;
+    match (channels, &mut planes.alpha) {
+        (3, _) => {
+            for (((&[pr, pg, pb], r), g), b) in src.as_chunks::<3>().0.iter().zip(r).zip(g).zip(b) {
+                *r = f32::from(pr) * inv255;
+                *g = f32::from(pg) * inv255;
+                *b = f32::from(pb) * inv255;
+            }
         }
+        (4, Some(alpha)) => {
+            for ((((&[pr, pg, pb, pa], r), g), b), a) in src
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(r)
+                .zip(g)
+                .zip(b)
+                .zip(&mut alpha[..n])
+            {
+                *r = f32::from(pr) * inv255;
+                *g = f32::from(pg) * inv255;
+                *b = f32::from(pb) * inv255;
+                *a = f32::from(pa) * inv255;
+            }
+        }
+        (4, None) => {
+            for (((&[pr, pg, pb, _], r), g), b) in
+                src.as_chunks::<4>().0.iter().zip(r).zip(g).zip(b)
+            {
+                *r = f32::from(pr) * inv255;
+                *g = f32::from(pg) * inv255;
+                *b = f32::from(pb) * inv255;
+            }
+        }
+        _ => unreachable!("sRGB passthrough requires RGB or RGBA"),
     }
 }
 
@@ -297,6 +321,46 @@ mod tests {
                         for (i, &got) in alpha.iter().enumerate() {
                             let want = if ch == 4 { src[i * ch + 3] } else { -7.0 };
                             assert_eq!(got, want, "alpha at {i}, ch {ch}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[cfg(feature = "srgb-compat")]
+    #[test]
+    fn srgb_u8_passthrough_keeps_channel_order_and_normalization() {
+        for n in [0, 1, 7, 15, 16, 17, 64, 257] {
+            for channels in [3usize, 4] {
+                let bytes: Vec<u8> = (0..n * channels + 1)
+                    .map(|i| i.wrapping_mul(173) as u8)
+                    .collect();
+                let src = &bytes[1..];
+                for with_alpha in [false, true] {
+                    let mut planes = if with_alpha {
+                        OklabPlanes::with_alpha(n as u32, 1)
+                    } else {
+                        OklabPlanes::new(n as u32, 1)
+                    };
+                    if let Some(alpha) = &mut planes.alpha {
+                        alpha.fill(0.25);
+                    }
+                    scatter_srgb_u8_passthrough(src, &mut planes, channels as u32);
+                    for (i, pixel) in src.chunks_exact(channels).enumerate() {
+                        for (value, &code) in [planes.l[i], planes.a[i], planes.b[i]]
+                            .into_iter()
+                            .zip(pixel)
+                        {
+                            assert_eq!(
+                                value.to_bits(),
+                                (f32::from(code) * (1.0 / 255.0)).to_bits()
+                            );
+                        }
+                        if let Some(alpha) = &planes.alpha {
+                            let expected =
+                                pixel.get(3).map_or(0.25, |&a| f32::from(a) * (1.0 / 255.0));
+                            assert_eq!(alpha[i].to_bits(), expected.to_bits());
                         }
                     }
                 }
