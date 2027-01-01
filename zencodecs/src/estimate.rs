@@ -827,25 +827,17 @@ mod tests {
 mod pdf_tests {
     use super::*;
 
-    // ═══════════════════════════════════════════════════════════════════
-    // Bug #6 regression: `estimate_decode`'s PDF arm used to key on the
-    // bare `ImageFormat::Pdf` variant, which is dead code -- `pdf_format()`
-    // (and every real probe/decode) always produces
-    // `ImageFormat::Custom(&zenpdf::PDF_FORMAT)`, never the named variant,
-    // so PDF decode-estimates silently fell through to the `unknown()`
-    // floor even with `pdf-decode` compiled in.
-    // ═══════════════════════════════════════════════════════════════════
-
+    // Regression #6: checking only the named format once left the adapter's
+    // custom PDF format with an unknown resource estimate.
     #[test]
-    fn pdf_is_a_custom_format_not_the_named_variant() {
-        // Confirms *why* the old `ImageFormat::Pdf` arm was unreachable: the
-        // definition's `image_format` is `None`, so `to_image_format()`
-        // (what `pdf_format()` calls) always wraps as `Custom`, never `Pdf`.
-        assert_eq!(zenpdf::PDF_FORMAT.image_format, None);
-        assert_eq!(
-            zenpdf::PDF_FORMAT.to_image_format(),
-            ImageFormat::Custom(&zenpdf::PDF_FORMAT)
-        );
+    fn pdf_adapter_preserves_custom_format_for_the_named_backend() {
+        assert_eq!(zenpdf::PDF_FORMAT.image_format, Some(ImageFormat::Pdf));
+        assert_eq!(zenpdf::PDF_FORMAT.to_image_format(), ImageFormat::Pdf);
+        let Some(ImageFormat::Custom(def)) = crate::info::detect_format(b"%PDF-1.7") else {
+            panic!("expected the PDF adapter to return a custom format");
+        };
+        assert_eq!(def.name, "pdf");
+        assert!(core::ptr::eq(def, &zenpdf::PDF_FORMAT));
     }
 
     #[test]
@@ -857,6 +849,8 @@ mod pdf_tests {
         let env = ComputeEnvironment::conservative();
         let est = estimate_decode(ImageFormat::Custom(&zenpdf::PDF_FORMAT), &c, &env);
         let direct = zenpdf::PdfDecoderConfig::new().estimate_decode_resources(&c, &env);
-        assert_eq!(est, with_runtime_peak(direct, &c, 0));
+        let expected = with_runtime_peak(direct, &c, 0);
+        assert_eq!(est, expected);
+        assert_eq!(estimate_decode(ImageFormat::Pdf, &c, &env), expected);
     }
 }

@@ -1,4 +1,4 @@
-//! PDF decode integration tests (zenpdf adapter — decode-only Custom format).
+//! PDF decode integration tests (zenpdf adapter — decode only).
 
 #![cfg(feature = "pdf-decode")]
 
@@ -6,17 +6,14 @@ use zencodecs::{DecodeRequest, ImageFormat};
 
 const TEST_PDF: &[u8] = include_bytes!("images/test.pdf");
 
-/// Detection + probe: a `%PDF-` signature routes to the zenpdf Custom format
+/// Detection + probe: a `%PDF-` signature routes to zenpdf
 /// and probe reports page-0 dimensions without rendering.
 #[test]
 fn pdf_detect_and_probe() {
     let info = DecodeRequest::new(TEST_PDF)
         .probe()
         .expect("PDF probe failed");
-    match info.format {
-        ImageFormat::Custom(def) => assert_eq!(def.name, "pdf", "expected PDF Custom format"),
-        other => panic!("expected PDF Custom format, got {other:?}"),
-    }
+    assert_eq!(info.format, ImageFormat::Pdf);
     assert_eq!(info.format.mime_type(), "application/pdf");
     assert!(
         info.width > 0 && info.height > 0,
@@ -38,10 +35,11 @@ fn pdf_decode_renders_first_page() {
         out.width(),
         out.height()
     );
-    match out.format() {
-        ImageFormat::Custom(def) => assert_eq!(def.name, "pdf"),
-        other => panic!("expected PDF Custom format, got {other:?}"),
-    }
+    assert_eq!(out.format(), ImageFormat::Pdf);
+    let info = DecodeRequest::new(TEST_PDF)
+        .probe()
+        .expect("PDF probe failed");
+    assert_eq!((out.width(), out.height()), (info.width, info.height));
 }
 
 /// A `%PDF-` header followed by garbage must error cleanly, never panic.
