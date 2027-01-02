@@ -324,22 +324,28 @@ pub(crate) fn one_shot(
         pixels,
         metadata,
         caps,
+        false,
         policy,
         ToneMapPeak::Declared,
         strict,
     )
 }
 
-/// Like [`one_shot`], honoring an explicit [`ToneMapPeak`] strategy.
+/// Like [`one_shot`], honoring an explicit [`ToneMapPeak`] strategy and an
+/// optional `sdr_only_mode` override for codecs whose static capabilities
+/// advertise CICP/HDR (e.g. PNG) when the active mode is 8-bit SDR only
+/// (e.g. lossy palette PNG).
 pub(crate) fn one_shot_with_peak(
     pixels: &PixelView<'_>,
     metadata: Option<&Metadata>,
     caps: &EncodeCapabilities,
+    sdr_only_mode: bool,
     policy: ToneMapPolicy,
     peak_mode: ToneMapPeak,
     strict: bool,
 ) -> Result<Option<(PixelBuf, Option<Metadata>)>, String> {
-    let Some(plan) = plan_with_peak(metadata, caps, policy, peak_mode, strict) else {
+    let Some(plan) = plan_with_peak(metadata, caps, sdr_only_mode, policy, peak_mode, strict)
+    else {
         return Ok(None);
     };
     let Some(source) = plan.source_for(pixels.format()) else {
@@ -387,10 +393,11 @@ pub(crate) fn one_shot_with_peak(
     Ok(Some((buf, plan.metadata)))
 }
 
-/// Whether a target with `caps` gets tone-mapped pixels: it can carry
-/// neither HDR nor CICP.
-pub(crate) fn target_needs_tone_map(caps: &EncodeCapabilities) -> bool {
-    !caps.hdr() && !caps.cicp()
+/// Whether a target with `caps` (and optional `sdr_only_mode` override) gets
+/// tone-mapped pixels: either it can carry neither HDR nor CICP, or the active
+/// encode mode is SDR-only (such as lossy palette PNG).
+pub(crate) fn target_needs_tone_map(caps: &EncodeCapabilities, sdr_only_mode: bool) -> bool {
+    sdr_only_mode || (!caps.hdr() && !caps.cicp())
 }
 
 /// Decide whether to tone-map an encode with `metadata` to a target with
@@ -404,18 +411,20 @@ pub(crate) fn plan(
     policy: ToneMapPolicy,
     strict: bool,
 ) -> Option<ToneMapPlan> {
-    plan_with_peak(metadata, caps, policy, ToneMapPeak::Declared, strict)
+    plan_with_peak(metadata, caps, false, policy, ToneMapPeak::Declared, strict)
 }
 
-/// Like [`plan`], honoring an explicit [`ToneMapPeak`] strategy.
+/// Like [`plan`], honoring an explicit [`ToneMapPeak`] strategy and an
+/// optional `sdr_only_mode` override.
 pub(crate) fn plan_with_peak(
     metadata: Option<&Metadata>,
     caps: &EncodeCapabilities,
+    sdr_only_mode: bool,
     policy: ToneMapPolicy,
     peak_mode: ToneMapPeak,
     strict: bool,
 ) -> Option<ToneMapPlan> {
-    if policy == ToneMapPolicy::Preserve || !target_needs_tone_map(caps) {
+    if policy == ToneMapPolicy::Preserve || !target_needs_tone_map(caps, sdr_only_mode) {
         return None;
     }
     let source = match metadata {
