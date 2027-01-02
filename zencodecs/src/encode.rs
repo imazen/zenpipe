@@ -629,7 +629,7 @@ impl<'a> EncodeRequest<'a> {
             return Err(at!(CodecError::DisabledFormat(format)));
         }
 
-        let resolved_quality = self.resolve_quality();
+        let resolved_quality = self.resolve_quality_for(format);
         let effort = self.effort_for(format);
         let speed_limits = self.speed_limits();
 
@@ -641,7 +641,7 @@ impl<'a> EncodeRequest<'a> {
         let inner = crate::dyn_dispatch::dyn_animation_frame_encoder(
             format,
             crate::dyn_dispatch::AnimEncodeParams {
-                quality: Some(resolved_quality),
+                quality: resolved_quality,
                 effort,
                 lossless: self.lossless,
                 cicp: self.cicp,
@@ -782,12 +782,12 @@ impl<'a> EncodeRequest<'a> {
             }));
         }
 
-        let resolved_quality = self.resolve_quality();
+        let resolved_quality = self.resolve_quality_for(format);
         let effort = self.effort_for(format);
         let speed_limits = self.speed_limits();
 
         let params = crate::dispatch::EncodeParams {
-            quality: Some(resolved_quality),
+            quality: resolved_quality,
             effort,
             lossless: self.lossless,
             prefer_streaming: self.prefer_streaming,
@@ -974,6 +974,19 @@ impl<'a> EncodeRequest<'a> {
 
     /// Resolve the effective quality value.
     ///
+    /// Resolve quality for a target format.
+    ///
+    /// PNG is natively lossless: when neither `quality` nor `quality_profile`
+    /// was specified, return `None` so `png-zenquant` stays in lossless mode
+    /// rather than implicitly switching to lossy palette quantization.
+    fn resolve_quality_for(&self, format: ImageFormat) -> Option<f32> {
+        if format == ImageFormat::Png && self.quality.is_none() && self.quality_profile.is_none() {
+            None
+        } else {
+            Some(self.resolve_quality())
+        }
+    }
+
     /// Priority: quality_profile (with optional DPR) > raw quality > default (Good profile).
     fn resolve_quality(&self) -> f32 {
         if let Some(profile) = self.quality_profile {
@@ -1141,7 +1154,7 @@ impl<'a> EncodeRequest<'a> {
             check_estimate_against_limits(&est, &image, limits)?;
         }
 
-        let resolved_quality = self.resolve_quality();
+        let resolved_quality = self.resolve_quality_for(format);
         let effort = self.effort_for(format);
         let speed_limits = self.speed_limits();
         let limits = speed_limits.as_ref().or(self.limits.as_ref());
@@ -1162,7 +1175,7 @@ impl<'a> EncodeRequest<'a> {
         };
 
         let params = EncodeParams {
-            quality: Some(resolved_quality),
+            quality: resolved_quality,
             effort,
             lossless: self.lossless,
             prefer_streaming: self.prefer_streaming,
@@ -1251,7 +1264,7 @@ impl<'a> EncodeRequest<'a> {
                     pixel_view.width(),
                     pixel_view.height(),
                     channels,
-                    Some(resolved_quality),
+                    resolved_quality,
                     effort,
                     self.codec_config,
                     gm.data,
@@ -1271,7 +1284,7 @@ impl<'a> EncodeRequest<'a> {
                     pixel_view.width(),
                     pixel_view.height(),
                     pixel_view.format().clone(),
-                    Some(resolved_quality),
+                    resolved_quality,
                     effort,
                     self.codec_config,
                     gm.data,
@@ -1291,7 +1304,7 @@ impl<'a> EncodeRequest<'a> {
                     pixel_view.width(),
                     pixel_view.height(),
                     pixel_view.format().clone(),
-                    Some(resolved_quality),
+                    resolved_quality,
                     effort,
                     self.codec_config,
                     gm.data,

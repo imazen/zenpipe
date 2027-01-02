@@ -336,6 +336,16 @@ fn untag_view_for_png_metadata<'a>(
     }
 }
 
+/// Lossy palette PNG (`png-zenquant` with `!lossless && quality < 100`)
+/// quantizes to 8-bit sRGB palette entries and cannot preserve 16-bit HDR.
+#[cfg(feature = "tonemap")]
+fn target_is_sdr_only(format: ImageFormat, lossless: bool, quality: Option<f32>) -> bool {
+    cfg!(feature = "png-zenquant")
+        && format == ImageFormat::Png
+        && !lossless
+        && quality.is_some_and(|q| q < 100.0)
+}
+
 /// Non-generic one-shot encode pipeline shared by all codecs and custom
 /// `DynEncoderConfig`s (`#137`, `#88`). Outlined (`#[inline(never)]`) so
 /// monomorphization per codec emits only a tiny config-building shim.
@@ -381,6 +391,7 @@ fn encode_one_shot_dyn(
         &pixels,
         upright.as_ref(),
         caps,
+        target_is_sdr_only(format, params.lossless, params.quality),
         params.tone_map_policy,
         params.tone_map_peak,
         strict,
@@ -1170,6 +1181,7 @@ pub(crate) fn build_streaming_dyn(
     let tone_map = crate::tonemap::plan_with_peak(
         upright.as_ref(),
         caps,
+        target_is_sdr_only(format, params.lossless, params.quality),
         params.tone_map_policy,
         params.tone_map_peak,
         strict,

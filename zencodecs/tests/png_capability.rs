@@ -342,3 +342,119 @@ fn png_cicp_chunk_round_trips() {
     assert_eq!(extracted.matrix_coefficients, 0);
     assert!(extracted.full_range);
 }
+
+#[cfg(all(feature = "png-zenquant", feature = "tonemap"))]
+#[test]
+fn lossy_png_tone_maps_hdr_pq_while_lossless_preserves_hdr() {
+    use zencodec::Cicp;
+    use zenpixels::hdr::ContentLightLevel;
+    use zenpixels::{PixelFormat, SampleType};
+
+    const NITS: [f32; 8] = [0.0, 1.0, 10.0, 50.0, 100.0, 203.0, 400.0, 1000.0];
+    let w = NITS.len() as u32;
+    let h = 4u32;
+    let row: Vec<u8> = NITS
+        .iter()
+        .flat_map(|&n| {
+            let v = (linear_srgb::default::linear_to_pq(n / 10_000.0).clamp(0.0, 1.0) * 65535.0
+                + 0.5) as u16;
+            [v, v, v]
+        })
+        .flat_map(u16::to_ne_bytes)
+        .collect();
+    let px = row.repeat(h as usize);
+    let stride = w as usize * 6;
+    let fmt = PixelFormat::RGB16_BT2100_PQ;
+    let mut meta = Metadata::none().with_cicp(Cicp::new(9, 16, 0, true));
+    meta.content_light_level = Some(ContentLightLevel::new(1000, 400));
+
+    // 1. One-shot lossy PNG (quality < 100, !lossless) must tone-map HDR -> SDR 8-bit.
+    let lossy_bytes = EncodeRequest::new(ImageFormat::Png)
+        .with_quality(80.0)
+        .with_metadata(meta.clone())
+        .encode(PixelView::new(&px, w, h, stride, &fmt).unwrap())
+        .expect("lossy PNG encode of RGB16_BT2100_PQ must succeed")
+        .into_vec();
+    let lossy_dec = DecodeRequest::new(&lossy_bytes)
+        .decode_full_frame()
+        .unwrap();
+    assert_eq!(
+        lossy_dec.pixel_format().layout().sample(),
+        SampleType::U8,
+        "lossy PNG of HDR PQ must produce 8-bit SDR"
+    );
+    assert_ne!(
+        lossy_dec.info().source_color.cicp,
+        Some(Cicp::new(9, 16, 0, true)),
+        "lossy PNG of HDR PQ must not retain PQ CICP"
+    );
+    let bpp = lossy_dec.pixel_format().layout().bytes_per_pixel();
+    let r0 = lossy_dec.pixels().row(0);
+    let grays: Vec<u8> = (0..w as usize).map(|x| r0[x * bpp]).collect();
+    assert!(
+        grays[5] >= 200,
+        "203-nit reference white must tone-map near SDR white (raw PQ would be ~148): {grays:?}"
+    );
+    assert!(
+        grays[7] >= 245,
+        "1000-nit MaxCLL peak must tone-map near 255: {grays:?}"
+    );
+
+    // 2. Streaming lossy PNG must also tone-map HDR -> SDR 8-bit.
+    let mut se = EncodeRequest::new(ImageFormat::Png)
+        .with_quality(80.0)
+        .with_metadata(meta.clone())
+        .build_streaming_encoder(w, h)
+        .unwrap();
+    se.encoder.begin(w, h, fmt.clone()).unwrap();
+    for y in 0..h as usize {
+        se.encoder
+            .push_rows(
+                PixelView::new(&px[y * stride..(y + 1) * stride], w, 1, stride, &fmt).unwrap(),
+            )
+            .unwrap();
+    }
+    let mut stream_bytes = Vec::new();
+    se.encoder.take_output(&mut stream_bytes);
+    stream_bytes.extend_from_slice(se.encoder.finish().unwrap().data());
+    let stream_dec = DecodeRequest::new(&stream_bytes)
+        .decode_full_frame()
+        .unwrap();
+    assert_eq!(stream_dec.pixel_format().layout().sample(), SampleType::U8);
+    assert_ne!(
+        stream_dec.info().source_color.cicp,
+        Some(Cicp::new(9, 16, 0, true))
+    );
+
+    // 3. Lossless PNG (default, explicit lossless=true, or quality=100) must preserve 16-bit HDR.
+    for (label, req) in [
+        ("default lossless", EncodeRequest::new(ImageFormat::Png)),
+        (
+            "explicit lossless",
+            EncodeRequest::new(ImageFormat::Png)
+                .with_quality(80.0)
+                .with_lossless(true),
+        ),
+        (
+            "quality 100",
+            EncodeRequest::new(ImageFormat::Png).with_quality(100.0),
+        ),
+    ] {
+        let bytes = req
+            .with_metadata(meta.clone())
+            .encode(PixelView::new(&px, w, h, stride, &fmt).unwrap())
+            .unwrap_or_else(|e| panic!("{label} encode failed: {e}"))
+            .into_vec();
+        let dec = DecodeRequest::new(&bytes).decode_full_frame().unwrap();
+        assert_eq!(
+            dec.pixel_format().layout().sample(),
+            SampleType::U16,
+            "{label} must preserve 16-bit HDR samples"
+        );
+        assert_eq!(
+            dec.info().source_color.cicp,
+            Some(Cicp::new(9, 16, 0, true)),
+            "{label} must preserve BT.2100 PQ CICP"
+        );
+    }
+}
